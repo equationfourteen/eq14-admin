@@ -9,8 +9,9 @@ build/
 # Environment files
 .env
 .env.*
-!.env.example
-!env.example
+*.env
+env.example
+*.env.example
 
 # TypeScript & Next generated files
 *.tsbuildinfo
