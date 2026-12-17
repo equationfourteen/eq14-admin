@@ -1,0 +1,325 @@
+export type InquiryStatus = "New" | "In Review" | "Proposal Sent" | "Confirmed" | "Archived";
+export type GeneralInquiryStatus = "New" | "Replied" | "Archived";
+export type EventStatus = "New" | "Scoping" | "Venue Hold" | "Confirmed" | "Archived";
+export type FacultyStatus = "Pending Review" | "Shortlisted" | "Interviewed" | "Onboarded" | "Declined";
+export type CatalogStatus = "Active" | "Draft" | "Paused";
+
+export interface GeneralInquiryRecord {
+  id: string;
+  fullName: string;
+  phone: string;
+  email: string;
+  message: string;
+  status: GeneralInquiryStatus;
+  notes: string;
+  createdAt: string;
+}
+
+export interface TrainingInquiryRecord {
+  id: string;
+  fullName: string;
+  company: string;
+  email: string;
+  phone: string;
+  designation: string;
+  industry: string;
+  employees: string;
+  trainingRequired: string;
+  topics: string;
+  trainingMode: "Online" | "Offline" | "Hybrid";
+  location: string;
+  expectedDate: string;
+  duration: string;
+  message: string;
+  status: InquiryStatus;
+  notes: string;
+  createdAt: string;
+}
+
+export interface EventInquiryRecord {
+  id: string;
+  fullName: string;
+  company: string;
+  email: string;
+  phone: string;
+  designation: string;
+  eventType: string;
+  attendees: string;
+  preferredDate: string;
+  location: string;
+  duration: string;
+  budgetRange: string;
+  message: string;
+  status: EventStatus;
+  notes: string;
+  createdAt: string;
+}
+
+export interface ResourcePersonRecord {
+  id: string;
+  fullName: string;
+  email: string;
+  mobile: string;
+  currentLocation: string;
+  currentDesignation: string;
+  currentOrganization: string;
+  totalExperience: string;
+  trainingExperience: string;
+  expertise: string;
+  topics: string;
+  industries: string;
+  engagementType: "Trainer" | "Consultant" | "Guest Faculty" | "Industry Expert";
+  trainingMode: "Online" | "Offline" | "Hybrid";
+  availability: string;
+  linkedin: string;
+  resumeFileName: string;
+  bio: string;
+  status: FacultyStatus;
+  notes: string;
+  createdAt: string;
+}
+
+export interface CatalogItem {
+  id: string;
+  division: "Corporate Training" | "Corporate Canvas";
+  code: string;
+  title: string;
+  trackOrCategory: string;
+  formatOrScope: string;
+  summary: string;
+  featured: boolean;
+  status: CatalogStatus;
+}
+
+export interface AdminSettings {
+  contactEmail: string;
+  webhookEndpoint: string;
+  enableHoneypot: boolean;
+  rateLimitSeconds: number;
+  maintenanceBanner: boolean;
+  maintenanceMessage: string;
+}
+
+export interface SiteHeroContent {
+  headlineLines: string[];
+  supportingCopy: string;
+  primaryCtaLabel: string;
+  secondaryCtaLabel: string;
+}
+
+export interface SiteAboutContent {
+  eyebrow: string;
+  title: string;
+  statementParagraphs: string[];
+  visionTitle: string;
+  visionBody: string;
+  missionTitle: string;
+  missionBody: string;
+}
+
+export interface SiteContactContent {
+  email: string;
+  phone: string;
+  address: string;
+}
+
+export interface SiteContent {
+  hero: SiteHeroContent;
+  about: SiteAboutContent;
+  contact: SiteContactContent;
+}
+
+export interface DailyActivityPoint {
+  dateKey: string;
+  label: string;
+  training: number;
+  events: number;
+  faculty: number;
+}
+
+export interface AuditEntry {
+  id: string;
+  timestamp: string;
+  actor: string;
+  action: string;
+  target: string;
+}
+
+export type RoleName =
+  | "super_admin"
+  | "operations_manager"
+  | "content_editor"
+  | "analyst_viewer"
+  | "custom";
+
+export type PermissionKey =
+  | "overview:view"
+  | "inquiries:read"
+  | "inquiries:write"
+  | "messages:read"
+  | "messages:write"
+  | "events:read"
+  | "events:write"
+  | "faculty:read"
+  | "faculty:write"
+  | "visitors:read"
+  | "visitors:write"
+  | "catalog:read"
+  | "catalog:write"
+  | "content:read"
+  | "content:write"
+  | "seo:read"
+  | "seo:write"
+  | "settings:read"
+  | "settings:write"
+  | "iam:manage";
+
+export interface AdminUserRecord {
+  id: string;
+  fullName: string;
+  email: string;
+  roleName: RoleName;
+  permissions: string[];
+  isActive: boolean;
+  isRoot: boolean;
+  lastLoginAt: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface VisitorPageViewRecord {
+  id: string;
+  pagePath: string;
+  pageTitle: string;
+  timeSpentSeconds: number;
+  viewedAt: string;
+}
+
+export interface VisitorSessionRecord {
+  sessionId: string;
+  ipAddress: string;
+  country: string;
+  city: string;
+  deviceType: string;
+  browser: string;
+  os: string;
+  userAgent: string;
+  referrer: string;
+  landingPage: string;
+  lastPage: string;
+  pageCount: number;
+  totalTimeSeconds: number;
+  leadId: string;
+  leadType: string;
+  leadName: string;
+  leadEmail: string;
+  leadPhone: string;
+  leadCompany: string;
+  consentGiven: boolean;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  pageViews: VisitorPageViewRecord[];
+}
+
+export type SeoKeywordStatus = "active" | "performing" | "underperforming" | "paused";
+
+export interface SeoKeywordEntry {
+  keyword: string;
+  status: SeoKeywordStatus;
+  source: "manual" | "gsc" | "utm" | "trend" | "referrer";
+  impressions: number;
+  clicks: number;
+  position: number | null;
+  ctr: number;
+  replacedFrom?: string;
+  updatedAt: string;
+}
+
+export interface SeoPageConfig {
+  path: string;
+  label: string;
+  title: string;
+  description: string;
+  ogTitle: string;
+  ogDescription: string;
+  ogImage: string;
+  indexable: boolean;
+  follow: boolean;
+  priority: number;
+  changeFrequency: "always" | "hourly" | "daily" | "weekly" | "monthly" | "yearly" | "never";
+  keywords: SeoKeywordEntry[];
+}
+
+export interface SeoFaqItem {
+  question: string;
+  answer: string;
+}
+
+export interface SeoFaqCollection {
+  eyebrow: string;
+  heading: string;
+  subheading: string;
+  path: string;
+  items: SeoFaqItem[];
+}
+
+export interface SeoConfig {
+  pages: SeoPageConfig[];
+  aeo: {
+    organization: {
+      name: string;
+      legalName: string;
+      slogan: string;
+      description: string;
+      email: string;
+      phone: string;
+      streetAddress: string;
+      addressLocality: string;
+      addressCountry: string;
+      areaServed: string;
+    };
+    faqs: {
+      home: SeoFaqCollection;
+      training: SeoFaqCollection;
+      canvas: SeoFaqCollection;
+    };
+  };
+  geo: {
+    llmsTxt: string;
+    aiCrawlers: Array<{ userAgent: string; allow: boolean }>;
+    rebuildWebhookUrl: string;
+  };
+  gscConfig?: {
+    connected: boolean;
+    siteUrl: string;
+    lastSyncedAt: string;
+  };
+}
+
+export interface SeoKeywordMetricRow {
+  id: string;
+  keyword: string;
+  pagePath: string;
+  source: string;
+  impressions: number;
+  clicks: number;
+  position: number | null;
+  ctr: number;
+  lastSeenAt: string;
+}
+
+export interface SeoInsightsSummary {
+  keywordMetrics: SeoKeywordMetricRow[];
+  referrerBreakdown: Array<{ channel: string; sessions: number; leads: number }>;
+  pagePerformance: Array<{ pagePath: string; views: number; avgTimeSeconds: number; leads: number }>;
+  capturedQueries: Array<{ query: string; pagePath: string; source: string; hits: number; leads: number }>;
+  totalTrackedSessions: number;
+}
+
+export interface MarketTrendSuggestion {
+  keyword: string;
+  seed: string;
+  rankOrder: number;
+  alreadyTargeted: boolean;
+  source: string;
+}

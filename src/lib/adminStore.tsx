@@ -1,0 +1,801 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+import {
+  DEFAULT_SEO_CONFIG,
+  DEFAULT_SEO_INSIGHTS,
+  DEFAULT_SETTINGS,
+  DEFAULT_SITE_CONTENT,
+} from "@/lib/defaults";
+import type {
+  AdminSettings,
+  AdminUserRecord,
+  AuditEntry,
+  CatalogItem,
+  DailyActivityPoint,
+  EventInquiryRecord,
+  EventStatus,
+  FacultyStatus,
+  GeneralInquiryRecord,
+  GeneralInquiryStatus,
+  InquiryStatus,
+  MarketTrendSuggestion,
+  PermissionKey,
+  ResourcePersonRecord,
+  RoleName,
+  SeoConfig,
+  SeoInsightsSummary,
+  SiteContent,
+  TrainingInquiryRecord,
+  VisitorSessionRecord,
+} from "@/types/admin";
+import { userHasPermission } from "@/lib/permissions";
+
+const AUTH_TOKEN_KEY = "eq14_admin_jwt_v1";
+
+export function getApiBaseUrl(): string {
+  return (process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000").replace(/\/+$/, "");
+}
+
+export type DbStatus = "idle" | "connecting" | "connected" | "error";
+
+export interface AdminState {
+  trainingInquiries: TrainingInquiryRecord[];
+  generalInquiries: GeneralInquiryRecord[];
+  eventInquiries: EventInquiryRecord[];
+  resourceApplications: ResourcePersonRecord[];
+  catalog: CatalogItem[];
+  siteContent: SiteContent;
+  seoConfig: SeoConfig;
+  seoInsights: SeoInsightsSummary | null;
+  settings: AdminSettings;
+  auditLog: AuditEntry[];
+  visitorLogs: VisitorSessionRecord[];
+  adminUsers: AdminUserRecord[];
+  currentUser: AdminUserRecord | null;
+  weeklyVelocity: DailyActivityPoint[];
+  dbStatus: DbStatus;
+  dbError: string;
+  lastSyncedAt: string;
+}
+
+const EMPTY_STATE: AdminState = {
+  trainingInquiries: [],
+  generalInquiries: [],
+  eventInquiries: [],
+  resourceApplications: [],
+  catalog: [],
+  siteContent: DEFAULT_SITE_CONTENT,
+  seoConfig: DEFAULT_SEO_CONFIG,
+  seoInsights: DEFAULT_SEO_INSIGHTS,
+  settings: DEFAULT_SETTINGS,
+  auditLog: [],
+  visitorLogs: [],
+  adminUsers: [],
+  currentUser: null,
+  weeklyVelocity: [],
+  dbStatus: "idle",
+  dbError: "",
+  lastSyncedAt: "",
+};
+
+let memoryState: AdminState = EMPTY_STATE;
+const listeners = new Set<() => void>();
+
+let memoryToken: string | null = null;
+const authListeners = new Set<() => void>();
+
+function readState(): AdminState {
+  return memoryState;
+}
+
+function writeState(next: AdminState) {
+  memoryState = next;
+  listeners.forEach((cb) => {
+    cb();
+  });
+}
+
+function subscribe(cb: () => void) {
+  listeners.add(cb);
+  return () => listeners.delete(cb);
+}
+
+function getServerSnapshot(): AdminState {
+  return EMPTY_STATE;
+}
+
+export function useAdminState(): AdminState {
+  return useSyncExternalStore(subscribe, readState, getServerSnapshot);
+}
+
+export function usePermission(permission: PermissionKey): boolean {
+  const { currentUser } = useAdminState();
+  return userHasPermission(currentUser, permission);
+}
+
+function readToken(): string {
+  if (typeof window === "undefined") return "";
+  if (memoryToken !== null) return memoryToken;
+  try {
+    memoryToken = window.sessionStorage.getItem(AUTH_TOKEN_KEY) || "";
+  } catch {
+    memoryToken = "";
+  }
+  return memoryToken;
+}
+
+function clearSession() {
+  memoryToken = "";
+  memoryState = EMPTY_STATE;
+  try {
+    window.sessionStorage.removeItem(AUTH_TOKEN_KEY);
+  } catch {
+    // Ignore storage error
+  }
+  authListeners.forEach((cb) => {
+    cb();
+  });
+  listeners.forEach((cb) => {
+    cb();
+  });
+}
+
+function subscribeAuth(cb: () => void) {
+  authListeners.add(cb);
+  return () => authListeners.delete(cb);
+}
+
+export function useAdminAuth() {
+  const token = useSyncExternalStore(subscribeAuth, readToken, () => "");
+  return {
+    isSignedIn: Boolean(token),
+    signIn: (jwtToken: string) => {
+      memoryToken = jwtToken;
+      try {
+        window.sessionStorage.setItem(AUTH_TOKEN_KEY, jwtToken);
+      } catch {
+        // Ignore storage error
+      }
+      authListeners.forEach((cb) => {
+        cb();
+      });
+    },
+    signOut: () => {
+      clearSession();
+    },
+  };
+}
+
+function authHeaders(extra?: HeadersInit): HeadersInit {
+  const token = readToken();
+  return {
+    "Content-Type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...extra,
+  };
+}
+
+async function syncMutation(path: string, init: RequestInit) {
+  const baseUrl = getApiBaseUrl();
+  try {
+    const res = await fetch(`${baseUrl}${path}`, {
+      ...init,
+      headers: authHeaders(init.headers),
+    });
+
+    if (res.status === 401) {
+      clearSession();
+      return;
+    }
+
+    const json = (await res.json()) as { ok?: boolean; error?: string };
+    if (!res.ok || !json.ok) {
+      writeState({
+        ...readState(),
+        dbStatus: "error",
+        dbError: json.error || `Backend API error (HTTP ${res.status})`,
+      });
+      return;
+    }
+    await adminActions.refresh();
+  } catch (error) {
+    writeState({
+      ...readState(),
+      dbStatus: "error",
+      dbError: error instanceof Error ? error.message : "Failed to reach Backend API",
+    });
+  }
+}
+
+export const adminActions = {
+  async refresh(fresh = false) {
+    const token = readToken();
+    if (!token) return;
+
+    const curr = readState();
+    writeState({ ...curr, dbStatus: "connecting" });
+
+    try {
+      const qs = fresh ? "?fresh=1" : "";
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/bootstrap${qs}`, {
+        cache: "no-store",
+        headers: authHeaders(),
+      });
+
+      if (res.status === 401) {
+        clearSession();
+        return;
+      }
+      if (res.status === 403) {
+        writeState({
+          ...readState(),
+          dbStatus: "error",
+          dbError: "Account suspended or forbidden by IAM policy.",
+        });
+        return;
+      }
+
+      const json = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        state?: Omit<AdminState, "dbStatus" | "dbError" | "lastSyncedAt">;
+      };
+
+      if (!res.ok || !json.ok || !json.state) {
+        writeState({
+          ...readState(),
+          dbStatus: "error",
+          dbError: json.error || `Backend API unavailable (HTTP ${res.status})`,
+        });
+        return;
+      }
+
+      writeState({
+        ...EMPTY_STATE,
+        ...json.state,
+        seoConfig: json.state.seoConfig ?? DEFAULT_SEO_CONFIG,
+        seoInsights: json.state.seoInsights ?? DEFAULT_SEO_INSIGHTS,
+        dbStatus: "connected",
+        dbError: "",
+        lastSyncedAt: new Date().toISOString(),
+      });
+    } catch (error) {
+      writeState({
+        ...readState(),
+        dbStatus: "error",
+        dbError: error instanceof Error ? error.message : "Unable to reach Backend API",
+      });
+    }
+  },
+
+  updateTrainingInquiry(id: string, patch: { status?: InquiryStatus; notes?: string }) {
+    const state = readState();
+    writeState({
+      ...state,
+      trainingInquiries: state.trainingInquiries.map((item) =>
+        item.id === id ? { ...item, ...patch } : item
+      ),
+    });
+    void syncMutation(`/api/admin/inquiries/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    });
+  },
+
+  deleteTrainingInquiry(id: string) {
+    const state = readState();
+    writeState({
+      ...state,
+      trainingInquiries: state.trainingInquiries.filter((i) => i.id !== id),
+    });
+    void syncMutation(`/api/admin/inquiries/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+  },
+
+  updateGeneralInquiry(id: string, patch: { status?: GeneralInquiryStatus; notes?: string }) {
+    const state = readState();
+    writeState({
+      ...state,
+      generalInquiries: state.generalInquiries.map((item) =>
+        item.id === id ? { ...item, ...patch } : item
+      ),
+    });
+    void syncMutation(`/api/admin/messages/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    });
+  },
+
+  deleteGeneralInquiry(id: string) {
+    const state = readState();
+    writeState({
+      ...state,
+      generalInquiries: state.generalInquiries.filter((i) => i.id !== id),
+    });
+    void syncMutation(`/api/admin/messages/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+  },
+
+  updateEventInquiry(id: string, patch: { status?: EventStatus; notes?: string }) {
+    const state = readState();
+    writeState({
+      ...state,
+      eventInquiries: state.eventInquiries.map((item) =>
+        item.id === id ? { ...item, ...patch } : item
+      ),
+    });
+    void syncMutation(`/api/admin/events/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    });
+  },
+
+  deleteEventInquiry(id: string) {
+    const state = readState();
+    writeState({
+      ...state,
+      eventInquiries: state.eventInquiries.filter((i) => i.id !== id),
+    });
+    void syncMutation(`/api/admin/events/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+  },
+
+  updateFacultyApplication(id: string, patch: { status?: FacultyStatus; notes?: string }) {
+    const state = readState();
+    writeState({
+      ...state,
+      resourceApplications: state.resourceApplications.map((item) =>
+        item.id === id ? { ...item, ...patch } : item
+      ),
+    });
+    void syncMutation(`/api/admin/faculty/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    });
+  },
+
+  deleteFacultyApplication(id: string) {
+    const state = readState();
+    writeState({
+      ...state,
+      resourceApplications: state.resourceApplications.filter((i) => i.id !== id),
+    });
+    void syncMutation(`/api/admin/faculty/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+  },
+
+  updateCatalogItem(id: string, patch: Partial<Omit<CatalogItem, "id">>) {
+    const state = readState();
+    writeState({
+      ...state,
+      catalog: state.catalog.map((item) =>
+        item.id === id ? { ...item, ...patch } : item
+      ),
+    });
+    void syncMutation(`/api/admin/catalog/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    });
+  },
+
+  deleteCatalogItem(id: string) {
+    const state = readState();
+    writeState({
+      ...state,
+      catalog: state.catalog.filter((i) => i.id !== id),
+    });
+    void syncMutation(`/api/admin/catalog/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+  },
+
+  addCatalogItem(item: Omit<CatalogItem, "id">) {
+    void syncMutation("/api/admin/catalog", {
+      method: "POST",
+      body: JSON.stringify(item),
+    });
+  },
+
+  updateSiteContent(nextContent: SiteContent) {
+    const state = readState();
+    writeState({
+      ...state,
+      siteContent: nextContent,
+    });
+    void syncMutation("/api/admin/content", {
+      method: "PUT",
+      body: JSON.stringify(nextContent),
+    });
+  },
+
+  async saveSeoConfig(nextSeoConfig: SeoConfig): Promise<{ ok: boolean; error?: string; seoConfig?: SeoConfig }> {
+    const state = readState();
+    writeState({
+      ...state,
+      seoConfig: nextSeoConfig,
+    });
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/seo`, {
+        method: "PUT",
+        headers: authHeaders(),
+        body: JSON.stringify(nextSeoConfig),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json()) as { ok?: boolean; error?: string; seoConfig?: SeoConfig };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      if (json.seoConfig) {
+        writeState({
+          ...readState(),
+          seoConfig: json.seoConfig,
+          lastSyncedAt: new Date().toISOString(),
+        });
+      }
+      return { ok: true, seoConfig: json.seoConfig };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async fetchSeoInsights(): Promise<{ ok: boolean; insights?: SeoInsightsSummary; error?: string }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/seo/insights`, {
+        cache: "no-store",
+        headers: authHeaders(),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json()) as { ok?: boolean; error?: string; insights?: SeoInsightsSummary };
+      if (!res.ok || !json.ok || !json.insights) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      writeState({ ...readState(), seoInsights: json.insights });
+      return { ok: true, insights: json.insights };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async importGscRows(
+    rows: Array<{
+      keyword: string;
+      pagePath?: string;
+      impressions: number;
+      clicks: number;
+      ctr?: number;
+      position?: number | null;
+    }>,
+    replaceExisting = false
+  ): Promise<{ ok: boolean; importedCount?: number; error?: string }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/seo/import-gsc`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ rows, replaceExisting }),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        importedCount?: number;
+        seoConfig?: SeoConfig;
+        insights?: SeoInsightsSummary;
+      };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      writeState({
+        ...readState(),
+        seoConfig: json.seoConfig ?? readState().seoConfig,
+        seoInsights: json.insights ?? readState().seoInsights,
+        lastSyncedAt: new Date().toISOString(),
+      });
+      return { ok: true, importedCount: json.importedCount ?? 0 };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async syncGscApi(
+    siteUrl: string,
+    accessToken?: string,
+    days = 28
+  ): Promise<{ ok: boolean; importedCount?: number; error?: string }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/seo/gsc-sync`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ siteUrl, accessToken: accessToken || undefined, days }),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        importedCount?: number;
+        seoConfig?: SeoConfig;
+        insights?: SeoInsightsSummary;
+      };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      writeState({
+        ...readState(),
+        seoConfig: json.seoConfig ?? readState().seoConfig,
+        seoInsights: json.insights ?? readState().seoInsights,
+        lastSyncedAt: new Date().toISOString(),
+      });
+      return { ok: true, importedCount: json.importedCount ?? 0 };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async fetchMarketTrends(
+    seeds: string[],
+    country: "in" | "us" | "gb" | "ae" | "sg" = "in"
+  ): Promise<{ ok: boolean; suggestions?: MarketTrendSuggestion[]; fetchedAt?: string; error?: string }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/seo/trends`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ seeds, country }),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        suggestions?: MarketTrendSuggestion[];
+        fetchedAt?: string;
+      };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      return {
+        ok: true,
+        suggestions: json.suggestions ?? [],
+        fetchedAt: json.fetchedAt,
+      };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async triggerSeoRebuild(): Promise<{ ok: boolean; status?: number; error?: string }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/seo/trigger-rebuild`, {
+        method: "POST",
+        headers: authHeaders(),
+      });
+      const json = (await res.json()) as { ok?: boolean; status?: number; error?: string };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      return { ok: true, status: json.status };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async fetchDriveStorage(): Promise<{
+    ok: boolean;
+    spreadsheetId?: string;
+    drive?: {
+      connected: boolean;
+      canUploadFiles: boolean;
+      uploadMode?: string;
+      folderName?: string;
+      folderOwner?: string;
+      clientEmail: string;
+      folderId: string;
+      files: Array<{
+        id: string;
+        name: string;
+        folderPath?: string;
+        mimeType: string;
+        size: number;
+        modifiedTime: string;
+        webViewLink: string;
+        proxyUrl?: string;
+      }>;
+      error?: string;
+    };
+    error?: string;
+  }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/storage/drive`, {
+        cache: "no-store",
+        headers: authHeaders(),
+      });
+      return (await res.json()) as ReturnType<typeof adminActions.fetchDriveStorage> extends Promise<infer R> ? R : never;
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async uploadFileToDrive(payload: {
+    fileName: string;
+    mimeType: string;
+    subfolder?: string;
+    dataBase64: string;
+  }): Promise<{ ok: boolean; error?: string; quotaExceeded?: boolean }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/storage/upload`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify(payload),
+      });
+      return (await res.json()) as { ok: boolean; error?: string; quotaExceeded?: boolean };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async deleteDriveFile(fileId: string): Promise<{ ok: boolean; error?: string }> {
+    try {
+      const res = await fetch(
+        `${getApiBaseUrl()}/api/admin/storage/files/${encodeURIComponent(fileId)}`,
+        {
+          method: "DELETE",
+          headers: authHeaders(),
+        }
+      );
+      return (await res.json()) as { ok: boolean; error?: string };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async backupDatabaseToDrive(): Promise<{
+    ok: boolean;
+    mode?: "drive" | "download";
+    quotaWarning?: string;
+    fileName?: string;
+    snapshot?: unknown;
+    error?: string;
+  }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/storage/backup`, {
+        method: "POST",
+        headers: authHeaders(),
+      });
+      return (await res.json()) as ReturnType<typeof adminActions.backupDatabaseToDrive> extends Promise<infer R> ? R : never;
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  updateSettings(nextSettings: AdminSettings) {
+    const state = readState();
+    writeState({
+      ...state,
+      settings: nextSettings,
+    });
+    void syncMutation("/api/admin/settings", {
+      method: "PUT",
+      body: JSON.stringify(nextSettings),
+    });
+  },
+
+  deleteVisitorSession(sessionId: string) {
+    const state = readState();
+    writeState({
+      ...state,
+      visitorLogs: state.visitorLogs.filter((v) => v.sessionId !== sessionId),
+    });
+    void syncMutation(`/api/admin/visitors/${encodeURIComponent(sessionId)}`, {
+      method: "DELETE",
+    });
+  },
+
+  clearVisitorLogs() {
+    const state = readState();
+    writeState({
+      ...state,
+      visitorLogs: [],
+    });
+    void syncMutation("/api/admin/visitors", {
+      method: "DELETE",
+    });
+  },
+
+  async createAdminUser(payload: {
+    fullName: string;
+    email: string;
+    passcode: string;
+    roleName: RoleName;
+    permissions: string[];
+    isActive: boolean;
+  }): Promise<{ ok: boolean; error?: string }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/users`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify(payload),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      await adminActions.refresh();
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async updateAdminUser(
+    id: string,
+    payload: {
+      fullName?: string;
+      roleName?: RoleName;
+      permissions?: string[];
+      isActive?: boolean;
+      passcode?: string;
+    }
+  ): Promise<{ ok: boolean; error?: string }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/users/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: authHeaders(),
+        body: JSON.stringify(payload),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      await adminActions.refresh();
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async deleteAdminUser(id: string): Promise<{ ok: boolean; error?: string }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/users/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        headers: authHeaders(),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      await adminActions.refresh();
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+};
