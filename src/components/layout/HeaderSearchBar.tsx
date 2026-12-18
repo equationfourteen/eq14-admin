@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Activity,
+  ArrowRight,
   Briefcase,
   CalendarDays,
   Globe,
@@ -44,57 +45,36 @@ interface SearchResultItem {
   icon?: React.ComponentType<{ className?: string }>;
 }
 
-export function HeaderSearchBar({
-  open,
-  onOpenChange,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
+export function HeaderSearchBar() {
   const router = useRouter();
   const state = useAdminState();
   const [query, setQuery] = useState("");
+  const [focused, setFocused] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-
-  const closeSearch = useCallback(() => {
-    onOpenChange(false);
-    setQuery("");
-    setActiveIndex(0);
-  }, [onOpenChange]);
-
-  useEffect(() => {
-    if (!open) return;
-    const frame = window.requestAnimationFrame(() => inputRef.current?.focus());
-    return () => window.cancelAnimationFrame(frame);
-  }, [open]);
 
   useEffect(() => {
     const onGlobalKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        onOpenChange(true);
-      }
-      if (event.key === "Escape" && open) {
-        event.preventDefault();
-        closeSearch();
+        inputRef.current?.focus();
+        setFocused(true);
       }
     };
     window.addEventListener("keydown", onGlobalKeyDown);
     return () => window.removeEventListener("keydown", onGlobalKeyDown);
-  }, [open, onOpenChange, closeSearch]);
+  }, []);
 
   useEffect(() => {
-    if (!open) return;
     const onPointerDown = (event: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        closeSearch();
+        setFocused(false);
       }
     };
     document.addEventListener("mousedown", onPointerDown);
     return () => document.removeEventListener("mousedown", onPointerDown);
-  }, [open, closeSearch]);
+  }, []);
 
   const can = (href: string) => {
     const perm = ROUTE_PERMISSIONS[href];
@@ -105,9 +85,7 @@ export function HeaderSearchBar({
     const q = query.trim().toLowerCase();
 
     const routeItems: SearchResultItem[] = ROUTES.filter(
-      (r) =>
-        can(r.href) &&
-        (!q || r.label.toLowerCase().includes(q) || r.href.toLowerCase().includes(q))
+      (r) => can(r.href) && (!q || r.label.toLowerCase().includes(q) || r.href.toLowerCase().includes(q))
     ).map((r) => ({
       key: `route:${r.href}`,
       kind: "page",
@@ -188,21 +166,28 @@ export function HeaderSearchBar({
           r.title.toLowerCase().includes(q) ||
           r.subtitle.toLowerCase().includes(q)
       )
-      .slice(0, 8);
+      .slice(0, 6);
 
     if (!q) return routeItems.slice(0, 6);
-    return [...routeItems, ...recordItems].slice(0, 10);
+    return [...recordItems, ...routeItems].slice(0, 8);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, state]);
 
+  const showDropdown = focused && (query.trim().length > 0 || results.length > 0);
   const clampedIndex = results.length > 0 ? Math.min(activeIndex, results.length - 1) : 0;
 
   const proceedToResult = (href: string) => {
-    closeSearch();
+    setFocused(false);
+    setQuery("");
     router.push(href);
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Escape") {
+      setFocused(false);
+      inputRef.current?.blur();
+      return;
+    }
     if (event.key === "ArrowDown" && results.length > 0) {
       event.preventDefault();
       setActiveIndex((prev) => (prev + 1) % results.length);
@@ -219,84 +204,74 @@ export function HeaderSearchBar({
     }
   };
 
-  if (!open) {
-    return (
-      <button
-        type="button"
-        onClick={() => onOpenChange(true)}
-        aria-label="Open search"
-        title="Search (Ctrl+K)"
-        className="adm-surface-muted adm-accent-border inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border transition-colors hover:border-[var(--eq-accent)]/60 sm:h-11 sm:w-11"
-      >
-        <Search className="h-5 w-5 text-[var(--eq-accent)]" aria-hidden="true" />
-      </button>
-    );
-  }
-
   return (
-    <div ref={containerRef} className="relative w-full">
-      <div className="adm-search-pop">
-        <div className="flex h-11 w-full items-center gap-3 rounded-xl border border-[var(--eq-accent)] bg-[var(--eq-surface)] px-3 shadow-sm sm:h-12">
-          <Search className="h-5 w-5 shrink-0 text-[var(--eq-accent)]" aria-hidden="true" />
-          <input
-            ref={inputRef}
-            type="text"
-            role="combobox"
-            aria-expanded={results.length > 0}
-            aria-controls="header-search-results"
-            aria-label="Search pages, inquiries, visitors, or IAM users"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setActiveIndex(0);
-            }}
-            onKeyDown={handleKeyDown}
-            placeholder="Search pages, leads, messages, visitors, users..."
-            className="min-w-0 flex-1 bg-transparent text-sm font-medium text-[var(--eq-ink)] outline-none placeholder:text-[var(--eq-ink-subtle)] focus:outline-none sm:text-base"
-          />
-          {query ? (
-            <button
-              type="button"
-              onClick={() => {
-                setQuery("");
-                inputRef.current?.focus();
-              }}
-              aria-label="Clear search"
-              className="adm-text-subtle inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg hover:bg-slate-500/10"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          ) : null}
+    <div ref={containerRef} className="relative w-full max-w-md">
+      <div
+        className={cn(
+          "adm-surface-muted flex h-10 items-center gap-2 rounded-xl border px-3 transition-colors",
+          focused
+            ? "border-[var(--eq-accent)] ring-2 ring-[var(--eq-accent-ring)]"
+            : "hover:border-[var(--eq-accent)]/60"
+        )}
+      >
+        <Search className="adm-text-subtle h-4 w-4 shrink-0" aria-hidden="true" />
+        <input
+          ref={inputRef}
+          type="text"
+          role="combobox"
+          aria-expanded={showDropdown}
+          aria-controls="header-search-results"
+          aria-label="Search pages, inquiries, visitors, or IAM users"
+          value={query}
+          onFocus={() => {
+            setFocused(true);
+            setActiveIndex(0);
+          }}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setFocused(true);
+            setActiveIndex(0);
+          }}
+          onKeyDown={handleKeyDown}
+          placeholder="Search pages, leads, visitors, users..."
+          className="w-full bg-transparent text-xs font-medium outline-none focus:outline-none focus-visible:!outline-none sm:text-sm"
+        />
+
+        {query ? (
           <button
             type="button"
-            onClick={closeSearch}
-            aria-label="Close search"
-            className="adm-text-subtle inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-1 text-[11px] font-semibold transition-colors hover:text-[var(--eq-ink)]"
+            onClick={() => {
+              setQuery("");
+              inputRef.current?.focus();
+            }}
+            aria-label="Clear search"
+            className="adm-text-subtle inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg hover:bg-slate-500/10"
           >
-            <span className="hidden sm:inline">Esc</span>
-            <X className="h-5 w-5 sm:hidden" aria-hidden="true" />
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
-        </div>
+        ) : (
+          <kbd className="adm-text-subtle hidden shrink-0 rounded border border-[var(--eq-border)] px-1.5 py-0.5 text-[10px] font-semibold md:inline">
+            Ctrl K
+          </kbd>
+        )}
+      </div>
 
+      {showDropdown && (
         <div
           id="header-search-results"
           role="listbox"
-          aria-label="Search results"
-          className="adm-card no-scrollbar absolute top-full right-0 left-0 z-[60] mt-2 max-h-[min(24rem,60vh)] overflow-y-auto rounded-2xl border p-2 shadow-2xl"
+          className="adm-card no-scrollbar absolute top-full right-0 left-0 z-50 mt-2 max-h-80 overflow-y-auto rounded-2xl border p-2 shadow-2xl"
         >
           {results.length === 0 ? (
-            <div className="px-3 py-6 text-center">
-              <p className="adm-text-subtle text-xs font-semibold">
-                No results for &ldquo;{query}&rdquo;
-              </p>
-              <p className="adm-text-subtle mt-1 text-[11px]">
-                Try a page name, inquiry ID, person, visitor IP, or user email.
-              </p>
-            </div>
+            <p className="adm-text-subtle px-3 py-5 text-center text-xs">
+              No matching pages or Google Sheets records found for &ldquo;{query}&rdquo;.
+            </p>
           ) : (
             <div className="space-y-0.5">
               <p className="adm-text-subtle px-2.5 py-1 text-[10px] font-bold tracking-wider uppercase">
-                {query.trim() ? `Results (${results.length})` : "Quick Jump"}
+                {query.trim()
+                  ? `Search Results (${results.length})`
+                  : "Quick Jump"}
               </p>
               {results.map((item, idx) => {
                 const Icon = item.icon;
@@ -308,53 +283,32 @@ export function HeaderSearchBar({
                     role="option"
                     aria-selected={isSelected}
                     onMouseEnter={() => setActiveIndex(idx)}
-                    onMouseDown={(e) => {
-                      // prevent input blur before click navigation on some browsers
-                      e.preventDefault();
-                    }}
                     onClick={() => proceedToResult(item.href)}
                     className={cn(
-                      "flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors",
+                      "flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2 text-left transition-colors",
                       isSelected
                         ? "bg-[var(--eq-accent-soft)] text-[var(--eq-accent)]"
                         : "hover:bg-[var(--eq-surface-muted)]"
                     )}
                   >
-                    <span
-                      className={cn(
-                        "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border",
-                        isSelected
-                          ? "border-[var(--eq-accent)]/20 bg-white/60 dark:bg-black/10"
-                          : "border-[var(--eq-border)] bg-[var(--eq-surface-muted)]"
-                      )}
-                    >
-                      {Icon ? (
-                        <Icon className="h-4 w-4" aria-hidden="true" />
-                      ) : (
-                        <Search className="h-4 w-4" aria-hidden="true" />
-                      )}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] font-semibold">{item.title}</p>
-                      <p
-                        className={cn(
-                          "truncate text-[11px]",
-                          isSelected ? "text-[var(--eq-accent)]/80" : "adm-text-subtle"
-                        )}
-                      >
-                        {item.subtitle}
-                      </p>
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      {Icon && <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />}
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold">{item.title}</p>
+                        <p className="adm-text-subtle truncate text-[11px]">{item.subtitle}</p>
+                      </div>
                     </div>
+                    <span className="adm-accent-text inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold">
+                      <span>Open</span>
+                      <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                    </span>
                   </button>
                 );
               })}
             </div>
           )}
-          <p className="adm-text-subtle border-t border-[var(--eq-border)] px-2.5 pt-2 mt-1 text-[10px]">
-            Type to filter · ↑ ↓ to move · Enter to open · Esc to close
-          </p>
         </div>
-      </div>
+      )}
     </div>
   );
 }
