@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -19,7 +19,7 @@ import {
   ROLE_POLICY_META,
 } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
-import type { PermissionKey, RoleName } from "@/types/admin";
+import type { AdminUserRecord, PermissionKey, RoleName } from "@/types/admin";
 
 const ROLE_ORDER: RoleName[] = [
   "super_admin",
@@ -29,41 +29,28 @@ const ROLE_ORDER: RoleName[] = [
   "custom",
 ];
 
-export default function EditMyProfilePage() {
-  const { currentUser } = useAdminState();
-  const canManageIam = usePermission("iam:manage");
-
-  const [fullName, setFullName] = useState("");
+function ProfileEditForm({
+  user,
+  canManageIam,
+}: {
+  user: AdminUserRecord;
+  canManageIam: boolean;
+}) {
+  const [fullName, setFullName] = useState(user.fullName);
   const [passcode, setPasscode] = useState("");
   const [showPasscode, setShowPasscode] = useState(false);
-  const [roleName, setRoleName] = useState<RoleName>("operations_manager");
-  const [selectedPerms, setSelectedPerms] = useState<PermissionKey[]>([]);
-  const [isActive, setIsActive] = useState(true);
+  const [roleName, setRoleName] = useState<RoleName>(user.roleName);
+  const [selectedPerms, setSelectedPerms] = useState<PermissionKey[]>(
+    user.isRoot || user.permissions.includes("*")
+      ? [...ALL_PERMISSION_KEYS]
+      : user.permissions.filter((p): p is PermissionKey =>
+          (ALL_PERMISSION_KEYS as string[]).includes(p)
+        )
+  );
+  const [isActive, setIsActive] = useState(user.isActive);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
-
-  useEffect(() => {
-    if (!currentUser) return;
-    setFullName(currentUser.fullName);
-    setRoleName(currentUser.roleName);
-    setSelectedPerms(
-      currentUser.isRoot || currentUser.permissions.includes("*")
-        ? [...ALL_PERMISSION_KEYS]
-        : currentUser.permissions.filter((p): p is PermissionKey =>
-            (ALL_PERMISSION_KEYS as string[]).includes(p)
-          )
-    );
-    setIsActive(currentUser.isActive);
-  }, [currentUser]);
-
-  if (!currentUser) {
-    return (
-      <div className="adm-card mx-auto mt-12 max-w-md rounded-2xl border p-8 text-center">
-        <p className="adm-text-muted text-xs">Loading your account…</p>
-      </div>
-    );
-  }
 
   const togglePermission = (perm: PermissionKey) => {
     setSelectedPerms((prev) =>
@@ -94,7 +81,7 @@ export default function EditMyProfilePage() {
       payload.permissions = selectedPerms;
       payload.isActive = isActive;
     }
-    const result = await adminActions.updateAdminUser(currentUser.id, payload);
+    const result = await adminActions.updateAdminUser(user.id, payload);
     setSubmitting(false);
     if (!result.ok) {
       setError(result.error || "Could not save your profile.");
@@ -115,7 +102,7 @@ export default function EditMyProfilePage() {
           My Profile
         </Link>
         <span className="adm-text-subtle text-[11px]">
-          Editing <strong className="text-[var(--eq-ink)]">{currentUser.email}</strong>
+          Editing <strong className="text-[var(--eq-ink)]">{user.email}</strong>
         </span>
       </div>
 
@@ -149,7 +136,7 @@ export default function EditMyProfilePage() {
                 Email (read only)
               </span>
               <input
-                value={currentUser.email}
+                value={user.email}
                 readOnly
                 className="adm-surface-muted mt-1.5 h-10 w-full cursor-not-allowed rounded-xl border px-3 text-xs font-semibold opacity-70"
               />
@@ -254,7 +241,7 @@ export default function EditMyProfilePage() {
               </div>
             </div>
 
-            {currentUser.isRoot && (
+            {user.isRoot && (
               <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-amber-500/25 bg-amber-500/10 p-3">
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
                 <p className="text-[11px] leading-relaxed text-amber-800 dark:text-amber-200">
@@ -299,5 +286,26 @@ export default function EditMyProfilePage() {
         </div>
       </form>
     </div>
+  );
+}
+
+export default function EditMyProfilePage() {
+  const { currentUser } = useAdminState();
+  const canManageIam = usePermission("iam:manage");
+
+  if (!currentUser) {
+    return (
+      <div className="adm-card mx-auto mt-12 max-w-md rounded-2xl border p-8 text-center">
+        <p className="adm-text-muted text-xs">Loading your account…</p>
+      </div>
+    );
+  }
+
+  return (
+    <ProfileEditForm
+      key={currentUser.id}
+      user={currentUser}
+      canManageIam={canManageIam}
+    />
   );
 }
