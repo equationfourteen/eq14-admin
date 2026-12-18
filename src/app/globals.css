@@ -318,6 +318,67 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Compact, consistently aligned typography for every admin page.
+   Scoped to the workspace so the header and rail keep their own design. */
+.adm-compact {
+  font-size: 13px;
+  line-height: 1.45;
+  letter-spacing: 0;
+}
+
+.adm-compact :where(h1, h2, h3, h4, h5, h6) {
+  margin: 0;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  font-weight: 700;
+}
+
+.adm-compact :where(p, span, div, li, td, th, label, a) {
+  line-height: 1.45;
+}
+
+/* Scale the common Tailwind text utilities down one step, uniformly */
+.adm-compact :where(.text-4xl) { font-size: 1.5rem; }
+.adm-compact :where(.text-3xl) { font-size: 1.25rem; }
+.adm-compact :where(.text-2xl) { font-size: 1.125rem; }
+.adm-compact :where(.text-xl)  { font-size: 1rem; }
+.adm-compact :where(.text-lg)  { font-size: 0.9375rem; }
+.adm-compact :where(.text-base){ font-size: 0.8125rem; }
+.adm-compact :where(.text-sm)  { font-size: 0.75rem; }
+.adm-compact :where(.text-xs)  { font-size: 0.6875rem; }
+
+/* Form controls and buttons inherit the same compact scale */
+.adm-compact :where(input, select, textarea, button) {
+  font-family: inherit;
+  line-height: 1.2;
+}
+
+.adm-compact :where(svg) {
+  flex-shrink: 0;
+}
+
+/* Tables: compact, left/middle aligned for scannability */
+.adm-compact :where(table) {
+  font-size: 0.75rem;
+}
+
+.adm-compact :where(th, td) {
+  vertical-align: middle;
+  text-align: left;
+}
+
+/* Smaller, uniformly aligned cards on every page.
+   Inputs use adm-card with rounded-lg, so they are intentionally untouched. */
+.adm-compact :where(.adm-card.rounded-2xl, .adm-surface-muted.rounded-2xl) {
+  padding: 14px;
+  border-radius: 12px;
+}
+
+/* Consistent, tighter grid spacing; the chart's own gap-2/gap-3 is untouched */
+.adm-compact :where(.grid.gap-4, .grid.gap-5) {
+  gap: 12px;
+}
+
 /* Semantic surface & theme utilities (interpolated via html @property over 5s) */
 .adm-canvas {
   background-color: var(--eq-canvas);
@@ -455,6 +516,38 @@ html[data-theme="dark"] .adm-pill-active {
 
 html[data-theme="dark"] :focus-visible {
   outline-color: var(--eq-gold);
+}
+
+@keyframes adm-search-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.adm-search-pop {
+  transform-origin: top center;
+  animation: adm-search-pop-in 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes adm-live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.4);
+  }
+  50% {
+    opacity: 0.75;
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0);
+  }
+}
+
+.adm-live-dot {
+  animation: adm-live-pulse 2s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

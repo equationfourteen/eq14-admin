@@ -323,7 +323,7 @@ export default function IamUsersPage() {
       )}
 
       {/* Summary KPIs */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
+      <div className="grid grid-cols-2 gap-3">
         <div className="adm-card relative overflow-hidden rounded-2xl border p-4">
           <div
             aria-hidden="true"
@@ -373,7 +373,7 @@ export default function IamUsersPage() {
       </div>
 
       {/* Role Policy Reference Strip */}
-      <section aria-label="Built-in IAM Role Policies" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <section aria-label="Built-in IAM Role Policies" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {(["super_admin", "operations_manager", "content_editor", "analyst_viewer"] as const).map(
           (roleKey) => {
             const meta = ROLE_POLICY_META[roleKey];

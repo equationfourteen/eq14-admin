@@ -167,7 +167,7 @@ export default function AdminOverviewPage() {
       {/* Bento KPI Grid with Bullet Progress */}
       <section
         aria-label="Key performance metrics"
-        className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+        className="grid grid-cols-1 gap-3 sm:grid-cols-2"
       >
         {kpis.map((kpi) => {
           const Icon = kpi.icon;
@@ -219,8 +219,8 @@ export default function AdminOverviewPage() {
       <OverviewCharts state={state} />
 
       {/* Bottom Feed & Timeline */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <section className="adm-card rounded-2xl border p-5 sm:p-6 lg:col-span-7">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <section className="adm-card rounded-2xl border p-4">
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-bold tracking-tight">Recent Submissions Queue</h2>
@@ -268,7 +268,7 @@ export default function AdminOverviewPage() {
           )}
         </section>
 
-        <section className="adm-card rounded-2xl border p-5 sm:p-6 lg:col-span-5">
+        <section className="adm-card rounded-2xl border p-4">
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-bold tracking-tight">Operator Audit Timeline</h2>

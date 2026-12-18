@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
@@ -9,7 +10,6 @@ import {
   Briefcase,
   CalendarDays,
   Check,
-  Database,
   ExternalLink,
   Globe,
   KeyRound,
@@ -40,6 +40,7 @@ import { cn } from "@/lib/utils";
 import type { PermissionKey } from "@/types/admin";
 import { AdminAuthGate } from "./AdminAuthGate";
 import { HeaderSearchBar } from "./HeaderSearchBar";
+import { ServerStatusChip } from "./ServerStatusChip";
 
 interface NavItem {
   label: string;
@@ -51,6 +52,7 @@ interface NavItem {
 }
 
 const THEME_EVENT = "eq14-theme-change";
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
 
 function subscribeThemeStore(callback: () => void) {
   window.addEventListener("storage", callback);
@@ -180,6 +182,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const state = useAdminState();
   const { isSignedIn, signIn, signOut } = useAdminAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const darkTheme = useSyncExternalStore(subscribeThemeStore, readStoredDarkTheme, () => false);
   const themeStep = useSyncExternalStore(subscribeThemeStore, readStoredThemeStep, () => 0);
   const autoCycle = useSyncExternalStore(subscribeThemeStore, readStoredAutoCycle, () => true);
@@ -192,7 +195,6 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const fadeSec = useSyncExternalStore(subscribeThemeStore, readStoredFadeSec, () => 5);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const [exitingGate, setExitingGate] = useState(false);
-  const themeMenuRef = useRef<HTMLDivElement>(null);
 
   const activeTheme = useMemo(
     () => buildThemeForStep(themeStep, darkTheme, fixedMode),
@@ -242,20 +244,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!themeMenuOpen) return;
-    const onPointerDown = (event: MouseEvent) => {
-      if (themeMenuRef.current && !themeMenuRef.current.contains(event.target as Node)) {
-        setThemeMenuOpen(false);
-      }
-    };
     const onEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") setThemeMenuOpen(false);
     };
-    document.addEventListener("mousedown", onPointerDown);
     window.addEventListener("keydown", onEscape);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      window.removeEventListener("keydown", onEscape);
-    };
+    return () => window.removeEventListener("keydown", onEscape);
   }, [themeMenuOpen]);
 
   if (!isSignedIn) {
@@ -301,13 +294,6 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const currentRoleLabel = state.currentUser
     ? ROLE_POLICY_META[state.currentUser.roleName]?.label || "Custom Policy"
     : "Admin Desk";
-
-  const syncedTimeLabel = state.lastSyncedAt
-    ? new Date(state.lastSyncedAt).toLocaleTimeString("en-IN", {
-        hour: "2-digit",
-        minute: "2-digit",
-      })
-    : "";
 
   const renderSidebarLinks = (onNavigate?: () => void) => (
     <nav aria-label="Admin navigation" className="no-scrollbar flex-1 space-y-5 overflow-y-auto px-3 py-4">
@@ -375,8 +361,42 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     </nav>
   );
 
-  const renderSidebarFooter = () => (
+  const renderSidebarFooter = (onNavigate?: () => void) => (
     <div className="shrink-0 border-t border-[var(--eq-rail-border)] p-4">
+      <div className="no-scrollbar mb-3 max-h-52 space-y-1.5 overflow-y-auto">
+        <p className="adm-rail-group px-3 text-[10px] font-bold tracking-[0.16em] uppercase">
+          Quick Links
+        </p>
+        <a
+          href={SITE_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={onNavigate}
+          className="adm-rail-link group inline-flex min-h-[44px] w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition-colors"
+        >
+          <ExternalLink className="h-4 w-4 shrink-0 opacity-75" aria-hidden="true" />
+          <span>Live Website</span>
+        </a>
+        <button
+          type="button"
+          onClick={() => {
+            onNavigate?.();
+            setThemeMenuOpen(true);
+          }}
+          aria-haspopup="dialog"
+          aria-expanded={themeMenuOpen}
+          className="adm-rail-link group inline-flex min-h-[44px] w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition-colors"
+        >
+          <Palette className="h-4 w-4 shrink-0 text-[var(--eq-gold)]" aria-hidden="true" />
+          <span>Theme &amp; Appearance</span>
+          {isCycleRunning && (
+            <span
+              aria-hidden="true"
+              className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--eq-gold)]"
+            />
+          )}
+        </button>
+      </div>
       <div className="adm-rail-card rounded-xl border p-3">
         <div className="flex items-center justify-between gap-2">
           <span className="truncate text-xs font-semibold">
@@ -427,147 +447,107 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="adm-canvas flex min-h-screen flex-col lg:h-screen lg:overflow-hidden">
       {exitingGate && <AdminAuthGate exiting onSignIn={handleLoginSuccess} />}
-      {/* Unified Top Header */}
-      <header className="adm-header sticky top-0 z-30 flex h-18 shrink-0 items-center border-b">
-        <div className="hidden h-full w-68 shrink-0 items-center justify-center border-r border-[var(--eq-border)] px-5 lg:flex">
-          <Link
-            href="/"
-            aria-label="EQ14 Admin Operations Home"
-            className="flex items-center justify-center transition-opacity hover:opacity-90"
-          >
-            <Image
-              src="/logo.png"
-              alt="EQ14 — Empower. Evolve. Execute."
-              width={1536}
-              height={1024}
-              sizes="220px"
-              priority
-              className={cn(
-                "h-14 w-auto object-contain transition-[filter] duration-150",
-                activeTheme.isDarkSurface && "brightness-0 invert"
-              )}
-            />
-          </Link>
-        </div>
-
-        <div className="flex min-w-0 flex-1 items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-          <div className="flex min-w-0 shrink-0 items-center gap-3">
-            <button
-              type="button"
-              aria-label="Open menu"
-              onClick={() => setMobileOpen(true)}
-              className="adm-surface-muted inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border lg:hidden"
-            >
-              <Menu className="h-5 w-5" aria-hidden="true" />
-            </button>
-            <Link href="/" className="shrink-0 lg:hidden" aria-label="EQ14 Home">
-              <Image
-                src="/logo.png"
-                alt="EQ14"
-                width={1536}
-                height={1024}
-                sizes="140px"
-                priority
-                className={cn(
-                  "h-10 w-auto object-contain",
-                  activeTheme.isDarkSurface && "brightness-0 invert"
-                )}
-              />
-            </Link>
-            <div className="hidden min-w-0 sm:block">
-              <p className="adm-text-subtle text-[10.5px] font-semibold tracking-wider uppercase">
-                {activeItem.group}
-              </p>
-              <h1 className="truncate text-base font-bold tracking-tight sm:text-lg">
-                {activeItem.label}
-              </h1>
-            </div>
-          </div>
-
-          {/* Centered Inline Header Search Bar */}
-          <div className="flex min-w-0 flex-1 justify-center px-1 sm:px-4">
-            <HeaderSearchBar />
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-
-            {/* Telemetry Chip */}
-            <span
-              className={cn(
-                "hidden items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold xl:inline-flex",
-                state.dbStatus === "connected"
-                  ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
-                  : state.dbStatus === "error"
-                    ? "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
-                    : "border-[var(--eq-border)] bg-[var(--eq-surface-muted)] adm-text-muted"
-              )}
-            >
-              <Database className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>
-                {state.dbStatus === "connected"
-                  ? `Sheets · Synced${syncedTimeLabel ? ` ${syncedTimeLabel}` : ""}`
-                  : state.dbStatus === "error"
-                    ? "Sheets Stale"
-                    : "Connecting..."}
+      {/* Header: normal mode shows actions; search mode replaces header with full-width search */}
+      <header className="adm-header sticky top-0 z-30 shrink-0 border-b">
+        <div className="flex min-h-[4rem] items-center gap-2 px-3 py-2 sm:min-h-[4.5rem] sm:gap-4 sm:px-5 sm:py-2.5 lg:px-6">
+          {searchOpen ? (
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <span className="hidden shrink-0 items-center gap-2 border-r border-[var(--eq-border)] pr-3 lg:inline-flex">
+                <Image
+                  src="/logo.png"
+                  alt="EQ14"
+                  width={1536}
+                  height={1024}
+                  sizes="120px"
+                  priority
+                  className={cn(
+                    "h-9 w-auto object-contain",
+                    activeTheme.isDarkSurface && "brightness-0 invert"
+                  )}
+                />
               </span>
-            </span>
-
-            {/* Sync Button */}
-            <button
-              type="button"
-              onClick={() => void adminActions.refresh(true)}
-              aria-label="Refresh Google Sheets data"
-              className="adm-surface-muted adm-accent-border inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border transition-colors"
-            >
-              <RefreshCw
-                aria-hidden="true"
-                className={cn(
-                  "h-4 w-4",
-                  state.dbStatus === "connecting" && "animate-spin"
-                )}
-              />
-            </button>
-
-            {/* Theme & Appearance Picker (includes Light/Dark Mode + Colors) */}
-            <div ref={themeMenuRef} className="relative">
-              <button
-                type="button"
-                onClick={() => setThemeMenuOpen((prev) => !prev)}
-                aria-expanded={themeMenuOpen}
-                aria-label="Theme and appearance settings"
-                title="Theme, Light/Dark Mode & Colors"
-                className={cn(
-                  "adm-surface-muted adm-accent-border inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border px-3 text-xs font-semibold transition-colors",
-                  themeMenuOpen && "border-[var(--eq-accent)] text-[var(--eq-accent)]"
-                )}
-              >
-                <Palette className="h-4 w-4 text-[var(--eq-accent)]" aria-hidden="true" />
-                <span className="hidden md:inline">Theme</span>
-                {isCycleRunning && (
-                  <span
-                    aria-hidden="true"
-                    className="h-1.5 w-1.5 rounded-full bg-[var(--eq-accent)]"
-                  />
-                )}
-              </button>
-
-              {themeMenuOpen && (
-                <div
-                  role="dialog"
-                  aria-label="Theme Settings"
-                  className="adm-card absolute top-full right-0 z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border p-3.5 shadow-2xl"
+              <div className="min-w-0 flex-1">
+                <HeaderSearchBar open={searchOpen} onOpenChange={setSearchOpen} />
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Brand / menu */}
+              <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+                <button
+                  type="button"
+                  aria-label="Open menu"
+                  onClick={() => setMobileOpen(true)}
+                  className="adm-surface-muted inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border transition-colors hover:border-[var(--eq-accent)]/60 lg:hidden"
                 >
-                  {/* Header */}
-                  <div className="flex items-center justify-between pb-3">
-                    <div>
-                      <p className="text-sm font-bold tracking-tight">Appearance</p>
-                      <p className="adm-text-subtle text-[11px]">
-                        Choose mode, colors &amp; timing
-                      </p>
-                    </div>
-                  </div>
+                  <Menu className="h-5 w-5" aria-hidden="true" />
+                </button>
 
-                  {/* Light / Dark Mode Switcher (inside popover only) */}
+                <Link
+                  href="/"
+                  aria-label="EQ14 Admin Operations Home"
+                  className="flex shrink-0 items-center gap-2 rounded-lg transition-opacity hover:opacity-90"
+                >
+                  <Image
+                    src="/logo.png"
+                    alt="EQ14"
+                    width={1536}
+                    height={1024}
+                    sizes="(max-width: 640px) 120px, 160px"
+                    priority
+                    className={cn(
+                      "h-9 w-auto object-contain sm:h-11",
+                      activeTheme.isDarkSurface && "brightness-0 invert"
+                    )}
+                  />
+                  <span className="adm-text-subtle hidden border-l border-[var(--eq-border)] pl-2 text-[9px] font-bold tracking-[0.18em] uppercase lg:block">
+                    Admin Console
+                  </span>
+                </Link>
+              </div>
+
+              {/* Right actions */}
+              <div className="ml-auto flex shrink-0 items-center gap-2">
+                <HeaderSearchBar open={searchOpen} onOpenChange={setSearchOpen} />
+
+            {/* Backend server live / offline status (visible on every screen size) */}
+            <ServerStatusChip />
+
+            {/* Theme & Appearance picker — opened from the sidebar menu */}
+            <div>
+              {themeMenuOpen && createPortal(
+                <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
+                  <button
+                    type="button"
+                    aria-label="Close theme settings"
+                    onClick={() => setThemeMenuOpen(false)}
+                    className="absolute inset-0 cursor-pointer bg-slate-950/60 backdrop-blur-xs"
+                  />
+                  <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Theme Settings"
+                    className="adm-card relative z-10 max-h-[min(90vh,44rem)] w-80 max-w-full overflow-y-auto rounded-2xl border p-4 shadow-2xl"
+                  >
+                    {/* Header */}
+                    <div className="flex items-start justify-between gap-3 pb-3">
+                      <div>
+                        <p className="text-sm font-bold tracking-tight">Appearance</p>
+                        <p className="adm-text-subtle text-[11px]">
+                          Choose mode, colors &amp; timing
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setThemeMenuOpen(false)}
+                        aria-label="Close theme settings"
+                        className="adm-surface-muted inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border transition-colors"
+                      >
+                        <X className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+
+                    {/* Light / Dark Mode Switcher */}
                   <fieldset
                     aria-label="Color mode"
                     className="adm-surface-muted grid grid-cols-2 gap-1 rounded-xl border p-1"
@@ -767,20 +747,34 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                     </div>
                   </div>
                 </div>
+                </div>,
+                document.body
               )}
             </div>
 
-            <a
-              href="http://localhost:3000"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="adm-surface-muted adm-accent-border inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors"
+            {/* Refresh */}
+            <button
+              type="button"
+              onClick={() => {
+                window.dispatchEvent(new Event("eq14-server-status-check"));
+                void adminActions.refresh(true);
+              }}
+              aria-label="Refresh Google Sheets data"
+              title="Refresh data"
+              className="adm-surface-muted adm-accent-border inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-xl border px-2.5 text-xs font-semibold transition-colors hover:border-[var(--eq-accent)]/60 sm:h-11 sm:px-3"
             >
-              <span className="hidden sm:inline">Live Site</span>
-              <span className="sm:hidden">Site</span>
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-            </a>
-          </div>
+              <RefreshCw
+                aria-hidden="true"
+                className={cn(
+                  "h-4 w-4 shrink-0",
+                  state.dbStatus === "connecting" && "animate-spin"
+                )}
+              />
+              <span className="hidden md:inline">Refresh</span>
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </header>
 
@@ -827,7 +821,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 </button>
               </div>
               {renderSidebarLinks(() => setMobileOpen(false))}
-              {renderSidebarFooter()}
+              {renderSidebarFooter(() => setMobileOpen(false))}
             </aside>
           </div>
         )}
@@ -854,7 +848,19 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             </div>
           )}
 
-          <main className="no-scrollbar min-h-0 flex-1 px-4 py-6 sm:px-6 lg:overflow-y-auto lg:px-8">
+          <main className="no-scrollbar adm-compact min-h-0 flex-1 px-3 py-4 text-[13px] sm:px-5 sm:py-5 lg:overflow-y-auto lg:px-6">
+            {/* Page title moved out of the header into the workspace body */}
+            <div className="mx-auto mb-4 flex max-w-7xl items-end justify-between gap-3 border-b border-[var(--eq-border)] pb-3">
+              <div className="min-w-0">
+                <p className="adm-text-subtle text-[10px] font-bold tracking-[0.14em] uppercase">
+                  {activeItem.group}
+                </p>
+                <h1 className="mt-0.5 truncate text-base font-bold tracking-tight sm:text-lg">
+                  {activeItem.label}
+                </h1>
+              </div>
+            </div>
+
             {routeAllowed ? (
               children
             ) : (

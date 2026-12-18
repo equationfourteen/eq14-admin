@@ -116,7 +116,7 @@ export default function VisitorsPage() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-5">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
+      <div className="grid grid-cols-2 gap-3">
         <div className="adm-card relative overflow-hidden rounded-2xl border p-4">
           <div aria-hidden="true" className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[var(--eq-accent)] to-sky-400" />
           <p className="adm-text-subtle text-[11px] font-semibold tracking-wider uppercase">

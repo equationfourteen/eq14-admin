@@ -467,7 +467,7 @@ export default function SecuritySettingsPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
           <div className="adm-surface-muted rounded-xl border p-3">
             <p className="adm-text-subtle text-[10.5px] font-bold uppercase">Service Account</p>
             <p className="mt-1 truncate font-mono text-[11px] font-semibold">

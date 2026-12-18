@@ -460,7 +460,7 @@ export default function SeoAeoGeoPage() {
       )}
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div className="adm-card rounded-2xl border p-4">
           <p className="adm-text-subtle text-[11px] font-semibold uppercase">Managed Routes</p>
           <p className="font-mono-num mt-1 text-2xl font-bold">{allStats.routes}</p>
@@ -700,7 +700,7 @@ export default function SeoAeoGeoPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3">
                 <label className="adm-surface-muted flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold">
                   <input
                     type="checkbox"
@@ -1289,7 +1289,7 @@ export default function SeoAeoGeoPage() {
                   Showing {trendsResult.suggestions.length} live market queries fetched{" "}
                   {new Date(trendsResult.fetchedAt).toLocaleTimeString("en-IN")}.
                 </p>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {trendsResult.suggestions.map((item) => (
                     <div
                       key={item.keyword}
