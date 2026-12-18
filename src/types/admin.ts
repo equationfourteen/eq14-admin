@@ -187,6 +187,7 @@ export interface AdminUserRecord {
   lastLoginAt: string;
   createdBy: string;
   createdAt: string;
+  avatarUrl: string;
 }
 
 export interface VisitorPageViewRecord {

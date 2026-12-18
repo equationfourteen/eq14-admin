@@ -1,17 +1,20 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
   CheckCircle2,
   Eye,
   EyeOff,
+  ImagePlus,
   KeyRound,
   LockKeyhole,
   Save,
   ShieldAlert,
+  Trash2,
 } from "lucide-react";
+import { UserAvatar } from "@/components/layout/UserAvatar";
 import { adminActions, useAdminState, usePermission } from "@/lib/adminStore";
 import {
   ALL_PERMISSION_KEYS,
@@ -51,11 +54,74 @@ function ProfileEditForm({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl || "");
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const [avatarMessage, setAvatarMessage] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const togglePermission = (perm: PermissionKey) => {
     setSelectedPerms((prev) =>
       prev.includes(perm) ? prev.filter((p) => p !== perm) : [...prev, perm]
     );
+  };
+
+  const handleAvatarFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/avif"];
+    if (!allowedTypes.includes(file.type)) {
+      setAvatarMessage("Please choose a JPG, PNG, WebP, or AVIF image.");
+      event.target.value = "";
+      return;
+    }
+    if (file.size > 12 * 1024 * 1024) {
+      setAvatarMessage("Photo must be 12 MB or smaller.");
+      event.target.value = "";
+      return;
+    }
+
+    setAvatarUploading(true);
+    setAvatarMessage("");
+    try {
+      const dataBase64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("Could not read the selected image."));
+        reader.readAsDataURL(file);
+      });
+      const result = await adminActions.uploadProfileAvatar({
+        mimeType: file.type,
+        dataBase64,
+      });
+      if (!result.ok) {
+        setAvatarMessage(result.error || "Could not upload the photo.");
+        return;
+      }
+      setAvatarUrl(result.avatarUrl || user.avatarUrl || "");
+      const savedBytes = result.compression?.compressed
+        ? ` Compressed ${result.compression.originalSize} → ${result.compression.storedSize} bytes.`
+        : "";
+      setAvatarMessage(`Photo saved to Google Drive.${savedBytes}`);
+    } catch (err) {
+      setAvatarMessage(err instanceof Error ? err.message : "Could not upload the photo.");
+    } finally {
+      setAvatarUploading(false);
+      event.target.value = "";
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    setAvatarUploading(true);
+    setAvatarMessage("");
+    const result = await adminActions.removeProfileAvatar();
+    setAvatarUploading(false);
+    if (!result.ok) {
+      setAvatarMessage(result.error || "Could not remove the photo.");
+      return;
+    }
+    setAvatarUrl("");
+    setAvatarMessage("Photo removed.");
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -117,6 +183,55 @@ function ProfileEditForm({
       )}
 
       <form onSubmit={handleSubmit} className="space-y-5">
+        <section id="profile-photo" className="adm-card rounded-2xl border p-5 sm:p-6">
+          <div className="flex flex-wrap items-center gap-4">
+            <span className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-[var(--eq-accent-soft)] text-2xl font-bold text-[var(--eq-accent)]">
+              <UserAvatar avatarUrl={avatarUrl} fullName={fullName} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <h2 className="text-sm font-bold tracking-tight">Profile Photo</h2>
+              <p className="adm-text-muted mt-1 text-[11px] leading-relaxed">
+                Saved to Google Drive and compressed before upload. JPG, PNG, WebP, or AVIF up to
+                12 MB.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={avatarUploading}
+                  className="adm-btn-primary inline-flex h-9 items-center gap-2 rounded-xl px-3 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  {avatarUploading ? "Uploading…" : avatarUrl ? "Change Photo" : "Add Photo"}
+                </button>
+                {avatarUrl && (
+                  <button
+                    type="button"
+                    onClick={() => void handleRemoveAvatar()}
+                    disabled={avatarUploading}
+                    className="adm-surface-muted inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Remove
+                  </button>
+                )}
+              </div>
+              {avatarMessage && (
+                <p className="adm-text-subtle mt-2 text-[11px]" role="status">
+                  {avatarMessage}
+                </p>
+              )}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/avif"
+                onChange={(event) => void handleAvatarFile(event)}
+                className="hidden"
+              />
+            </div>
+          </div>
+        </section>
+
         <section className="adm-card rounded-2xl border p-5 sm:p-6">
           <h2 className="text-sm font-bold tracking-tight">Basic Details</h2>
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">

@@ -37,6 +37,14 @@ export function getApiBaseUrl(): string {
   return (process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000").replace(/\/+$/, "");
 }
 
+export function resolveMediaUrl(url: string): string {
+  const value = String(url || "").trim();
+  if (!value) return "";
+  if (/^https?:\/\//i.test(value) || value.startsWith("data:")) return value;
+  if (value.startsWith("/api/")) return `${getApiBaseUrl()}${value}`;
+  return value;
+}
+
 export type DbStatus = "idle" | "connecting" | "connected" | "error";
 
 export interface AdminState {
@@ -645,6 +653,66 @@ export const adminActions = {
         body: JSON.stringify(payload),
       });
       return (await res.json()) as { ok: boolean; error?: string; quotaExceeded?: boolean };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async uploadProfileAvatar(payload: {
+    mimeType: string;
+    dataBase64: string;
+  }): Promise<{
+    ok: boolean;
+    avatarUrl?: string;
+    compression?: { compressed: boolean; originalSize: number; storedSize: number };
+    error?: string;
+  }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/profile/avatar`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify(payload),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json()) as {
+        ok?: boolean;
+        avatarUrl?: string;
+        compression?: { compressed: boolean; originalSize: number; storedSize: number };
+        error?: string;
+      };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Upload failed (HTTP ${res.status}).` };
+      }
+      await adminActions.refresh();
+      return {
+        ok: true,
+        avatarUrl: json.avatarUrl,
+        compression: json.compression,
+      };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async removeProfileAvatar(): Promise<{ ok: boolean; error?: string }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/profile/avatar`, {
+        method: "DELETE",
+        headers: authHeaders(),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Remove failed (HTTP ${res.status}).` };
+      }
+      await adminActions.refresh();
+      return { ok: true };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : "Network error." };
     }

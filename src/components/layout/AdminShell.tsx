@@ -12,6 +12,7 @@ import {
   Database,
   ExternalLink,
   Globe,
+  ImagePlus,
   KeyRound,
   Layers,
   LayoutDashboard,
@@ -40,6 +41,7 @@ import { cn } from "@/lib/utils";
 import type { PermissionKey } from "@/types/admin";
 import { AdminAuthGate } from "./AdminAuthGate";
 import { HeaderSearchBar } from "./HeaderSearchBar";
+import { UserAvatar } from "./UserAvatar";
 
 interface NavItem {
   label: string;
@@ -561,7 +563,16 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                   profileOpen && "border-[var(--eq-accent)] text-[var(--eq-accent)]"
                 )}
               >
-                <Users className="h-5 w-5" aria-hidden="true" />
+                {state.currentUser?.avatarUrl ? (
+                  <span className="h-full w-full overflow-hidden rounded-xl">
+                    <UserAvatar
+                      avatarUrl={state.currentUser.avatarUrl}
+                      fullName={state.currentUser.fullName}
+                    />
+                  </span>
+                ) : (
+                  <Users className="h-5 w-5" aria-hidden="true" />
+                )}
               </button>
 
               {profileOpen && (
@@ -571,14 +582,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                   className="adm-card absolute top-full right-0 z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border p-2 shadow-2xl"
                 >
                   <div className="adm-surface-muted mb-2 flex items-center gap-3 rounded-xl border p-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--eq-accent-soft)] text-sm font-bold text-[var(--eq-accent)]">
-                      {(state.currentUser?.fullName || "AD")
-                        .trim()
-                        .split(/\s+/)
-                        .slice(0, 2)
-                        .map((part) => part[0])
-                        .join("")
-                        .toUpperCase()}
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--eq-accent-soft)] text-sm font-bold text-[var(--eq-accent)]">
+                      <UserAvatar
+                        avatarUrl={state.currentUser?.avatarUrl}
+                        fullName={state.currentUser?.fullName}
+                      />
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-bold">
@@ -601,6 +609,18 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                   >
                     <Users className="h-4 w-4 shrink-0 text-[var(--eq-accent)]" aria-hidden="true" />
                     <span>My Profile</span>
+                  </Link>
+                  <Link
+                    href="/users/profile/edit#profile-photo"
+                    role="menuitem"
+                    onClick={() => setProfileOpen(false)}
+                    className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-colors hover:bg-[var(--eq-surface-muted)]"
+                  >
+                    <ImagePlus
+                      className="h-4 w-4 shrink-0 text-[var(--eq-accent)]"
+                      aria-hidden="true"
+                    />
+                    <span>Add / Change Photo</span>
                   </Link>
                   <Link
                     href="/users/profile/edit"

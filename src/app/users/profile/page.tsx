@@ -14,16 +14,10 @@ import {
   ShieldCheck,
   Users,
 } from "lucide-react";
+import { UserAvatar } from "@/components/layout/UserAvatar";
 import { useAdminState, usePermission } from "@/lib/adminStore";
 import { PERMISSION_MODULES, ROLE_POLICY_META } from "@/lib/permissions";
 import { cn, formatShortDate } from "@/lib/utils";
-
-function initialsOf(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "AD";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
 
 export default function MyProfilePage() {
   const { currentUser, auditLog } = useAdminState();
@@ -78,8 +72,11 @@ export default function MyProfilePage() {
       {/* Identity card */}
       <section className="adm-card rounded-2xl border p-5 sm:p-6">
         <div className="flex flex-wrap items-center gap-4">
-          <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-[var(--eq-accent-soft)] text-xl font-bold text-[var(--eq-accent)]">
-            {initialsOf(currentUser.fullName)}
+          <span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-[var(--eq-accent-soft)] text-xl font-bold text-[var(--eq-accent)]">
+            <UserAvatar
+              avatarUrl={currentUser.avatarUrl}
+              fullName={currentUser.fullName}
+            />
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
