@@ -424,15 +424,17 @@ export default function SeoAeoGeoPage() {
               Unsaved changes
             </span>
           )}
-          <button
-            type="button"
-            disabled={saving || !canWrite}
-            onClick={() => void handlePublish()}
-            className="adm-btn-primary inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl px-4 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Save className="h-4 w-4 text-[var(--eq-gold)]" aria-hidden="true" />
-            <span>{saving ? "Publishing..." : "Save & Publish"}</span>
-          </button>
+          {canWrite && (
+            <button
+              type="button"
+              disabled={saving || !canWrite}
+              onClick={() => void handlePublish()}
+              className="adm-btn-primary inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl px-4 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Save className="h-4 w-4 text-[var(--eq-gold)]" aria-hidden="true" />
+              <span>{saving ? "Publishing..." : "Save & Publish"}</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -607,7 +609,7 @@ export default function SeoAeoGeoPage() {
             </section>
 
             {/* Page Metadata Fields */}
-            <section className="adm-card space-y-4 rounded-2xl border p-5">
+            {canWrite && <section className="adm-card space-y-4 rounded-2xl border p-5">
               <h3 className="text-sm font-bold tracking-wider uppercase">
                 Page Meta, OpenGraph &amp; Sitemap Settings ({selectedPage.path})
               </h3>
@@ -760,7 +762,7 @@ export default function SeoAeoGeoPage() {
                   </select>
                 </div>
               </div>
-            </section>
+            </section>}
 
             {/* Keyword / Tag Manager */}
             <section className="adm-card space-y-4 rounded-2xl border p-5">
@@ -773,7 +775,7 @@ export default function SeoAeoGeoPage() {
                     Tags marked <strong>Performing</strong> stay protected; tags flagged <strong>Low Search</strong> can be replaced with one click.
                   </p>
                 </div>
-                <button
+                {canWrite && <button
                   type="button"
                   onClick={() => {
                     setTrendTargetPath(selectedPage.path);
@@ -784,7 +786,7 @@ export default function SeoAeoGeoPage() {
                 >
                   <Sparkles className="h-3.5 w-3.5 text-[var(--eq-accent)]" aria-hidden="true" />
                   <span>Find Trending Replacements</span>
-                </button>
+                </button>}
               </div>
 
               {/* Filter & Add Keyword Bar */}
@@ -814,7 +816,7 @@ export default function SeoAeoGeoPage() {
                   ))}
                 </div>
 
-                <div className="flex flex-1 items-center gap-2 sm:max-w-xs">
+                {canWrite && <div className="flex flex-1 items-center gap-2 sm:max-w-xs">
                   <input
                     type="text"
                     placeholder="Add keyword tag..."
@@ -840,7 +842,7 @@ export default function SeoAeoGeoPage() {
                     <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Add</span>
                   </button>
-                </div>
+                </div>}
               </div>
 
               {/* Keyword Rows */}
@@ -881,7 +883,7 @@ export default function SeoAeoGeoPage() {
                             </div>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-1.5">
+                          {canWrite && <div className="flex flex-wrap items-center gap-1.5">
                             <select
                               aria-label={`Status for ${kw.keyword}`}
                               value={kw.status}
@@ -927,10 +929,10 @@ export default function SeoAeoGeoPage() {
                             >
                               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
-                          </div>
+                          </div>}
                         </div>
 
-                        {isSwapping && (
+                        {canWrite && isSwapping && (
                           <div className="adm-card flex flex-wrap items-center gap-2 rounded-xl border p-2.5">
                             <input
                               type="text"
@@ -1008,7 +1010,7 @@ export default function SeoAeoGeoPage() {
                 </span>
               </div>
 
-              <form onSubmit={handleGscApiSync} className="space-y-3">
+              {canWrite && <form onSubmit={handleGscApiSync} className="space-y-3">
                 <div>
                   <label htmlFor="gsc-site-url" className="adm-text-subtle text-[11px] font-semibold uppercase">
                     Verified Property URL
@@ -1078,7 +1080,7 @@ export default function SeoAeoGeoPage() {
                     <span>Upload GSC CSV</span>
                   </button>
                 </div>
-              </form>
+              </form>}
 
               <div className="adm-surface-muted rounded-xl border p-3 text-[11px] leading-relaxed">
                 <strong>No fake ranks:</strong> Rankings only populate from real Google Search Console exports/API syncs or live visitor search/UTM telemetry saved in Google Sheets. Zero placeholder numbers are ever fabricated.
@@ -1204,7 +1206,7 @@ export default function SeoAeoGeoPage() {
                   Fetches real live search queries from Google Suggest right now — highlights market gaps missing from your pages so you can add or swap immediately.
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              {canWrite && <div className="flex flex-wrap items-center gap-2">
                 <select
                   aria-label="Target page for adding trending keywords"
                   value={trendTargetPath}
@@ -1238,11 +1240,11 @@ export default function SeoAeoGeoPage() {
                   <Sparkles className="h-3.5 w-3.5 text-[var(--eq-gold)]" aria-hidden="true" />
                   <span>{loadingTrends ? "Scanning Market..." : "Scan All EQ14 Niches"}</span>
                 </button>
-              </div>
+              </div>}
             </div>
 
             {/* Custom Seed Search + Quick Seeds */}
-            <div className="flex flex-wrap items-center gap-2">
+            {canWrite && <div className="flex flex-wrap items-center gap-2">
               <form
                 onSubmit={(e) => {
                   e.preventDefault();

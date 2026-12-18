@@ -6,48 +6,71 @@ import type { AdminState } from "@/lib/adminStore";
 import { createEmptyWeek } from "@/lib/defaults";
 import { cn } from "@/lib/utils";
 
-export function OverviewCharts({ state }: { state: AdminState }) {
+type SeriesKey = "training" | "events" | "faculty";
+
+interface SeriesDef {
+  key: SeriesKey;
+  label: string;
+  short: string;
+  color: string;
+  fullLabel: string;
+  count: number;
+}
+
+interface OverviewChartsProps {
+  state: AdminState;
+  canRead: Record<SeriesKey, boolean>;
+}
+
+export function OverviewCharts({ state, canRead }: OverviewChartsProps) {
   const days = state.weeklyVelocity.length > 0 ? state.weeklyVelocity : createEmptyWeek();
   const [viewMode, setViewMode] = useState<"chart" | "table">("chart");
   const [inspectedIdx, setInspectedIdx] = useState<number>(days.length - 1);
 
+  const allSeries: SeriesDef[] = [
+    {
+      key: "training",
+      label: "Training",
+      short: "T",
+      color: "bg-[#0369A1]",
+      fullLabel: "Corporate Training Inquiries",
+      count: canRead.training ? state.trainingInquiries.length : 0,
+    },
+    {
+      key: "events",
+      label: "Events",
+      short: "E",
+      color: "bg-[#087F82]",
+      fullLabel: "Corporate Canvas Event Requests",
+      count: canRead.events ? state.eventInquiries.length : 0,
+    },
+    {
+      key: "faculty",
+      label: "Faculty",
+      short: "F",
+      color: "bg-[#FFCA20]",
+      fullLabel: "Resource Person Applications",
+      count: canRead.faculty ? state.resourceApplications.length : 0,
+    },
+  ];
+  const series = allSeries.filter((item) => canRead[item.key]);
+
+  const dayTotal = (day: (typeof days)[number]) =>
+    series.reduce((sum, item) => sum + Number(day[item.key] || 0), 0);
+
   const safeIdx = Math.min(inspectedIdx, days.length - 1);
   const inspectedDay = days[safeIdx];
 
-  const maxTotal = Math.max(
-    ...days.map((d) => d.training + d.events + d.faculty),
-    1
-  );
-  const weekTotal = days.reduce(
-    (sum, d) => sum + d.training + d.events + d.faculty,
-    0
-  );
+  const maxTotal = Math.max(...days.map(dayTotal), 1);
+  const weekTotal = days.reduce((sum, day) => sum + dayTotal(day), 0);
+  const allInbound = Math.max(series.reduce((sum, item) => sum + item.count, 0), 1);
 
-  const totalTraining = state.trainingInquiries.length;
-  const totalEvents = state.eventInquiries.length;
-  const totalFaculty = state.resourceApplications.length;
-  const allInbound = Math.max(totalTraining + totalEvents + totalFaculty, 1);
-
-  const shares = [
-    {
-      label: "Corporate Training Inquiries",
-      count: totalTraining,
-      pct: Math.round((totalTraining / allInbound) * 100),
-      color: "bg-[#0369A1]",
-    },
-    {
-      label: "Corporate Canvas Event Requests",
-      count: totalEvents,
-      pct: Math.round((totalEvents / allInbound) * 100),
-      color: "bg-[#087F82]",
-    },
-    {
-      label: "Resource Person Applications",
-      count: totalFaculty,
-      pct: Math.round((totalFaculty / allInbound) * 100),
-      color: "bg-[#FFCA20]",
-    },
-  ];
+  const shares = series.map((item) => ({
+    label: item.fullLabel,
+    count: item.count,
+    pct: Math.round((item.count / allInbound) * 100),
+    color: item.color,
+  }));
 
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
@@ -106,25 +129,19 @@ export function OverviewCharts({ state }: { state: AdminState }) {
         {/* Legend + Interactive Readout Bar */}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--eq-border)] bg-[var(--eq-surface-muted)] px-3.5 py-2 text-xs">
           <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold">
-            <span className="inline-flex items-center gap-1.5">
-              <span aria-hidden="true" className="h-2.5 w-2.5 rounded-xs bg-[#0369A1]" />
-              Training
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span aria-hidden="true" className="h-2.5 w-2.5 rounded-xs bg-[#087F82]" />
-              Events
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span aria-hidden="true" className="h-2.5 w-2.5 rounded-xs bg-[#FFCA20]" />
-              Faculty
-            </span>
+            {series.map((item) => (
+              <span key={item.key} className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true" className={cn("h-2.5 w-2.5 rounded-xs", item.color)} />
+                {item.label}
+              </span>
+            ))}
           </div>
 
           {inspectedDay && (
             <div className="font-mono-num adm-text-muted text-[11px]">
               <strong className="text-[var(--eq-ink)]">{inspectedDay.label}</strong>{" "}
-              ({inspectedDay.dateKey}): {inspectedDay.training}T · {inspectedDay.events}E ·{" "}
-              {inspectedDay.faculty}F
+              ({inspectedDay.dateKey}):{" "}
+              {series.map((item) => `${inspectedDay[item.key]}${item.short}`).join(" · ")}
             </div>
           )}
         </div>
@@ -133,7 +150,7 @@ export function OverviewCharts({ state }: { state: AdminState }) {
           <>
             <div className="mt-5 grid h-44 grid-cols-7 items-end gap-2 border-b border-[var(--eq-border)] pt-3 pb-2 sm:gap-3">
               {days.map((day, idx) => {
-                const total = day.training + day.events + day.faculty;
+                const total = dayTotal(day);
                 const heightPct = total > 0 ? Math.max(Math.round((total / maxTotal) * 100), 14) : 0;
                 const isSelected = idx === safeIdx;
                 return (
@@ -143,7 +160,9 @@ export function OverviewCharts({ state }: { state: AdminState }) {
                     onMouseEnter={() => setInspectedIdx(idx)}
                     onFocus={() => setInspectedIdx(idx)}
                     onClick={() => setInspectedIdx(idx)}
-                    aria-label={`${day.dateKey} (${day.label}): ${day.training} training, ${day.events} events, ${day.faculty} faculty`}
+                    aria-label={`${day.dateKey} (${day.label}): ${series
+                      .map((item) => `${day[item.key]} ${item.label.toLowerCase()}`)
+                      .join(", ")}`}
                     className={cn(
                       "group flex h-full cursor-pointer flex-col items-center justify-end gap-1.5 rounded-lg px-1 py-1 transition-colors focus:outline-none",
                       isSelected ? "bg-sky-500/8" : "hover:bg-slate-500/5"
@@ -157,23 +176,14 @@ export function OverviewCharts({ state }: { state: AdminState }) {
                         className="flex w-full max-w-[36px] flex-col overflow-hidden rounded-t-md shadow-xs"
                         style={{ height: `${heightPct}%` }}
                       >
-                        {day.faculty > 0 && (
-                          <div
-                            className="bg-[#FFCA20]"
-                            style={{ height: `${(day.faculty / total) * 100}%` }}
-                          />
-                        )}
-                        {day.events > 0 && (
-                          <div
-                            className="bg-[#087F82]"
-                            style={{ height: `${(day.events / total) * 100}%` }}
-                          />
-                        )}
-                        {day.training > 0 && (
-                          <div
-                            className="bg-[#0369A1]"
-                            style={{ height: `${(day.training / total) * 100}%` }}
-                          />
+                        {series.map((item) =>
+                          day[item.key] > 0 ? (
+                            <div
+                              key={item.key}
+                              className={item.color}
+                              style={{ height: `${(day[item.key] / total) * 100}%` }}
+                            />
+                          ) : null
                         )}
                       </div>
                     ) : (
@@ -203,32 +213,33 @@ export function OverviewCharts({ state }: { state: AdminState }) {
               <thead className="adm-surface-muted border-b border-[var(--eq-border)] text-[10.5px] font-bold tracking-wider uppercase">
                 <tr>
                   <th className="px-3 py-2">Day</th>
-                  <th className="px-3 py-2">Training</th>
-                  <th className="px-3 py-2">Events</th>
-                  <th className="px-3 py-2">Faculty</th>
+                  {series.map((item) => (
+                    <th key={item.key} className="px-3 py-2">
+                      {item.label}
+                    </th>
+                  ))}
                   <th className="px-3 py-2 text-right">Total</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--eq-border)]">
-                {days.map((day) => {
-                  const total = day.training + day.events + day.faculty;
-                  return (
-                    <tr key={day.dateKey}>
-                      <td className="px-3 py-2 font-semibold">
-                        {day.label}{" "}
-                        <span className="font-mono-num adm-text-subtle font-normal">
-                          ({day.dateKey})
-                        </span>
+                {days.map((day) => (
+                  <tr key={day.dateKey}>
+                    <td className="px-3 py-2 font-semibold">
+                      {day.label}{" "}
+                      <span className="font-mono-num adm-text-subtle font-normal">
+                        ({day.dateKey})
+                      </span>
+                    </td>
+                    {series.map((item) => (
+                      <td key={item.key} className="font-mono-num px-3 py-2">
+                        {day[item.key]}
                       </td>
-                      <td className="font-mono-num px-3 py-2">{day.training}</td>
-                      <td className="font-mono-num px-3 py-2">{day.events}</td>
-                      <td className="font-mono-num px-3 py-2">{day.faculty}</td>
-                      <td className="font-mono-num px-3 py-2 text-right font-bold">
-                        {total}
-                      </td>
-                    </tr>
-                  );
-                })}
+                    ))}
+                    <td className="font-mono-num px-3 py-2 text-right font-bold">
+                      {dayTotal(day)}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>

@@ -2,11 +2,12 @@
 
 import React, { useState } from "react";
 import { Globe, Save } from "lucide-react";
-import { adminActions, useAdminState } from "@/lib/adminStore";
+import { adminActions, useAdminState, usePermission } from "@/lib/adminStore";
 import type { SiteContent } from "@/types/admin";
 
 export default function SiteContentPage() {
   const { siteContent, dbStatus } = useAdminState();
+  const canWrite = usePermission("content:write");
   const [draft, setDraft] = useState<SiteContent>(siteContent);
   const [savedMsg, setSavedMsg] = useState("");
   const [syncedSnapshot, setSyncedSnapshot] = useState(siteContent);
@@ -47,6 +48,14 @@ export default function SiteContentPage() {
 
     setSavedMsg("Published to Google Sheets — live public website reflects updates on focus/reload.");
   };
+
+  if (!canWrite) {
+    return (
+      <p className="adm-surface-muted adm-text-subtle mx-auto max-w-5xl rounded-2xl border p-5 text-center text-xs">
+        Read-only access — ask a Super Admin for manage permission.
+      </p>
+    );
+  }
 
   return (
     <form onSubmit={handleSave} className="mx-auto max-w-5xl space-y-6">

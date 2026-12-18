@@ -180,6 +180,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const cleanPath = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   const state = useAdminState();
+  const isPrivilegedAdmin = userHasPermission(state.currentUser, "iam:manage");
   const { isSignedIn, signIn, signOut } = useAdminAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -481,29 +482,31 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           <span className="truncate text-xs font-semibold">
             {state.currentUser?.fullName || "EQ14 Desk"}
           </span>
-          <span
-            className={cn(
-              "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold",
-              state.dbStatus === "connected"
-                ? "bg-emerald-500/18 text-emerald-600 dark:text-emerald-300"
-                : state.dbStatus === "error"
-                  ? "bg-amber-500/20 text-amber-700 dark:text-amber-300"
-                  : "bg-slate-500/20 opacity-80"
-            )}
-          >
+          {isPrivilegedAdmin && (
             <span
-              aria-hidden="true"
               className={cn(
-                "h-1.5 w-1.5 rounded-full",
+                "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold",
                 state.dbStatus === "connected"
-                  ? "bg-emerald-500"
+                  ? "bg-emerald-500/18 text-emerald-600 dark:text-emerald-300"
                   : state.dbStatus === "error"
-                    ? "bg-amber-500"
-                    : "bg-slate-400"
+                    ? "bg-amber-500/20 text-amber-700 dark:text-amber-300"
+                    : "bg-slate-500/20 opacity-80"
               )}
-            />
-            {state.dbStatus === "connected" ? "API · Sheets" : "API Offline"}
-          </span>
+            >
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "h-1.5 w-1.5 rounded-full",
+                  state.dbStatus === "connected"
+                    ? "bg-emerald-500"
+                    : state.dbStatus === "error"
+                      ? "bg-amber-500"
+                      : "bg-slate-400"
+                )}
+              />
+              {state.dbStatus === "connected" ? "API · Sheets" : "API Offline"}
+            </span>
+          )}
         </div>
         <p className="mt-1 truncate text-[11px] font-semibold text-[var(--eq-gold)]">
           {currentRoleLabel}
@@ -590,42 +593,46 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
           <div className="flex shrink-0 items-center gap-2">
 
-            {/* Telemetry Chip */}
-            <span
-              className={cn(
-                "hidden items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold xl:inline-flex",
-                state.dbStatus === "connected"
-                  ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
-                  : state.dbStatus === "error"
-                    ? "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
-                    : "border-[var(--eq-border)] bg-[var(--eq-surface-muted)] adm-text-muted"
-              )}
-            >
-              <Database className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>
-                {state.dbStatus === "connected"
-                  ? `Sheets · Synced${syncedTimeLabel ? ` ${syncedTimeLabel}` : ""}`
-                  : state.dbStatus === "error"
-                    ? "Sheets Stale"
-                    : "Connecting..."}
-              </span>
-            </span>
-
-            {/* Sync Button */}
-            <button
-              type="button"
-              onClick={() => void adminActions.refresh(true)}
-              aria-label="Refresh Google Sheets data"
-              className="adm-surface-muted adm-accent-border inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border transition-colors"
-            >
-              <RefreshCw
-                aria-hidden="true"
+            {/* Telemetry Chip — privileged admins only */}
+            {isPrivilegedAdmin && (
+              <span
                 className={cn(
-                  "h-4 w-4",
-                  state.dbStatus === "connecting" && "animate-spin"
+                  "hidden items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold xl:inline-flex",
+                  state.dbStatus === "connected"
+                    ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                    : state.dbStatus === "error"
+                      ? "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
+                      : "border-[var(--eq-border)] bg-[var(--eq-surface-muted)] adm-text-muted"
                 )}
-              />
-            </button>
+              >
+                <Database className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {state.dbStatus === "connected"
+                    ? `Sheets · Synced${syncedTimeLabel ? ` ${syncedTimeLabel}` : ""}`
+                    : state.dbStatus === "error"
+                      ? "Sheets Stale"
+                      : "Connecting..."}
+                </span>
+              </span>
+            )}
+
+            {/* Sync Button — privileged admins only */}
+            {isPrivilegedAdmin && (
+              <button
+                type="button"
+                onClick={() => void adminActions.refresh(true)}
+                aria-label="Refresh Google Sheets data"
+                className="adm-surface-muted adm-accent-border inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border transition-colors"
+              >
+                <RefreshCw
+                  aria-hidden="true"
+                  className={cn(
+                    "h-4 w-4",
+                    state.dbStatus === "connecting" && "animate-spin"
+                  )}
+                />
+              </button>
+            )}
             {/* Theme & Appearance Picker (includes Light/Dark Mode + Colors) */}
             <div ref={themeMenuRef} className="relative">
               <button
@@ -1046,7 +1053,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
         {/* Main Workspace */}
         <div className="flex min-w-0 flex-1 flex-col lg:h-full lg:overflow-hidden">
-          {state.dbStatus === "error" && state.dbError && (
+          {isPrivilegedAdmin && state.dbStatus === "error" && state.dbError && (
             <div
               role="status"
               className="border-b border-amber-500/30 bg-amber-500/12 px-4 py-2.5 text-xs sm:px-6 lg:px-8"

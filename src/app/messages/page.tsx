@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import { Mail, MessageSquare, Phone, Trash2 } from "lucide-react";
-import { adminActions, useAdminState } from "@/lib/adminStore";
+import { adminActions, useAdminState, usePermission } from "@/lib/adminStore";
 import { downloadCsv, formatShortDate } from "@/lib/utils";
 import type { GeneralInquiryRecord, GeneralInquiryStatus } from "@/types/admin";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -14,6 +14,7 @@ const STATUS_OPTIONS: GeneralInquiryStatus[] = ["New", "Replied", "Archived"];
 
 export default function ContactMessagesPage() {
   const { generalInquiries } = useAdminState();
+  const canWrite = usePermission("messages:write");
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("All");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -162,30 +163,36 @@ export default function ContactMessagesPage() {
       >
         {selected && (
           <div className="space-y-6">
-            <div>
-              <label
-                htmlFor="general-status-select"
-                className="adm-text-subtle block text-xs font-semibold tracking-wider uppercase"
-              >
-                Status
-              </label>
-              <select
-                id="general-status-select"
-                value={selected.status}
-                onChange={(e) =>
-                  adminActions.updateGeneralInquiry(selected.id, {
-                    status: e.target.value as GeneralInquiryStatus,
-                  })
-                }
-                className="adm-surface-muted mt-1.5 h-11 w-full rounded-xl border px-3 text-sm font-semibold"
-              >
-                {STATUS_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {canWrite ? (
+              <div>
+                <label
+                  htmlFor="general-status-select"
+                  className="adm-text-subtle block text-xs font-semibold tracking-wider uppercase"
+                >
+                  Status
+                </label>
+                <select
+                  id="general-status-select"
+                  value={selected.status}
+                  onChange={(e) =>
+                    adminActions.updateGeneralInquiry(selected.id, {
+                      status: e.target.value as GeneralInquiryStatus,
+                    })
+                  }
+                  className="adm-surface-muted mt-1.5 h-11 w-full rounded-xl border px-3 text-sm font-semibold"
+                >
+                  {STATUS_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <p className="adm-surface-muted adm-text-subtle rounded-xl border p-3 text-xs">
+                Read-only access — ask a Super Admin for manage permission.
+              </p>
+            )}
 
             <dl className="adm-surface-muted grid grid-cols-1 gap-3 rounded-2xl border p-4 text-xs sm:grid-cols-2">
               <div>
@@ -216,31 +223,33 @@ export default function ContactMessagesPage() {
               </p>
             </div>
 
-            <div>
-              <label
-                htmlFor="general-internal-note"
-                className="adm-text-subtle block text-xs font-semibold tracking-wider uppercase"
-              >
-                Internal Note
-              </label>
-              <textarea
-                id="general-internal-note"
-                rows={3}
-                value={draftNote}
-                onChange={(e) => setDraftNote(e.target.value)}
-                placeholder="Record follow-up details..."
-                className="adm-surface-muted mt-1.5 w-full rounded-xl border p-3 text-sm"
-              />
-              <button
-                type="button"
-                onClick={() =>
-                  adminActions.updateGeneralInquiry(selected.id, { notes: draftNote })
-                }
-                className="adm-btn-primary mt-2 inline-flex h-10 cursor-pointer items-center justify-center rounded-xl px-4 text-xs font-semibold"
-              >
-                Save Note
-              </button>
-            </div>
+            {canWrite && (
+              <div>
+                <label
+                  htmlFor="general-internal-note"
+                  className="adm-text-subtle block text-xs font-semibold tracking-wider uppercase"
+                >
+                  Internal Note
+                </label>
+                <textarea
+                  id="general-internal-note"
+                  rows={3}
+                  value={draftNote}
+                  onChange={(e) => setDraftNote(e.target.value)}
+                  placeholder="Record follow-up details..."
+                  className="adm-surface-muted mt-1.5 w-full rounded-xl border p-3 text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    adminActions.updateGeneralInquiry(selected.id, { notes: draftNote })
+                  }
+                  className="adm-btn-primary mt-2 inline-flex h-10 cursor-pointer items-center justify-center rounded-xl px-4 text-xs font-semibold"
+                >
+                  Save Note
+                </button>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--eq-border)] pt-4">
               <a
@@ -253,17 +262,19 @@ export default function ContactMessagesPage() {
                 <span>Reply by Email</span>
               </a>
 
-              <button
-                type="button"
-                onClick={() => {
-                  adminActions.deleteGeneralInquiry(selected.id);
-                  setSelectedId(null);
-                }}
-                className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-rose-500/30 px-3.5 text-xs font-semibold text-rose-600 hover:bg-rose-500/10"
-              >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Delete</span>
-              </button>
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    adminActions.deleteGeneralInquiry(selected.id);
+                    setSelectedId(null);
+                  }}
+                  className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-rose-500/30 px-3.5 text-xs font-semibold text-rose-600 hover:bg-rose-500/10"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Delete</span>
+                </button>
+              )}
             </div>
           </div>
         )}

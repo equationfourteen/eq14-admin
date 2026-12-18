@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import { Layers, Pencil, Plus, Star, Trash2 } from "lucide-react";
-import { adminActions, useAdminState } from "@/lib/adminStore";
+import { adminActions, useAdminState, usePermission } from "@/lib/adminStore";
 import { cn } from "@/lib/utils";
 import type { CatalogItem, CatalogStatus } from "@/types/admin";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -33,6 +33,7 @@ const EMPTY_DRAFT: CatalogDraft = {
 
 export default function CatalogPage() {
   const { catalog } = useAdminState();
+  const canWrite = usePermission("catalog:write");
   const [divisionTab, setDivisionTab] = useState<
     "All" | "Corporate Training" | "Corporate Canvas"
   >("All");
@@ -111,14 +112,16 @@ export default function CatalogPage() {
           ))}
         </div>
 
-        <button
-          type="button"
-          onClick={openCreate}
-          className="adm-btn-primary inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold"
-        >
-          <Plus className="h-4 w-4 text-[var(--eq-gold)]" aria-hidden="true" />
-          <span>Add Program / Canvas</span>
-        </button>
+        {canWrite && (
+          <button
+            type="button"
+            onClick={openCreate}
+            className="adm-btn-primary inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold"
+          >
+            <Plus className="h-4 w-4 text-[var(--eq-gold)]" aria-hidden="true" />
+            <span>Add Program / Canvas</span>
+          </button>
+        )}
       </div>
 
       {filtered.length === 0 ? (
@@ -127,14 +130,16 @@ export default function CatalogPage() {
           title="No published catalog items in Google Sheets yet"
           description="Create your first Corporate Training track or Corporate Canvas framework to publish it directly onto the live public website."
           action={
-            <button
-              type="button"
-              onClick={openCreate}
-              className="adm-btn-primary inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl px-4 text-xs font-semibold"
-            >
-              <Plus className="h-4 w-4 text-[var(--eq-gold)]" aria-hidden="true" />
-              <span>Add First Offering</span>
-            </button>
+            canWrite ? (
+              <button
+                type="button"
+                onClick={openCreate}
+                className="adm-btn-primary inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl px-4 text-xs font-semibold"
+              >
+                <Plus className="h-4 w-4 text-[var(--eq-gold)]" aria-hidden="true" />
+                <span>Add First Offering</span>
+              </button>
+            ) : null
           }
         />
       ) : (
@@ -154,35 +159,37 @@ export default function CatalogPage() {
                       {item.division}
                     </span>
                   </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      aria-label={item.featured ? "Remove featured star" : "Mark as featured"}
-                      onClick={() =>
-                        adminActions.updateCatalogItem(item.id, { featured: !item.featured })
-                      }
-                      className={cn(
-                        "cursor-pointer rounded-lg p-1.5 transition-colors",
-                        item.featured
-                          ? "text-amber-500 hover:bg-amber-500/10"
-                          : "adm-text-subtle hover:bg-slate-500/10"
-                      )}
-                    >
-                      <Star
-                        aria-hidden="true"
-                        className="h-4 w-4"
-                        fill={item.featured ? "currentColor" : "none"}
-                      />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Edit ${item.title}`}
-                      onClick={() => openEdit(item)}
-                      className="adm-text-subtle cursor-pointer rounded-lg p-1.5 transition-colors hover:bg-slate-500/10 hover:text-[var(--eq-accent)]"
-                    >
-                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
+                  {canWrite && (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        aria-label={item.featured ? "Remove featured star" : "Mark as featured"}
+                        onClick={() =>
+                          adminActions.updateCatalogItem(item.id, { featured: !item.featured })
+                        }
+                        className={cn(
+                          "cursor-pointer rounded-lg p-1.5 transition-colors",
+                          item.featured
+                            ? "text-amber-500 hover:bg-amber-500/10"
+                            : "adm-text-subtle hover:bg-slate-500/10"
+                        )}
+                      >
+                        <Star
+                          aria-hidden="true"
+                          className="h-4 w-4"
+                          fill={item.featured ? "currentColor" : "none"}
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Edit ${item.title}`}
+                        onClick={() => openEdit(item)}
+                        className="adm-text-subtle cursor-pointer rounded-lg p-1.5 transition-colors hover:bg-slate-500/10 hover:text-[var(--eq-accent)]"
+                      >
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <h2 className="mt-3 text-base font-bold">{item.title}</h2>
@@ -194,20 +201,22 @@ export default function CatalogPage() {
 
               <div className="mt-5 flex items-center justify-between gap-3 border-t border-[var(--eq-border)] pt-3.5">
                 <StatusBadge status={item.status} />
-                <select
-                  aria-label={`Status for ${item.title}`}
-                  value={item.status}
-                  onChange={(e) =>
-                    adminActions.updateCatalogItem(item.id, {
-                      status: e.target.value as CatalogStatus,
-                    })
-                  }
-                  className="adm-surface-muted h-8 rounded-lg border px-2.5 text-xs font-semibold"
-                >
-                  <option value="Active">Active</option>
-                  <option value="Draft">Draft</option>
-                  <option value="Paused">Paused</option>
-                </select>
+                {canWrite && (
+                  <select
+                    aria-label={`Status for ${item.title}`}
+                    value={item.status}
+                    onChange={(e) =>
+                      adminActions.updateCatalogItem(item.id, {
+                        status: e.target.value as CatalogStatus,
+                      })
+                    }
+                    className="adm-surface-muted h-8 rounded-lg border px-2.5 text-xs font-semibold"
+                  >
+                    <option value="Active">Active</option>
+                    <option value="Draft">Draft</option>
+                    <option value="Paused">Paused</option>
+                  </select>
+                )}
               </div>
             </article>
           ))}
@@ -220,146 +229,152 @@ export default function CatalogPage() {
         title={editingId ? "Edit Catalog Offering" : "Add Catalog Offering"}
         subtitle="Synced with Google Sheets & Frontend Live Offerings"
       >
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="cat-division" className="adm-text-subtle block text-xs font-semibold uppercase">
-                Division
-              </label>
-              <select
-                id="cat-division"
-                value={draft.division}
-                onChange={(e) =>
-                  setDraft({ ...draft, division: e.target.value as CatalogItem["division"] })
-                }
-                className="adm-surface-muted mt-1.5 h-11 w-full rounded-xl border px-3 text-sm"
-              >
-                <option value="Corporate Training">Corporate Training</option>
-                <option value="Corporate Canvas">Corporate Canvas</option>
-              </select>
+        {canWrite ? (
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="cat-division" className="adm-text-subtle block text-xs font-semibold uppercase">
+                  Division
+                </label>
+                <select
+                  id="cat-division"
+                  value={draft.division}
+                  onChange={(e) =>
+                    setDraft({ ...draft, division: e.target.value as CatalogItem["division"] })
+                  }
+                  className="adm-surface-muted mt-1.5 h-11 w-full rounded-xl border px-3 text-sm"
+                >
+                  <option value="Corporate Training">Corporate Training</option>
+                  <option value="Corporate Canvas">Corporate Canvas</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="cat-status" className="adm-text-subtle block text-xs font-semibold uppercase">
+                  Publish Status
+                </label>
+                <select
+                  id="cat-status"
+                  value={draft.status}
+                  onChange={(e) =>
+                    setDraft({ ...draft, status: e.target.value as CatalogStatus })
+                  }
+                  className="adm-surface-muted mt-1.5 h-11 w-full rounded-xl border px-3 text-sm"
+                >
+                  <option value="Active">Active (Live on Website)</option>
+                  <option value="Draft">Draft</option>
+                  <option value="Paused">Paused</option>
+                </select>
+              </div>
             </div>
-            <div>
-              <label htmlFor="cat-status" className="adm-text-subtle block text-xs font-semibold uppercase">
-                Publish Status
-              </label>
-              <select
-                id="cat-status"
-                value={draft.status}
-                onChange={(e) =>
-                  setDraft({ ...draft, status: e.target.value as CatalogStatus })
-                }
-                className="adm-surface-muted mt-1.5 h-11 w-full rounded-xl border px-3 text-sm"
-              >
-                <option value="Active">Active (Live on Website)</option>
-                <option value="Draft">Draft</option>
-                <option value="Paused">Paused</option>
-              </select>
-            </div>
-          </div>
 
-          <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label htmlFor="cat-code" className="adm-text-subtle block text-xs font-semibold uppercase">
+                  Code
+                </label>
+                <input
+                  id="cat-code"
+                  type="text"
+                  value={draft.code}
+                  onChange={(e) => setDraft({ ...draft, code: e.target.value })}
+                  className="adm-surface-muted mt-1.5 h-11 w-full rounded-xl border px-3 text-sm"
+                />
+              </div>
+              <div className="col-span-2">
+                <label htmlFor="cat-track" className="adm-text-subtle block text-xs font-semibold uppercase">
+                  Track / Category
+                </label>
+                <input
+                  id="cat-track"
+                  type="text"
+                  value={draft.trackOrCategory}
+                  onChange={(e) => setDraft({ ...draft, trackOrCategory: e.target.value })}
+                  className="adm-surface-muted mt-1.5 h-11 w-full rounded-xl border px-3 text-sm"
+                />
+              </div>
+            </div>
+
             <div>
-              <label htmlFor="cat-code" className="adm-text-subtle block text-xs font-semibold uppercase">
-                Code
+              <label htmlFor="cat-title" className="adm-text-subtle block text-xs font-semibold uppercase">
+                Program / Canvas Title
               </label>
               <input
-                id="cat-code"
+                id="cat-title"
                 type="text"
-                value={draft.code}
-                onChange={(e) => setDraft({ ...draft, code: e.target.value })}
+                required
+                value={draft.title}
+                onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+                placeholder="e.g., Executive Negotiation Intensive"
                 className="adm-surface-muted mt-1.5 h-11 w-full rounded-xl border px-3 text-sm"
               />
             </div>
-            <div className="col-span-2">
-              <label htmlFor="cat-track" className="adm-text-subtle block text-xs font-semibold uppercase">
-                Track / Category
+
+            <div>
+              <label htmlFor="cat-format" className="adm-text-subtle block text-xs font-semibold uppercase">
+                Format / Scope
               </label>
               <input
-                id="cat-track"
+                id="cat-format"
                 type="text"
-                value={draft.trackOrCategory}
-                onChange={(e) => setDraft({ ...draft, trackOrCategory: e.target.value })}
+                value={draft.formatOrScope}
+                onChange={(e) => setDraft({ ...draft, formatOrScope: e.target.value })}
                 className="adm-surface-muted mt-1.5 h-11 w-full rounded-xl border px-3 text-sm"
               />
             </div>
-          </div>
 
-          <div>
-            <label htmlFor="cat-title" className="adm-text-subtle block text-xs font-semibold uppercase">
-              Program / Canvas Title
+            <div>
+              <label htmlFor="cat-summary" className="adm-text-subtle block text-xs font-semibold uppercase">
+                Summary
+              </label>
+              <textarea
+                id="cat-summary"
+                required
+                rows={3}
+                value={draft.summary}
+                onChange={(e) => setDraft({ ...draft, summary: e.target.value })}
+                placeholder="Short outcome-focused description..."
+                className="adm-surface-muted mt-1.5 w-full rounded-xl border p-3 text-sm"
+              />
+            </div>
+
+            <label className="flex cursor-pointer items-center gap-2.5 text-sm">
+              <input
+                type="checkbox"
+                checked={draft.featured}
+                onChange={(e) => setDraft({ ...draft, featured: e.target.checked })}
+                className="h-4 w-4 rounded"
+              />
+              <span>Highlight as featured offering on website</span>
             </label>
-            <input
-              id="cat-title"
-              type="text"
-              required
-              value={draft.title}
-              onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-              placeholder="e.g., Executive Negotiation Intensive"
-              className="adm-surface-muted mt-1.5 h-11 w-full rounded-xl border px-3 text-sm"
-            />
-          </div>
 
-          <div>
-            <label htmlFor="cat-format" className="adm-text-subtle block text-xs font-semibold uppercase">
-              Format / Scope
-            </label>
-            <input
-              id="cat-format"
-              type="text"
-              value={draft.formatOrScope}
-              onChange={(e) => setDraft({ ...draft, formatOrScope: e.target.value })}
-              className="adm-surface-muted mt-1.5 h-11 w-full rounded-xl border px-3 text-sm"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="cat-summary" className="adm-text-subtle block text-xs font-semibold uppercase">
-              Summary
-            </label>
-            <textarea
-              id="cat-summary"
-              required
-              rows={3}
-              value={draft.summary}
-              onChange={(e) => setDraft({ ...draft, summary: e.target.value })}
-              placeholder="Short outcome-focused description..."
-              className="adm-surface-muted mt-1.5 w-full rounded-xl border p-3 text-sm"
-            />
-          </div>
-
-          <label className="flex cursor-pointer items-center gap-2.5 text-sm">
-            <input
-              type="checkbox"
-              checked={draft.featured}
-              onChange={(e) => setDraft({ ...draft, featured: e.target.checked })}
-              className="h-4 w-4 rounded"
-            />
-            <span>Highlight as featured offering on website</span>
-          </label>
-
-          <div className="flex items-center gap-3 pt-2">
-            <button
-              type="submit"
-              className="adm-btn-primary inline-flex h-11 flex-1 cursor-pointer items-center justify-center rounded-xl px-4 text-sm font-semibold"
-            >
-              {editingId ? "Save Changes" : "Publish Offering"}
-            </button>
-
-            {editingId && (
+            <div className="flex items-center gap-3 pt-2">
               <button
-                type="button"
-                onClick={() => {
-                  adminActions.deleteCatalogItem(editingId);
-                  setDrawerOpen(false);
-                }}
-                className="inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 px-4 text-xs font-semibold text-rose-600 hover:bg-rose-500/10"
+                type="submit"
+                className="adm-btn-primary inline-flex h-11 flex-1 cursor-pointer items-center justify-center rounded-xl px-4 text-sm font-semibold"
               >
-                <Trash2 className="h-4 w-4" aria-hidden="true" />
-                <span>Delete</span>
+                {editingId ? "Save Changes" : "Publish Offering"}
               </button>
-            )}
-          </div>
-        </form>
+
+              {editingId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    adminActions.deleteCatalogItem(editingId);
+                    setDrawerOpen(false);
+                  }}
+                  className="inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 px-4 text-xs font-semibold text-rose-600 hover:bg-rose-500/10"
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  <span>Delete</span>
+                </button>
+              )}
+            </div>
+          </form>
+        ) : (
+          <p className="adm-surface-muted adm-text-subtle rounded-xl border p-4 text-center text-xs">
+            Read-only access — ask a Super Admin for manage permission.
+          </p>
+        )}
       </DetailDrawer>
     </div>
   );

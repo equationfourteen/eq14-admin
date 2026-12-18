@@ -12,7 +12,7 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import { adminActions, getApiBaseUrl, useAdminState } from "@/lib/adminStore";
+import { adminActions, getApiBaseUrl, useAdminState, usePermission } from "@/lib/adminStore";
 import { formatShortDate } from "@/lib/utils";
 import type { AdminSettings } from "@/types/admin";
 
@@ -26,6 +26,7 @@ const SECURITY_CONTROLS = [
 
 export default function SecuritySettingsPage() {
   const state = useAdminState();
+  const canWrite = usePermission("settings:write");
   const [formState, setFormState] = useState<AdminSettings>(state.settings);
   const [syncedSettings, setSyncedSettings] = useState<AdminSettings>(state.settings);
   const [savedMsg, setSavedMsg] = useState("");
@@ -279,103 +280,113 @@ export default function SecuritySettingsPage() {
           Inquiry Desk &amp; Security Controls
         </h2>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="set-email" className="adm-text-subtle block text-xs font-semibold uppercase">
-              Primary Inquiry Desk Email
+        {canWrite ? (
+          <>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="set-email" className="adm-text-subtle block text-xs font-semibold uppercase">
+                  Primary Inquiry Desk Email
+                </label>
+                <input
+                  id="set-email"
+                  type="email"
+                  value={formState.contactEmail}
+                  onChange={(e) => setFormState({ ...formState, contactEmail: e.target.value })}
+                  className="adm-surface-muted mt-1.5 h-11 w-full rounded-xl border px-3 text-sm"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="set-rate" className="adm-text-subtle block text-xs font-semibold uppercase">
+                  Submit Cooldown (Seconds)
+                </label>
+                <input
+                  id="set-rate"
+                  type="number"
+                  min={3}
+                  max={120}
+                  value={formState.rateLimitSeconds}
+                  onChange={(e) =>
+                    setFormState({ ...formState, rateLimitSeconds: Number(e.target.value) || 10 })
+                  }
+                  className="adm-surface-muted mt-1.5 h-11 w-full rounded-xl border px-3 text-sm"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="set-webhook" className="adm-text-subtle block text-xs font-semibold uppercase">
+                Proxy / Function Webhook URL (HTTPS Only)
+              </label>
+              <input
+                id="set-webhook"
+                type="url"
+                value={formState.webhookEndpoint}
+                onChange={(e) => setFormState({ ...formState, webhookEndpoint: e.target.value })}
+                placeholder="https://api.equation14.com/hooks/inquiries"
+                className="adm-surface-muted mt-1.5 h-11 w-full rounded-xl border px-3 text-sm"
+              />
+            </div>
+
+            <label className="flex cursor-pointer items-center gap-2.5 pt-1 text-sm">
+              <input
+                type="checkbox"
+                checked={formState.enableHoneypot}
+                onChange={(e) => setFormState({ ...formState, enableHoneypot: e.target.checked })}
+                className="h-4 w-4 rounded"
+              />
+              <span>Enforce invisible honeypot bot filter across inquiry forms</span>
             </label>
-            <input
-              id="set-email"
-              type="email"
-              value={formState.contactEmail}
-              onChange={(e) => setFormState({ ...formState, contactEmail: e.target.value })}
-              className="adm-surface-muted mt-1.5 h-11 w-full rounded-xl border px-3 text-sm"
-            />
-          </div>
 
-          <div>
-            <label htmlFor="set-rate" className="adm-text-subtle block text-xs font-semibold uppercase">
-              Submit Cooldown (Seconds)
-            </label>
-            <input
-              id="set-rate"
-              type="number"
-              min={3}
-              max={120}
-              value={formState.rateLimitSeconds}
-              onChange={(e) =>
-                setFormState({ ...formState, rateLimitSeconds: Number(e.target.value) || 10 })
-              }
-              className="adm-surface-muted mt-1.5 h-11 w-full rounded-xl border px-3 text-sm"
-            />
-          </div>
-        </div>
+            <div className="adm-surface-muted space-y-3 rounded-xl border p-4">
+              <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={formState.maintenanceBanner}
+                  onChange={(e) =>
+                    setFormState({ ...formState, maintenanceBanner: e.target.checked })
+                  }
+                  className="h-4 w-4 rounded"
+                />
+                <span>Show live announcement / maintenance banner on public frontend</span>
+              </label>
+              <input
+                type="text"
+                value={formState.maintenanceMessage}
+                onChange={(e) =>
+                  setFormState({ ...formState, maintenanceMessage: e.target.value })
+                }
+                placeholder="Announcement message shown across the top of eq14 frontend..."
+                className="adm-card h-10 w-full rounded-lg border px-3 text-sm"
+              />
+            </div>
 
-        <div>
-          <label htmlFor="set-webhook" className="adm-text-subtle block text-xs font-semibold uppercase">
-            Proxy / Function Webhook URL (HTTPS Only)
-          </label>
-          <input
-            id="set-webhook"
-            type="url"
-            value={formState.webhookEndpoint}
-            onChange={(e) => setFormState({ ...formState, webhookEndpoint: e.target.value })}
-            placeholder="https://api.equation14.com/hooks/inquiries"
-            className="adm-surface-muted mt-1.5 h-11 w-full rounded-xl border px-3 text-sm"
-          />
-        </div>
-
-        <label className="flex cursor-pointer items-center gap-2.5 pt-1 text-sm">
-          <input
-            type="checkbox"
-            checked={formState.enableHoneypot}
-            onChange={(e) => setFormState({ ...formState, enableHoneypot: e.target.checked })}
-            className="h-4 w-4 rounded"
-          />
-          <span>Enforce invisible honeypot bot filter across inquiry forms</span>
-        </label>
-
-        <div className="adm-surface-muted space-y-3 rounded-xl border p-4">
-          <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium">
-            <input
-              type="checkbox"
-              checked={formState.maintenanceBanner}
-              onChange={(e) =>
-                setFormState({ ...formState, maintenanceBanner: e.target.checked })
-              }
-              className="h-4 w-4 rounded"
-            />
-            <span>Show live announcement / maintenance banner on public frontend</span>
-          </label>
-          <input
-            type="text"
-            value={formState.maintenanceMessage}
-            onChange={(e) =>
-              setFormState({ ...formState, maintenanceMessage: e.target.value })
-            }
-            placeholder="Announcement message shown across the top of eq14 frontend..."
-            className="adm-card h-10 w-full rounded-lg border px-3 text-sm"
-          />
-        </div>
-
-        {errorMsg && (
-          <p role="alert" className="text-xs font-semibold text-rose-600">
-            {errorMsg}
-          </p>
-        )}
-        {savedMsg && (
-          <p role="status" className="text-xs font-semibold text-emerald-700">
-            {savedMsg}
+            {errorMsg && (
+              <p role="alert" className="text-xs font-semibold text-rose-600">
+                {errorMsg}
+              </p>
+            )}
+            {savedMsg && (
+              <p role="status" className="text-xs font-semibold text-emerald-700">
+                {savedMsg}
+              </p>
+            )}
+          </>
+        ) : (
+          <p className="adm-surface-muted adm-text-subtle rounded-xl border p-4 text-center text-xs">
+            Read-only access — ask a Super Admin for manage permission.
           </p>
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--eq-border)] pt-4">
-          <button
-            type="submit"
-            className="adm-btn-primary inline-flex h-10 cursor-pointer items-center justify-center rounded-xl px-5 text-xs font-semibold"
-          >
-            Save Configuration
-          </button>
+          {canWrite && (
+            <button
+              type="submit"
+              className="adm-btn-primary inline-flex h-10 cursor-pointer items-center justify-center rounded-xl px-5 text-xs font-semibold"
+            >
+              Save Configuration
+            </button>
+          )}
 
           <button
             type="button"
@@ -455,15 +466,17 @@ export default function SecuritySettingsPage() {
               <RefreshCw className={`h-3.5 w-3.5 ${driveState.loading ? "animate-spin" : ""}`} aria-hidden="true" />
               <span>Refresh</span>
             </button>
-            <button
-              type="button"
-              onClick={() => void handleDriveBackup()}
-              disabled={driveState.loading}
-              className="adm-btn-primary inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold"
-            >
-              <Download className="h-3.5 w-3.5 text-[var(--eq-gold)]" aria-hidden="true" />
-              <span>Backup Snapshot</span>
-            </button>
+            {canWrite && (
+              <button
+                type="button"
+                onClick={() => void handleDriveBackup()}
+                disabled={driveState.loading}
+                className="adm-btn-primary inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold"
+              >
+                <Download className="h-3.5 w-3.5 text-[var(--eq-gold)]" aria-hidden="true" />
+                <span>Backup Snapshot</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -500,35 +513,37 @@ export default function SecuritySettingsPage() {
 
         {/* Upload Bar + Bridge Hint */}
         <div className="adm-surface-muted flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label="Drive upload subfolder"
-              value={driveSubfolder}
-              onChange={(e) => setDriveSubfolder(e.target.value)}
-              className="adm-card h-9 rounded-lg border px-2.5 text-xs font-semibold"
-            >
-              <option value="MEDIA">Folder: MEDIA</option>
-              <option value="OG_IMAGES">Folder: OG_IMAGES</option>
-              <option value="DOCUMENTS">Folder: DOCUMENTS</option>
-              <option value="RESUMES">Folder: RESUMES</option>
-            </select>
-            <input
-              ref={driveUploadRef}
-              type="file"
-              accept="image/*,.pdf,.json,.txt,.csv"
-              onChange={(e) => void handleDriveFileUpload(e)}
-              className="hidden"
-            />
-            <button
-              type="button"
-              disabled={driveState.loading}
-              onClick={() => driveUploadRef.current?.click()}
-              className="adm-btn-primary inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold"
-            >
-              <Upload className="h-3.5 w-3.5 text-[var(--eq-gold)]" aria-hidden="true" />
-              <span>Upload to Google Drive</span>
-            </button>
-          </div>
+          {canWrite && (
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Drive upload subfolder"
+                value={driveSubfolder}
+                onChange={(e) => setDriveSubfolder(e.target.value)}
+                className="adm-card h-9 rounded-lg border px-2.5 text-xs font-semibold"
+              >
+                <option value="MEDIA">Folder: MEDIA</option>
+                <option value="OG_IMAGES">Folder: OG_IMAGES</option>
+                <option value="DOCUMENTS">Folder: DOCUMENTS</option>
+                <option value="RESUMES">Folder: RESUMES</option>
+              </select>
+              <input
+                ref={driveUploadRef}
+                type="file"
+                accept="image/*,.pdf,.json,.txt,.csv"
+                onChange={(e) => void handleDriveFileUpload(e)}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={driveState.loading}
+                onClick={() => driveUploadRef.current?.click()}
+                className="adm-btn-primary inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold"
+              >
+                <Upload className="h-3.5 w-3.5 text-[var(--eq-gold)]" aria-hidden="true" />
+                <span>Upload to Google Drive</span>
+              </button>
+            </div>
+          )}
           {driveState.uploadMode === "service-account" && !driveState.canUploadFiles && (
             <p className="adm-text-muted text-[11px]">
               Deploy <code className="font-mono">backend/scripts/google_drive_bridge.gs</code> on{" "}
@@ -591,14 +606,16 @@ export default function SecuritySettingsPage() {
                         <ExternalLink className="h-3 w-3" aria-hidden="true" />
                       </a>
                     )}
-                    <button
-                      type="button"
-                      aria-label={`Delete ${file.name}`}
-                      onClick={() => void handleDeleteDriveFile(file.id, file.name)}
-                      className="adm-surface-muted inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border text-rose-600 hover:bg-rose-500/10"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
+                    {canWrite && (
+                      <button
+                        type="button"
+                        aria-label={`Delete ${file.name}`}
+                        onClick={() => void handleDeleteDriveFile(file.id, file.name)}
+                        className="adm-surface-muted inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border text-rose-600 hover:bg-rose-500/10"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    )}
                   </div>
                 </div>
               );

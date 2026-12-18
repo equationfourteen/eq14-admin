@@ -13,7 +13,7 @@ import {
   Trash2,
   UserCheck,
 } from "lucide-react";
-import { adminActions, useAdminState } from "@/lib/adminStore";
+import { adminActions, useAdminState, usePermission } from "@/lib/adminStore";
 import { downloadCsv, formatShortDate } from "@/lib/utils";
 import type { VisitorSessionRecord } from "@/types/admin";
 import { DetailDrawer } from "@/components/ui/DetailDrawer";
@@ -32,6 +32,7 @@ function formatDuration(seconds: number): string {
 
 export default function VisitorsPage() {
   const { visitorLogs } = useAdminState();
+  const canWrite = usePermission("visitors:write");
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("All");
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
@@ -162,7 +163,7 @@ export default function VisitorsPage() {
         onExport={handleExport}
       />
 
-      {visitorLogs.length > 0 && (
+      {canWrite && visitorLogs.length > 0 && (
         <div className="flex justify-end">
           <button
             type="button"
@@ -433,19 +434,21 @@ export default function VisitorsPage() {
               </div>
             )}
 
-            <div className="flex justify-end border-t border-[var(--eq-border)] pt-4">
-              <button
-                type="button"
-                onClick={() => {
-                  adminActions.deleteVisitorSession(selected.sessionId);
-                  setSelectedSessionId(null);
-                }}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-rose-500/25 bg-rose-500/10 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-500/20"
-              >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                Delete Session Log
-              </button>
-            </div>
+            {canWrite && (
+              <div className="flex justify-end border-t border-[var(--eq-border)] pt-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    adminActions.deleteVisitorSession(selected.sessionId);
+                    setSelectedSessionId(null);
+                  }}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-rose-500/25 bg-rose-500/10 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-500/20"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Delete Session Log
+                </button>
+              </div>
+            )}
           </div>
         )}
       </DetailDrawer>
