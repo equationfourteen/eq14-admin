@@ -45,11 +45,16 @@ interface SearchResultItem {
   icon?: React.ComponentType<{ className?: string }>;
 }
 
-export function HeaderSearchBar() {
+interface HeaderSearchBarProps {
+  autoFocus?: boolean;
+  onRequestClose?: () => void;
+}
+
+export function HeaderSearchBar({ autoFocus = false, onRequestClose }: HeaderSearchBarProps) {
   const router = useRouter();
   const state = useAdminState();
   const [query, setQuery] = useState("");
-  const [focused, setFocused] = useState(false);
+  const [focused, setFocused] = useState(autoFocus);
   const [activeIndex, setActiveIndex] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -70,11 +75,12 @@ export function HeaderSearchBar() {
     const onPointerDown = (event: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
         setFocused(false);
+        onRequestClose?.();
       }
     };
     document.addEventListener("mousedown", onPointerDown);
     return () => document.removeEventListener("mousedown", onPointerDown);
-  }, []);
+  }, [onRequestClose]);
 
   const can = (href: string) => {
     const perm = ROUTE_PERMISSIONS[href];
@@ -179,6 +185,7 @@ export function HeaderSearchBar() {
   const proceedToResult = (href: string) => {
     setFocused(false);
     setQuery("");
+    onRequestClose?.();
     router.push(href);
   };
 
@@ -186,6 +193,7 @@ export function HeaderSearchBar() {
     if (event.key === "Escape") {
       setFocused(false);
       inputRef.current?.blur();
+      onRequestClose?.();
       return;
     }
     if (event.key === "ArrowDown" && results.length > 0) {
@@ -205,7 +213,10 @@ export function HeaderSearchBar() {
   };
 
   return (
-    <div ref={containerRef} className="relative w-full max-w-md">
+    <div
+      ref={containerRef}
+      className={cn("relative w-full max-w-md", onRequestClose && "adm-search-pop")}
+    >
       <div
         className={cn(
           "adm-surface-muted flex h-10 items-center gap-2 rounded-xl border px-3 transition-colors",
@@ -218,6 +229,7 @@ export function HeaderSearchBar() {
         <input
           ref={inputRef}
           type="text"
+          autoFocus={autoFocus}
           role="combobox"
           aria-expanded={showDropdown}
           aria-controls="header-search-results"
@@ -254,6 +266,17 @@ export function HeaderSearchBar() {
             Ctrl K
           </kbd>
         )}
+
+        {onRequestClose ? (
+          <button
+            type="button"
+            onClick={onRequestClose}
+            aria-label="Close search"
+            className="adm-text-subtle inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg hover:bg-slate-500/10"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        ) : null}
       </div>
 
       {showDropdown && (

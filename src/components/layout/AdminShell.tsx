@@ -41,7 +41,6 @@ import { cn } from "@/lib/utils";
 import type { PermissionKey } from "@/types/admin";
 import { AdminAuthGate } from "./AdminAuthGate";
 import { HeaderSearchBar } from "./HeaderSearchBar";
-import { MobileHeaderSearch } from "./MobileHeaderSearch";
 import { ServerStatusChip } from "./ServerStatusChip";
 
 interface NavItem {
@@ -184,6 +183,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const { isSignedIn, signIn, signOut } = useAdminAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
   const darkTheme = useSyncExternalStore(subscribeThemeStore, readStoredDarkTheme, () => false);
   const themeStep = useSyncExternalStore(subscribeThemeStore, readStoredThemeStep, () => 0);
   const autoCycle = useSyncExternalStore(subscribeThemeStore, readStoredAutoCycle, () => true);
@@ -218,6 +218,14 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       void adminActions.refresh();
     }
   }, [isSignedIn]);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 639px)");
+    const sync = () => setIsMobile(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -788,12 +796,16 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      {/* Mobile header — new compact design only on phones */}
+      {/* Mobile header — rendered only on phones */}
+      {isMobile && (
       <header className="adm-header sticky top-0 z-30 shrink-0 border-b sm:hidden">
         <div className="flex min-h-[4rem] items-center gap-2 px-3 py-2">
           {searchOpen ? (
             <div className="flex min-w-0 flex-1 items-center">
-              <MobileHeaderSearch open={searchOpen} onOpenChange={setSearchOpen} />
+              <HeaderSearchBar
+                autoFocus
+                onRequestClose={() => setSearchOpen(false)}
+              />
             </div>
           ) : (
             <>
@@ -853,6 +865,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           )}
         </div>
       </header>
+      )}
 
       {/* Body Split: Independent Midnight Sidebar + Independent Scroll Workspace */}
       <div className="flex min-h-0 flex-1">
