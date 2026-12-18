@@ -172,6 +172,8 @@ export type PermissionKey =
   | "seo:write"
   | "settings:read"
   | "settings:write"
+  | "analytics:read"
+  | "analytics:write"
   | "iam:manage";
 
 export interface AdminUserRecord {
