@@ -95,7 +95,7 @@ export default function AdminOverviewPage() {
       id: item.id,
       type: "Contact",
       title: item.fullName,
-      detail: `${item.phone} ┬╖ ${item.message}`,
+      detail: `${item.phone} · ${item.message}`,
       status: item.status,
       date: item.createdAt,
       href: "/messages",
@@ -104,7 +104,7 @@ export default function AdminOverviewPage() {
       id: item.id,
       type: "Event",
       title: item.company,
-      detail: `${item.eventType} ┬╖ ${item.location}`,
+      detail: `${item.eventType} · ${item.location}`,
       status: item.status,
       date: item.createdAt,
       href: "/events",
@@ -167,7 +167,7 @@ export default function AdminOverviewPage() {
       {/* Bento KPI Grid with Bullet Progress */}
       <section
         aria-label="Key performance metrics"
-        className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+        className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
       >
         {kpis.map((kpi) => {
           const Icon = kpi.icon;
@@ -219,8 +219,8 @@ export default function AdminOverviewPage() {
       <OverviewCharts state={state} />
 
       {/* Bottom Feed & Timeline */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <section className="adm-card rounded-2xl border p-4">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <section className="adm-card rounded-2xl border p-5 sm:p-6 lg:col-span-7">
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-bold tracking-tight">Recent Submissions Queue</h2>
@@ -268,7 +268,7 @@ export default function AdminOverviewPage() {
           )}
         </section>
 
-        <section className="adm-card rounded-2xl border p-4">
+        <section className="adm-card rounded-2xl border p-5 sm:p-6 lg:col-span-5">
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-bold tracking-tight">Operator Audit Timeline</h2>
@@ -296,7 +296,7 @@ export default function AdminOverviewPage() {
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-semibold leading-snug">{entry.action}</p>
                     <p className="adm-text-subtle mt-0.5 truncate text-[11px]">
-                      {entry.target} ┬╖ {formatShortDate(entry.timestamp)}
+                      {entry.target} · {formatShortDate(entry.timestamp)}
                     </p>
                   </div>
                 </li>

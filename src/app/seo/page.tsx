@@ -121,12 +121,12 @@ function statusBadgeMeta(status: SeoKeywordStatus) {
   switch (status) {
     case "performing":
       return {
-        label: "Performing ┬╖ Keep",
+        label: "Performing · Keep",
         cls: "border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
       };
     case "underperforming":
       return {
-        label: "Low Search ┬╖ Replace",
+        label: "Low Search · Replace",
         cls: "border-amber-500/35 bg-amber-500/14 text-amber-800 dark:text-amber-300",
       };
     case "paused":
@@ -298,7 +298,7 @@ export default function SeoAeoGeoPage() {
     setSwapReplacement("");
     setStatusBanner({
       tone: "info",
-      text: `Swapped "${oldKeyword}" ΓåÆ "${cleanNew}". Click Save & Publish to push live.`,
+      text: `Swapped "${oldKeyword}" → "${cleanNew}". Click Save & Publish to push live.`,
     });
   };
 
@@ -460,7 +460,7 @@ export default function SeoAeoGeoPage() {
       )}
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <div className="adm-card rounded-2xl border p-4">
           <p className="adm-text-subtle text-[11px] font-semibold uppercase">Managed Routes</p>
           <p className="font-mono-num mt-1 text-2xl font-bold">{allStats.routes}</p>
@@ -588,7 +588,7 @@ export default function SeoAeoGeoPage() {
                       : "bg-rose-500/12 text-rose-700 dark:text-rose-300"
                   )}
                 >
-                  {selectedPage.indexable ? "Indexable" : "noindex"} ┬╖ {selectedPage.follow ? "follow" : "nofollow"}
+                  {selectedPage.indexable ? "Indexable" : "noindex"} · {selectedPage.follow ? "follow" : "nofollow"}
                 </span>
               </div>
               <div className="adm-surface-muted mt-3 rounded-xl border p-4">
@@ -655,7 +655,7 @@ export default function SeoAeoGeoPage() {
                     Meta Description
                   </label>
                   <span className="adm-text-muted font-mono text-[11px]">
-                    {selectedPage.description.length} chars (target 120ΓÇô165)
+                    {selectedPage.description.length} chars (target 120–165)
                   </span>
                 </div>
                 <textarea
@@ -700,7 +700,7 @@ export default function SeoAeoGeoPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <label className="adm-surface-muted flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold">
                   <input
                     type="checkbox"
@@ -767,7 +767,7 @@ export default function SeoAeoGeoPage() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h3 className="text-sm font-bold tracking-wider uppercase">
-                    Keywords &amp; Search Tags ΓÇö Keep Performing / Replace Low Search
+                    Keywords &amp; Search Tags — Keep Performing / Replace Low Search
                   </h3>
                   <p className="adm-text-subtle text-xs">
                     Tags marked <strong>Performing</strong> stay protected; tags flagged <strong>Low Search</strong> can be replaced with one click.
@@ -872,10 +872,10 @@ export default function SeoAeoGeoPage() {
                             <div className="adm-text-muted mt-1 flex flex-wrap gap-4 font-mono text-[11px]">
                               <span>Impr: {kw.impressions}</span>
                               <span>Clicks: {kw.clicks}</span>
-                              <span>Pos: {kw.position !== null ? `#${kw.position}` : "ΓÇö"}</span>
+                              <span>Pos: {kw.position !== null ? `#${kw.position}` : "—"}</span>
                               {kw.replacedFrom && (
                                 <span className="text-sky-600 dark:text-sky-400">
-                                  Replaced: ΓÇ£{kw.replacedFrom}ΓÇ¥
+                                  Replaced: “{kw.replacedFrom}”
                                 </span>
                               )}
                             </div>
@@ -1119,7 +1119,7 @@ export default function SeoAeoGeoPage() {
                         <div key={row.channel} className="flex items-center justify-between text-xs">
                           <span className="font-medium">{row.channel}</span>
                           <span className="font-mono">
-                            {row.sessions} visits ┬╖ {row.leads} leads
+                            {row.sessions} visits · {row.leads} leads
                           </span>
                         </div>
                       ))
@@ -1139,7 +1139,7 @@ export default function SeoAeoGeoPage() {
                         <div key={row.pagePath} className="flex items-center justify-between text-xs">
                           <span className="truncate font-mono">{row.pagePath}</span>
                           <span className="shrink-0 font-mono">
-                            {row.views}v ┬╖ {row.avgTimeSeconds}s ┬╖ {row.leads}L
+                            {row.views}v · {row.avgTimeSeconds}s · {row.leads}L
                           </span>
                         </div>
                       ))
@@ -1178,7 +1178,7 @@ export default function SeoAeoGeoPage() {
                             <td className="px-3 py-2 font-semibold">{row.keyword}</td>
                             <td className="px-3 py-2 font-mono text-[11px]">{row.pagePath}</td>
                             <td className="px-3 py-2 font-mono">
-                              {row.position !== null ? `#${row.position}` : "ΓÇö"}
+                              {row.position !== null ? `#${row.position}` : "—"}
                             </td>
                             <td className="px-3 py-2 font-mono">{row.impressions}</td>
                             <td className="px-3 py-2 font-mono font-bold">{row.clicks}</td>
@@ -1201,7 +1201,7 @@ export default function SeoAeoGeoPage() {
                   Live Market Trending Keywords Discovery
                 </h3>
                 <p className="adm-text-subtle text-xs">
-                  Fetches real live search queries from Google Suggest right now ΓÇö highlights market gaps missing from your pages so you can add or swap immediately.
+                  Fetches real live search queries from Google Suggest right now — highlights market gaps missing from your pages so you can add or swap immediately.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1289,7 +1289,7 @@ export default function SeoAeoGeoPage() {
                   Showing {trendsResult.suggestions.length} live market queries fetched{" "}
                   {new Date(trendsResult.fetchedAt).toLocaleTimeString("en-IN")}.
                 </p>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                   {trendsResult.suggestions.map((item) => (
                     <div
                       key={item.keyword}
@@ -1310,7 +1310,7 @@ export default function SeoAeoGeoPage() {
                           </span>
                         </div>
                         <p className="adm-text-muted mt-1 text-[10.5px]">
-                          Seed: {item.seed} ┬╖ #{item.rankOrder}
+                          Seed: {item.seed} · #{item.rankOrder}
                         </p>
                       </div>
 

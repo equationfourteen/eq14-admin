@@ -50,9 +50,9 @@ export function OverviewCharts({ state }: { state: AdminState }) {
   ];
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
       {/* Live 7-Day Google Sheets Activity Bento */}
-      <section className="adm-card rounded-2xl border p-4">
+      <section className="adm-card rounded-2xl border p-5 sm:p-6 lg:col-span-7">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
@@ -123,7 +123,7 @@ export function OverviewCharts({ state }: { state: AdminState }) {
           {inspectedDay && (
             <div className="font-mono-num adm-text-muted text-[11px]">
               <strong className="text-[var(--eq-ink)]">{inspectedDay.label}</strong>{" "}
-              ({inspectedDay.dateKey}): {inspectedDay.training}T ┬╖ {inspectedDay.events}E ┬╖{" "}
+              ({inspectedDay.dateKey}): {inspectedDay.training}T · {inspectedDay.events}E ·{" "}
               {inspectedDay.faculty}F
             </div>
           )}
@@ -131,7 +131,7 @@ export function OverviewCharts({ state }: { state: AdminState }) {
 
         {viewMode === "chart" ? (
           <>
-            <div className="mt-4 grid h-36 grid-cols-7 items-end gap-2 border-b border-[var(--eq-border)] pt-2 pb-2 sm:gap-3">
+            <div className="mt-5 grid h-44 grid-cols-7 items-end gap-2 border-b border-[var(--eq-border)] pt-3 pb-2 sm:gap-3">
               {days.map((day, idx) => {
                 const total = day.training + day.events + day.faculty;
                 const heightPct = total > 0 ? Math.max(Math.round((total / maxTotal) * 100), 14) : 0;
@@ -236,7 +236,7 @@ export function OverviewCharts({ state }: { state: AdminState }) {
       </section>
 
       {/* Pipeline Mix Bento */}
-      <section className="adm-card flex flex-col justify-between rounded-2xl border p-4">
+      <section className="adm-card flex flex-col justify-between rounded-2xl border p-5 sm:p-6 lg:col-span-5">
         <div>
           <h2 className="text-sm font-bold tracking-tight">
             Active Pipeline Distribution
@@ -245,7 +245,7 @@ export function OverviewCharts({ state }: { state: AdminState }) {
             Live share across inquiry &amp; onboarding divisions
           </p>
 
-          <div className="mt-4 space-y-3">
+          <div className="mt-6 space-y-5">
             {shares.map((item) => (
               <div key={item.label}>
                 <div className="flex items-center justify-between text-xs font-semibold">

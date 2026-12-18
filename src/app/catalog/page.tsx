@@ -25,7 +25,7 @@ const EMPTY_DRAFT: CatalogDraft = {
   code: "01",
   title: "",
   trackOrCategory: "Executive Track",
-  formatOrScope: "Blended ┬╖ Custom Scope",
+  formatOrScope: "Blended · Custom Scope",
   summary: "",
   status: "Active",
   featured: false,
@@ -138,7 +138,7 @@ export default function CatalogPage() {
           }
         />
       ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {filtered.map((item) => (
             <article
               key={item.id}
@@ -187,7 +187,7 @@ export default function CatalogPage() {
 
                 <h2 className="mt-3 text-base font-bold">{item.title}</h2>
                 <p className="adm-accent-text mt-1 text-xs font-semibold">
-                  {item.trackOrCategory} ┬╖ {item.formatOrScope}
+                  {item.trackOrCategory} · {item.formatOrScope}
                 </p>
                 <p className="adm-text-muted mt-2.5 text-xs leading-relaxed">{item.summary}</p>
               </div>

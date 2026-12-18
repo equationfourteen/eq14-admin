@@ -21,6 +21,7 @@ import {
   Moon,
   Palette,
   RefreshCw,
+  Search,
   SearchCheck,
   Shield,
   ShieldAlert,
@@ -40,6 +41,8 @@ import { cn } from "@/lib/utils";
 import type { PermissionKey } from "@/types/admin";
 import { AdminAuthGate } from "./AdminAuthGate";
 import { HeaderSearchBar } from "./HeaderSearchBar";
+import { MobileHeaderSearch } from "./MobileHeaderSearch";
+import { ServerStatusChip } from "./ServerStatusChip";
 
 interface NavItem {
   label: string;
@@ -180,6 +183,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const state = useAdminState();
   const { isSignedIn, signIn, signOut } = useAdminAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const darkTheme = useSyncExternalStore(subscribeThemeStore, readStoredDarkTheme, () => false);
   const themeStep = useSyncExternalStore(subscribeThemeStore, readStoredThemeStep, () => 0);
   const autoCycle = useSyncExternalStore(subscribeThemeStore, readStoredAutoCycle, () => true);
@@ -427,8 +431,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="adm-canvas flex min-h-screen flex-col lg:h-screen lg:overflow-hidden">
       {exitingGate && <AdminAuthGate exiting onSignIn={handleLoginSuccess} />}
-      {/* Unified Top Header */}
-      <header className="adm-header sticky top-0 z-30 flex h-18 shrink-0 items-center border-b">
+      {/* Desktop header — original design from sm and up */}
+      <header className="adm-header sticky top-0 z-30 hidden h-18 shrink-0 items-center border-b sm:flex">
         <div className="hidden h-full w-68 shrink-0 items-center justify-center border-r border-[var(--eq-border)] px-5 lg:flex">
           <Link
             href="/"
@@ -784,6 +788,72 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
+      {/* Mobile header — new compact design only on phones */}
+      <header className="adm-header sticky top-0 z-30 shrink-0 border-b sm:hidden">
+        <div className="flex min-h-[4rem] items-center gap-2 px-3 py-2">
+          {searchOpen ? (
+            <div className="flex min-w-0 flex-1 items-center">
+              <MobileHeaderSearch open={searchOpen} onOpenChange={setSearchOpen} />
+            </div>
+          ) : (
+            <>
+              <button
+                type="button"
+                aria-label="Open menu"
+                onClick={() => setMobileOpen(true)}
+                className="adm-surface-muted inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border lg:hidden"
+              >
+                <Menu className="h-5 w-5" aria-hidden="true" />
+              </button>
+              <Link href="/" className="shrink-0" aria-label="EQ14 Home">
+                <Image
+                  src="/logo.png"
+                  alt="EQ14"
+                  width={1536}
+                  height={1024}
+                  sizes="120px"
+                  priority
+                  className={cn(
+                    "h-9 w-auto object-contain",
+                    activeTheme.isDarkSurface && "brightness-0 invert"
+                  )}
+                />
+              </Link>
+              <div className="ml-auto flex shrink-0 items-center gap-2">
+                <ServerStatusChip />
+                <button
+                  type="button"
+                  onClick={() => {
+                    window.dispatchEvent(new Event("eq14-server-status-check"));
+                    void adminActions.refresh(true);
+                  }}
+                  aria-label="Refresh Google Sheets data"
+                  title="Refresh data"
+                  className="adm-surface-muted adm-accent-border inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border transition-colors"
+                >
+                  <RefreshCw
+                    aria-hidden="true"
+                    className={cn(
+                      "h-4 w-4",
+                      state.dbStatus === "connecting" && "animate-spin"
+                    )}
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSearchOpen(true)}
+                  aria-label="Open search"
+                  title="Search"
+                  className="adm-surface-muted adm-accent-border inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border transition-colors"
+                >
+                  <Search className="h-5 w-5 text-[var(--eq-accent)]" aria-hidden="true" />
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </header>
+
       {/* Body Split: Independent Midnight Sidebar + Independent Scroll Workspace */}
       <div className="flex min-h-0 flex-1">
         {/* Midnight Command Rail */}
@@ -854,7 +924,14 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             </div>
           )}
 
-          <main className="no-scrollbar min-h-0 flex-1 px-4 py-6 sm:px-6 lg:overflow-y-auto lg:px-8">
+          <main className="no-scrollbar adm-compact min-h-0 flex-1 px-3 py-4 text-[13px] sm:px-6 sm:py-6 sm:text-base lg:overflow-y-auto lg:px-8">
+            <div className="mx-auto mb-3 max-w-7xl border-b border-[var(--eq-border)] pb-2 sm:hidden">
+              <p className="adm-text-subtle text-[9px] font-bold tracking-[0.14em] uppercase">
+                {activeItem.group}
+              </p>
+              <h1 className="truncate text-sm font-bold tracking-tight">{activeItem.label}</h1>
+            </div>
+
             {routeAllowed ? (
               children
             ) : (
