@@ -180,6 +180,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const state = useAdminState();
   const { isSignedIn, signIn, signOut } = useAdminAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const darkTheme = useSyncExternalStore(subscribeThemeStore, readStoredDarkTheme, () => false);
   const themeStep = useSyncExternalStore(subscribeThemeStore, readStoredThemeStep, () => 0);
   const autoCycle = useSyncExternalStore(subscribeThemeStore, readStoredAutoCycle, () => true);
@@ -526,6 +527,15 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                   state.dbStatus === "connecting" && "animate-spin"
                 )}
               />
+            </button>
+            <button
+              type="button"
+              onClick={() => setProfileOpen(true)}
+              aria-label="Profile"
+              title="Profile"
+              className="adm-surface-muted adm-accent-border inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border transition-colors"
+            >
+              <Users className="h-5 w-5" aria-hidden="true" />
             </button>
 
             {/* Theme & Appearance Picker (includes Light/Dark Mode + Colors) */}
