@@ -6,7 +6,6 @@ import { useRouter, useParams } from "next/navigation";
 import { cn } from "@/lib/utils";
 import {
   Users,
-  LogOut,
   Shield,
   CheckCircle,
   Clock,
@@ -26,7 +25,7 @@ interface IAMUserProfile {
   createdAt: string;
   lastLoginAt: string;
   // Activity tracking
-  totalTimeSpent: number;  // in seconds
+  totalTimeSpent: number; // in seconds
   lastActiveAt: string;
   pagesVisited: string[];
   sessionCount: number;
@@ -36,17 +35,14 @@ export default function UserProfilePage() {
   const { id } = useParams();
   const userId = id || "";
   const router = useRouter();
-  const { isSignedIn, signOut } = useAdminAuth();
+  const { isSignedIn } = useAdminAuth();
   const state = useAdminState();
   const canViewTime = usePermission("analytics:read");
 
   const [userProfile, setUserProfile] = useState<IAMUserProfile | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isSignedIn || !userId) {
-      setLoading(false);
       router.push("/admin/users");
       return;
     }
@@ -64,16 +60,16 @@ export default function UserProfilePage() {
       })
       .then((data) => {
         setUserProfile(data as IAMUserProfile);
-        setLoading(false);
       })
       .catch((err) => {
-        setError(err.message);
-        setLoading(false);
+        console.error(err);
       });
   }, [isSignedIn, userId]);
 
+  const loading = !userProfile;
+
   if (loading) return <div className="h-96 flex items-center justify-center">Loading profile...</div>;
-  if (error) return <div className="p-4 text-red-600">Error: {error}</div>;
+
   if (!userProfile) return <div className="p-4">User not found</div>;
 
   // Calculate activity summary
@@ -107,11 +103,11 @@ export default function UserProfilePage() {
 
           <div className="grid grid-cols-2 gap-4 mt-4">
             <div>
-              <p className="adm-text-subtle text-[10px] font-bold tracking-[0.12em] uppercase">Role</p>
+              <p className="adm-text-subtle text-[10px] font-bold tracking-[0.1em] uppercase">Role</p>
               <p className="text-[14px] font-medium text-[var(--eq-accent)]">{userProfile.roleName}</p>
             </div>
             <div>
-              <p className="adm-text-subtle text-[10px] font-bold tracking-[0.12em] uppercase">Status</p>
+              <p className="adm-text-subtle text-[10px] font-bold tracking-[0.1em] uppercase">Status</p>
               <p className={userProfile.isActive ? "text-emerald-600" : "text-red-600"}>
                 {userProfile.isActive ? "Active" : "Suspended"}
               </p>
@@ -152,9 +148,9 @@ export default function UserProfilePage() {
                   Pages Visited ({userProfile.pagesVisited.length})
                 </h3>
                 <div className="space-y-2 max-h-40 overflow-y-auto">
-                  {userProfile.pagesVisited.slice(0, 10).map((page: string) => (
+                  {userProfile.pagesVisited.slice(0, 10).map((page, idx) => (
                     <div
-                      key={page}
+                      key={idx}
                       className="adm-surface-muted rounded-xl p-2 flex items-center gap-2"
                     >
                       <Flag className="h-3.5 w-3.5" aria-hidden="true" />
@@ -172,7 +168,6 @@ export default function UserProfilePage() {
                   <Shield className="h-4 w-4 mr-2" aria-hidden="true" /> Time spent analytics are
                   hidden from IAM users. <a
                     href="#"
-                    onClick={() => window.dispatchEvent(new Event("eq14-request-analytics-perm"))}
                     className="underline text-[var(--eq-accent)] hover:text-[var(--eq-accent)]/90"
                   >
                     Request permission
