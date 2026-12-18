@@ -506,6 +506,16 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 </Link>
               </div>
 
+              {/* Current section */}
+              <div className="min-w-0 flex-1 pl-1">
+                <p className="adm-text-subtle truncate text-[9px] font-bold tracking-[0.14em] uppercase sm:text-[10px]">
+                  {activeItem.group}
+                </p>
+                <p className="truncate text-[13px] font-bold leading-tight text-[var(--eq-ink)] sm:text-base">
+                  {activeItem.label}
+                </p>
+              </div>
+
               {/* Right actions */}
               <div className="ml-auto flex shrink-0 items-center gap-2">
                 <HeaderSearchBar open={searchOpen} onOpenChange={setSearchOpen} />
@@ -849,18 +859,6 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           )}
 
           <main className="no-scrollbar adm-compact min-h-0 flex-1 px-3 py-4 text-[13px] sm:px-5 sm:py-5 lg:overflow-y-auto lg:px-6">
-            {/* Page title moved out of the header into the workspace body */}
-            <div className="mx-auto mb-4 flex max-w-7xl items-end justify-between gap-3 border-b border-[var(--eq-border)] pb-3">
-              <div className="min-w-0">
-                <p className="adm-text-subtle text-[10px] font-bold tracking-[0.14em] uppercase">
-                  {activeItem.group}
-                </p>
-                <h1 className="mt-0.5 truncate text-base font-bold tracking-tight sm:text-lg">
-                  {activeItem.label}
-                </h1>
-              </div>
-            </div>
-
             {routeAllowed ? (
               children
             ) : (

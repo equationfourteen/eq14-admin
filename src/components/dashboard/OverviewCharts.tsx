@@ -123,7 +123,7 @@ export function OverviewCharts({ state }: { state: AdminState }) {
           {inspectedDay && (
             <div className="font-mono-num adm-text-muted text-[11px]">
               <strong className="text-[var(--eq-ink)]">{inspectedDay.label}</strong>{" "}
-              ({inspectedDay.dateKey}): {inspectedDay.training}T · {inspectedDay.events}E ·{" "}
+              ({inspectedDay.dateKey}): {inspectedDay.training}T ┬╖ {inspectedDay.events}E ┬╖{" "}
               {inspectedDay.faculty}F
             </div>
           )}

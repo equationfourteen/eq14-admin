@@ -96,7 +96,7 @@ export default function VisitorsPage() {
       filtered.map((v) => [
         v.sessionId,
         v.ipAddress,
-        [v.city, v.country].filter(Boolean).join(", ") || "—",
+        [v.city, v.country].filter(Boolean).join(", ") || "ΓÇö",
         v.deviceType,
         v.browser,
         v.os,
@@ -251,14 +251,14 @@ export default function VisitorsPage() {
                             <Laptop className="h-3.5 w-3.5 text-[#0369A1]" aria-hidden="true" />
                           )}
                           <span>
-                            {item.deviceType} · {item.browser || "Unknown"}
+                            {item.deviceType} ┬╖ {item.browser || "Unknown"}
                           </span>
                         </p>
-                        <p className="adm-text-subtle mt-0.5 text-[11px]">{item.os || "—"}</p>
+                        <p className="adm-text-subtle mt-0.5 text-[11px]">{item.os || "ΓÇö"}</p>
                       </td>
                       <td className="px-4 py-4">
                         <p className="font-mono-num text-xs font-semibold">
-                          {item.pageCount} {item.pageCount === 1 ? "page" : "pages"} ·{" "}
+                          {item.pageCount} {item.pageCount === 1 ? "page" : "pages"} ┬╖{" "}
                           <span className="font-normal">{item.lastPage}</span>
                         </p>
                         <p className="adm-text-subtle mt-0.5 max-w-[210px] truncate text-[11px]">
@@ -300,7 +300,7 @@ export default function VisitorsPage() {
                         {isIdentified ? item.leadName : "Anonymous Visitor"}
                       </p>
                       <p className="font-mono-num adm-text-muted mt-0.5 text-xs">
-                        {item.ipAddress} · {locationText}
+                        {item.ipAddress} ┬╖ {locationText}
                       </p>
                     </div>
                     <span className="font-mono-num shrink-0 rounded-full bg-sky-500/12 px-2.5 py-1 text-[11px] font-semibold text-[#0369A1]">
@@ -309,7 +309,7 @@ export default function VisitorsPage() {
                   </div>
                   <div className="adm-text-subtle mt-2.5 flex items-center justify-between text-xs">
                     <span>
-                      {item.deviceType} · {item.browser} · {item.pageCount} pages
+                      {item.deviceType} ┬╖ {item.browser} ┬╖ {item.pageCount} pages
                     </span>
                     <span>{formatShortDate(item.lastSeenAt)}</span>
                   </div>
@@ -324,7 +324,7 @@ export default function VisitorsPage() {
         open={Boolean(selected)}
         onClose={() => setSelectedSessionId(null)}
         title={selected?.leadName ? `${selected.leadName} (${selected.leadType})` : "Visitor Session"}
-        subtitle={selected ? `${selected.ipAddress} · ${selected.sessionId}` : undefined}
+        subtitle={selected ? `${selected.ipAddress} ┬╖ ${selected.sessionId}` : undefined}
       >
         {selected && (
           <div className="space-y-6 text-sm">
@@ -337,7 +337,7 @@ export default function VisitorsPage() {
                 <div className="mt-2.5 space-y-1.5 text-xs">
                   <p className="font-semibold text-[var(--eq-ink)]">
                     {selected.leadName}
-                    {selected.leadCompany ? ` · ${selected.leadCompany}` : ""}
+                    {selected.leadCompany ? ` ┬╖ ${selected.leadCompany}` : ""}
                   </p>
                   {selected.leadEmail && (
                     <a
@@ -372,7 +372,7 @@ export default function VisitorsPage() {
               <div className="adm-surface-muted rounded-xl border p-3">
                 <p className="adm-text-subtle">Device &amp; Browser</p>
                 <p className="mt-1 font-semibold">
-                  {selected.deviceType} · {selected.browser}
+                  {selected.deviceType} ┬╖ {selected.browser}
                 </p>
                 <p className="adm-text-muted mt-0.5">{selected.os}</p>
               </div>

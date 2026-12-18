@@ -25,7 +25,7 @@ const EMPTY_DRAFT: CatalogDraft = {
   code: "01",
   title: "",
   trackOrCategory: "Executive Track",
-  formatOrScope: "Blended · Custom Scope",
+  formatOrScope: "Blended ┬╖ Custom Scope",
   summary: "",
   status: "Active",
   featured: false,
@@ -187,7 +187,7 @@ export default function CatalogPage() {
 
                 <h2 className="mt-3 text-base font-bold">{item.title}</h2>
                 <p className="adm-accent-text mt-1 text-xs font-semibold">
-                  {item.trackOrCategory} · {item.formatOrScope}
+                  {item.trackOrCategory} ┬╖ {item.formatOrScope}
                 </p>
                 <p className="adm-text-muted mt-2.5 text-xs leading-relaxed">{item.summary}</p>
               </div>

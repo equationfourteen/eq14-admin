@@ -657,7 +657,7 @@ export default function IamUsersPage() {
           drawerMode === "create"
             ? "Assign Login ID & Granular Permissions"
             : editingUser
-              ? `${editingUser.email} · ${editingUser.id}`
+              ? `${editingUser.email} ┬╖ ${editingUser.id}`
               : undefined
         }
       >
@@ -885,7 +885,7 @@ export default function IamUsersPage() {
                               />
                             </button>
                           ) : (
-                            <span className="adm-text-subtle">—</span>
+                            <span className="adm-text-subtle">ΓÇö</span>
                           )}
                         </td>
 
@@ -914,7 +914,7 @@ export default function IamUsersPage() {
                               />
                             </button>
                           ) : (
-                            <span className="adm-text-subtle">—</span>
+                            <span className="adm-text-subtle">ΓÇö</span>
                           )}
                         </td>
                       </tr>

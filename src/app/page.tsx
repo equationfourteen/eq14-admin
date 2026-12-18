@@ -95,7 +95,7 @@ export default function AdminOverviewPage() {
       id: item.id,
       type: "Contact",
       title: item.fullName,
-      detail: `${item.phone} · ${item.message}`,
+      detail: `${item.phone} ┬╖ ${item.message}`,
       status: item.status,
       date: item.createdAt,
       href: "/messages",
@@ -104,7 +104,7 @@ export default function AdminOverviewPage() {
       id: item.id,
       type: "Event",
       title: item.company,
-      detail: `${item.eventType} · ${item.location}`,
+      detail: `${item.eventType} ┬╖ ${item.location}`,
       status: item.status,
       date: item.createdAt,
       href: "/events",
@@ -296,7 +296,7 @@ export default function AdminOverviewPage() {
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-semibold leading-snug">{entry.action}</p>
                     <p className="adm-text-subtle mt-0.5 truncate text-[11px]">
-                      {entry.target} · {formatShortDate(entry.timestamp)}
+                      {entry.target} ┬╖ {formatShortDate(entry.timestamp)}
                     </p>
                   </div>
                 </li>

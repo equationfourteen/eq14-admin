@@ -407,10 +407,10 @@ export default function SecuritySettingsPage() {
                     {entry.id}
                   </span>
                   <span className="font-semibold">{entry.action}</span>
-                  <span className="adm-text-subtle"> · {entry.target}</span>
+                  <span className="adm-text-subtle"> ┬╖ {entry.target}</span>
                 </div>
                 <span className="adm-text-subtle text-[11px]">
-                  {entry.actor} · {formatShortDate(entry.timestamp)}
+                  {entry.actor} ┬╖ {formatShortDate(entry.timestamp)}
                 </span>
               </div>
             ))}
@@ -477,7 +477,7 @@ export default function SecuritySettingsPage() {
           <div className="adm-surface-muted rounded-xl border p-3">
             <p className="adm-text-subtle text-[10.5px] font-bold uppercase">Drive Folder</p>
             <p className="mt-1 truncate font-mono text-[11px] font-semibold">
-              {driveState.folderName ? `${driveState.folderName} (${driveState.folderOwner || "shared"})` : driveState.folderId || "—"}
+              {driveState.folderName ? `${driveState.folderName} (${driveState.folderOwner || "shared"})` : driveState.folderId || "ΓÇö"}
             </p>
           </div>
           <div className="adm-surface-muted rounded-xl border p-3">
@@ -493,7 +493,7 @@ export default function SecuritySettingsPage() {
           <div className="adm-surface-muted rounded-xl border p-3">
             <p className="adm-text-subtle text-[10.5px] font-bold uppercase">Drive Files</p>
             <p className="mt-1 text-[11px] font-semibold">
-              {driveState.connected ? "Connected" : "Checking"} · {driveState.files.length} files
+              {driveState.connected ? "Connected" : "Checking"} ┬╖ {driveState.files.length} files
             </p>
           </div>
         </div>
@@ -560,7 +560,7 @@ export default function SecuritySettingsPage() {
                       )}
                     </div>
                     <p className="adm-text-subtle truncate font-mono text-[10.5px]">
-                      {file.mimeType} · {file.size ? `${Math.round(file.size / 1024)} KB` : "File"}
+                      {file.mimeType} ┬╖ {file.size ? `${Math.round(file.size / 1024)} KB` : "File"}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
