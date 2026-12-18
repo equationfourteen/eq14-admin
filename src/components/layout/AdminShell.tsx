@@ -451,21 +451,21 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       {exitingGate && <AdminAuthGate exiting onSignIn={handleLoginSuccess} />}
       {/* Unified Top Header */}
       <header className="adm-header sticky top-0 z-30 flex h-18 shrink-0 items-center border-b">
-        <div className="hidden h-full w-68 shrink-0 items-center justify-center border-r border-[var(--eq-border)] px-5 lg:flex">
+        <div className="hidden h-full w-68 shrink-0 items-center justify-start border-r border-[var(--eq-border)] px-5 lg:flex">
           <Link
             href="/"
             aria-label="EQ14 Admin Operations Home"
-            className="flex items-center justify-center transition-opacity hover:opacity-90"
+            className="flex items-center justify-start transition-opacity hover:opacity-90"
           >
             <Image
               src="/logo.png"
               alt="EQ14 — Empower. Evolve. Execute."
               width={1536}
               height={1024}
-              sizes="220px"
+              sizes="240px"
               priority
               className={cn(
-                "h-14 w-auto object-contain transition-[filter] duration-150",
+                "h-16 w-auto object-contain transition-[filter] duration-150",
                 activeTheme.isDarkSurface && "brightness-0 invert"
               )}
             />
