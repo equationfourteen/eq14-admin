@@ -549,120 +549,6 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 )}
               />
             </button>
-            {/* Profile Menu */}
-            <div ref={profileMenuRef} className="relative">
-              <button
-                type="button"
-                onClick={() => setProfileOpen((prev) => !prev)}
-                aria-expanded={profileOpen}
-                aria-haspopup="menu"
-                aria-label="Profile and account"
-                title="Profile & Account"
-                className={cn(
-                  "adm-surface-muted adm-accent-border inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border transition-colors",
-                  profileOpen && "border-[var(--eq-accent)] text-[var(--eq-accent)]"
-                )}
-              >
-                {state.currentUser?.avatarUrl ? (
-                  <span className="h-full w-full overflow-hidden rounded-xl">
-                    <UserAvatar
-                      avatarUrl={state.currentUser.avatarUrl}
-                      fullName={state.currentUser.fullName}
-                    />
-                  </span>
-                ) : (
-                  <Users className="h-5 w-5" aria-hidden="true" />
-                )}
-              </button>
-
-              {profileOpen && (
-                <div
-                  role="menu"
-                  aria-label="Account menu"
-                  className="adm-card absolute top-full right-0 z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border p-2 shadow-2xl"
-                >
-                  <div className="adm-surface-muted mb-2 flex items-center gap-3 rounded-xl border p-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--eq-accent-soft)] text-sm font-bold text-[var(--eq-accent)]">
-                      <UserAvatar
-                        avatarUrl={state.currentUser?.avatarUrl}
-                        fullName={state.currentUser?.fullName}
-                      />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-bold">
-                        {state.currentUser?.fullName || "Administrator"}
-                      </p>
-                      <p className="adm-text-subtle truncate text-[10.5px]">
-                        {state.currentUser?.email || state.settings.contactEmail}
-                      </p>
-                      <p className="mt-0.5 truncate text-[10px] font-semibold text-[var(--eq-gold)]">
-                        {currentRoleLabel}
-                      </p>
-                    </div>
-                  </div>
-
-                  <Link
-                    href="/users/profile"
-                    role="menuitem"
-                    onClick={() => setProfileOpen(false)}
-                    className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-colors hover:bg-[var(--eq-surface-muted)]"
-                  >
-                    <Users className="h-4 w-4 shrink-0 text-[var(--eq-accent)]" aria-hidden="true" />
-                    <span>My Profile</span>
-                  </Link>
-                  <Link
-                    href="/users/profile/edit#profile-photo"
-                    role="menuitem"
-                    onClick={() => setProfileOpen(false)}
-                    className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-colors hover:bg-[var(--eq-surface-muted)]"
-                  >
-                    <ImagePlus
-                      className="h-4 w-4 shrink-0 text-[var(--eq-accent)]"
-                      aria-hidden="true"
-                    />
-                    <span>Add / Change Photo</span>
-                  </Link>
-                  <Link
-                    href="/users/profile/edit"
-                    role="menuitem"
-                    onClick={() => setProfileOpen(false)}
-                    className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-colors hover:bg-[var(--eq-surface-muted)]"
-                  >
-                    <Shield className="h-4 w-4 shrink-0 text-[var(--eq-accent)]" aria-hidden="true" />
-                    <span>Edit Profile</span>
-                  </Link>
-                  {state.currentUser &&
-                    userHasPermission(state.currentUser, "iam:manage") && (
-                      <Link
-                        href="/users"
-                        role="menuitem"
-                        onClick={() => setProfileOpen(false)}
-                        className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-colors hover:bg-[var(--eq-surface-muted)]"
-                      >
-                        <KeyRound
-                          className="h-4 w-4 shrink-0 text-[var(--eq-accent)]"
-                          aria-hidden="true"
-                        />
-                        <span>Access &amp; IAM</span>
-                      </Link>
-                    )}
-                  <div className="my-1.5 border-t border-[var(--eq-border)]" />
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setProfileOpen(false);
-                      signOut();
-                    }}
-                    className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-rose-600 transition-colors hover:bg-rose-500/10"
-                  >
-                    <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>Sign Out</span>
-                  </button>
-                </div>
-              )}
-            </div>
-
             {/* Theme & Appearance Picker (includes Light/Dark Mode + Colors) */}
             <div ref={themeMenuRef} className="relative">
               <button
@@ -915,6 +801,120 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               <span className="sm:hidden">Site</span>
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
             </a>
+
+            {/* Profile Menu */}
+            <div ref={profileMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setProfileOpen((prev) => !prev)}
+                aria-expanded={profileOpen}
+                aria-haspopup="menu"
+                aria-label="Profile and account"
+                title="Profile & Account"
+                className={cn(
+                  "adm-surface-muted adm-accent-border inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border transition-colors",
+                  profileOpen && "border-[var(--eq-accent)] text-[var(--eq-accent)]"
+                )}
+              >
+                {state.currentUser?.avatarUrl ? (
+                  <span className="h-full w-full overflow-hidden rounded-xl">
+                    <UserAvatar
+                      avatarUrl={state.currentUser.avatarUrl}
+                      fullName={state.currentUser.fullName}
+                    />
+                  </span>
+                ) : (
+                  <Users className="h-5 w-5" aria-hidden="true" />
+                )}
+              </button>
+
+              {profileOpen && (
+                <div
+                  role="menu"
+                  aria-label="Account menu"
+                  className="adm-card absolute top-full right-0 z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border p-2 shadow-2xl"
+                >
+                  <div className="adm-surface-muted mb-2 flex items-center gap-3 rounded-xl border p-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--eq-accent-soft)] text-sm font-bold text-[var(--eq-accent)]">
+                      <UserAvatar
+                        avatarUrl={state.currentUser?.avatarUrl}
+                        fullName={state.currentUser?.fullName}
+                      />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-bold">
+                        {state.currentUser?.fullName || "Administrator"}
+                      </p>
+                      <p className="adm-text-subtle truncate text-[10.5px]">
+                        {state.currentUser?.email || state.settings.contactEmail}
+                      </p>
+                      <p className="mt-0.5 truncate text-[10px] font-semibold text-[var(--eq-gold)]">
+                        {currentRoleLabel}
+                      </p>
+                    </div>
+                  </div>
+
+                  <Link
+                    href="/users/profile"
+                    role="menuitem"
+                    onClick={() => setProfileOpen(false)}
+                    className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-colors hover:bg-[var(--eq-surface-muted)]"
+                  >
+                    <Users className="h-4 w-4 shrink-0 text-[var(--eq-accent)]" aria-hidden="true" />
+                    <span>My Profile</span>
+                  </Link>
+                  <Link
+                    href="/users/profile/edit#profile-photo"
+                    role="menuitem"
+                    onClick={() => setProfileOpen(false)}
+                    className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-colors hover:bg-[var(--eq-surface-muted)]"
+                  >
+                    <ImagePlus
+                      className="h-4 w-4 shrink-0 text-[var(--eq-accent)]"
+                      aria-hidden="true"
+                    />
+                    <span>Add / Change Photo</span>
+                  </Link>
+                  <Link
+                    href="/users/profile/edit"
+                    role="menuitem"
+                    onClick={() => setProfileOpen(false)}
+                    className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-colors hover:bg-[var(--eq-surface-muted)]"
+                  >
+                    <Shield className="h-4 w-4 shrink-0 text-[var(--eq-accent)]" aria-hidden="true" />
+                    <span>Edit Profile</span>
+                  </Link>
+                  {state.currentUser &&
+                    userHasPermission(state.currentUser, "iam:manage") && (
+                      <Link
+                        href="/users"
+                        role="menuitem"
+                        onClick={() => setProfileOpen(false)}
+                        className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition-colors hover:bg-[var(--eq-surface-muted)]"
+                      >
+                        <KeyRound
+                          className="h-4 w-4 shrink-0 text-[var(--eq-accent)]"
+                          aria-hidden="true"
+                        />
+                        <span>Access &amp; IAM</span>
+                      </Link>
+                    )}
+                  <div className="my-1.5 border-t border-[var(--eq-border)]" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setProfileOpen(false);
+                      signOut();
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-rose-600 transition-colors hover:bg-rose-500/10"
+                  >
+                    <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Sign Out</span>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </header>
