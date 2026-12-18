@@ -219,6 +219,83 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     }
   }, [isSignedIn]);
 
+  // Track active admin time in the Google Sheet. A shared localStorage marker
+  // prevents multiple open tabs from counting the same minutes twice.
+  useEffect(() => {
+    if (!isSignedIn) return;
+
+    const activityKey = "eq14_admin_activity_v1";
+    const tabKey = "eq14_admin_activity_tab_v1";
+    let tabId = "";
+    try {
+      tabId = window.sessionStorage.getItem(tabKey) || "";
+      if (!tabId) {
+        tabId =
+          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `tab-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        window.sessionStorage.setItem(tabKey, tabId);
+      }
+    } catch {
+      tabId = `tab-${Date.now()}`;
+    }
+
+    const tick = () => {
+      const now = Date.now();
+      let shared: { tabId?: string; at?: number } = {};
+      try {
+        shared = JSON.parse(window.localStorage.getItem(activityKey) || "{}");
+      } catch {
+        shared = {};
+      }
+
+      const writeMarker = () => {
+        try {
+          window.localStorage.setItem(
+            activityKey,
+            JSON.stringify({ tabId, at: now })
+          );
+        } catch {
+          // Ignore private-mode storage errors.
+        }
+      };
+
+      if (document.visibilityState !== "visible") {
+        writeMarker();
+        return;
+      }
+      if (!shared.at) {
+        writeMarker();
+        return;
+      }
+      if (
+        shared.tabId &&
+        shared.tabId !== tabId &&
+        now - Number(shared.at || 0) < 45000
+      ) {
+        return;
+      }
+
+      const seconds = Math.max(
+        1,
+        Math.min(90, Math.round((now - Number(shared.at)) / 1000))
+      );
+      writeMarker();
+      void adminActions.recordActivity(seconds, cleanPath);
+    };
+
+    const timer = window.setInterval(tick, 30000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") tick();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [isSignedIn, cleanPath]);
+
   useEffect(() => {
     const root = document.documentElement;
     root.setAttribute("data-theme", activeTheme.isDarkSurface ? "dark" : "light");

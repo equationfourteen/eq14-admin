@@ -718,6 +718,22 @@ export const adminActions = {
     }
   },
 
+  async recordActivity(seconds: number, pagePath: string): Promise<boolean> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/activity/ping`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({
+          seconds: Math.max(1, Math.min(120, Math.round(seconds))),
+          pagePath: String(pagePath || "").slice(0, 180),
+        }),
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  },
+
   async deleteDriveFile(fileId: string): Promise<{ ok: boolean; error?: string }> {
     try {
       const res = await fetch(

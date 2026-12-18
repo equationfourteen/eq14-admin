@@ -3,9 +3,11 @@
 import React, { useMemo, useState } from "react";
 import {
   Check,
+  Clock3,
   Crown,
   Eye,
   EyeOff,
+  History,
   KeyRound,
   Lock,
   Search,
@@ -23,7 +25,7 @@ import {
   ROLE_POLICY_META,
 } from "@/lib/permissions";
 import { cn, formatShortDate } from "@/lib/utils";
-import type { AdminUserRecord, PermissionKey, RoleName } from "@/types/admin";
+import type { AdminUserRecord, AuditEntry, PermissionKey, RoleName } from "@/types/admin";
 import { DetailDrawer } from "@/components/ui/DetailDrawer";
 import { EmptyState } from "@/components/ui/EmptyState";
 
@@ -43,12 +45,48 @@ function getInitials(name: string): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
+function formatSpent(seconds: number): string {
+  const total = Math.max(0, Math.floor(Number(seconds) || 0));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  if (minutes > 0) return `${minutes}m ${secs}s`;
+  return `${secs}s`;
+}
+
+function formatAuditTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso || "—";
+  return date.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function userAuditEntries(user: AdminUserRecord | null, entries: AuditEntry[]): AuditEntry[] {
+  if (!user) return [];
+  const aliases = [user.email, user.fullName, user.id];
+  if (user.isRoot) aliases.push("Main Administrator", "Admin Desk");
+  const needles = aliases
+    .map((value) => String(value || "").trim().toLowerCase())
+    .filter(Boolean);
+  return entries.filter((entry) => {
+    const actor = String(entry.actor || "").toLowerCase();
+    return needles.some((needle) => actor.includes(needle));
+  });
+}
+
 export default function IamUsersPage() {
-  const { adminUsers, currentUser } = useAdminState();
+  const { adminUsers, auditLog, currentUser } = useAdminState();
   const [query, setQuery] = useState("");
   const [filterTab, setFilterTab] = useState<string>("All");
   const [drawerMode, setDrawerMode] = useState<"create" | "edit" | null>(null);
   const [editingUser, setEditingUser] = useState<AdminUserRecord | null>(null);
+  const [activityUser, setActivityUser] = useState<AdminUserRecord | null>(null);
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -70,7 +108,11 @@ export default function IamUsersPage() {
       (u) => u.isRoot || u.roleName === "super_admin" || u.permissions.includes("*")
     ).length;
     const customRoles = adminUsers.filter((u) => u.roleName === "custom").length;
-    return { total, active, superAdmins, customRoles };
+    const trackedSeconds = adminUsers.reduce(
+      (sum, user) => sum + Number(user.activeSeconds || 0),
+      0
+    );
+    return { total, active, superAdmins, customRoles, trackedSeconds };
   }, [adminUsers]);
 
   const filtered = useMemo(() => {
@@ -91,6 +133,19 @@ export default function IamUsersPage() {
       );
     });
   }, [adminUsers, query, filterTab]);
+
+  const userAudit = useMemo(
+    () => userAuditEntries(activityUser, auditLog),
+    [activityUser, auditLog]
+  );
+
+  const activityPermissions = useMemo(() => {
+    if (!activityUser) return [] as string[];
+    if (activityUser.isRoot || activityUser.permissions.includes("*")) {
+      return [...ALL_PERMISSION_KEYS] as string[];
+    }
+    return activityUser.permissions;
+  }, [activityUser]);
 
   const openCreateDrawer = () => {
     setDrawerMode("create");
@@ -369,6 +424,10 @@ export default function IamUsersPage() {
           <p className="font-mono-num mt-1.5 text-2xl font-bold text-indigo-600 dark:text-indigo-400">
             {metrics.customRoles}
           </p>
+          <p className="adm-text-subtle mt-1 flex items-center gap-1 text-[10.5px]">
+            <Clock3 className="h-3 w-3" aria-hidden="true" />
+            Team time: {formatSpent(metrics.trackedSeconds)}
+          </p>
         </div>
       </div>
 
@@ -556,6 +615,15 @@ export default function IamUsersPage() {
                         <div className="inline-flex items-center gap-2">
                           <button
                             type="button"
+                            onClick={() => setActivityUser(user)}
+                            title="Time spent, work done & access"
+                            className="adm-surface-muted inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors hover:border-[var(--eq-accent)] hover:text-[var(--eq-accent)]"
+                          >
+                            <History className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Activity</span>
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => openEditDrawer(user)}
                             className="adm-surface-muted inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors hover:border-[var(--eq-accent)] hover:text-[var(--eq-accent)]"
                           >
@@ -629,6 +697,14 @@ export default function IamUsersPage() {
                   </div>
 
                   <div className="mt-3 flex items-center justify-end gap-2 border-t border-[var(--eq-border)] pt-3">
+                    <button
+                      type="button"
+                      onClick={() => setActivityUser(user)}
+                      className="adm-surface-muted inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold"
+                    >
+                      <History className="h-3.5 w-3.5" aria-hidden="true" />
+                      Activity
+                    </button>
                     <button
                       type="button"
                       onClick={() => openEditDrawer(user)}
@@ -953,6 +1029,152 @@ export default function IamUsersPage() {
             </div>
           </div>
         </form>
+      </DetailDrawer>
+
+      {/* Per-user Time Spent, Work Done & Access */}
+      <DetailDrawer
+        open={activityUser !== null}
+        onClose={() => setActivityUser(null)}
+        title={activityUser?.fullName || "User Activity"}
+        subtitle={activityUser ? `${activityUser.email} · ${activityUser.id}` : undefined}
+      >
+        {activityUser && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="adm-surface-muted rounded-xl border p-3.5">
+                <p className="adm-text-subtle flex items-center gap-1.5 text-[10.5px] font-bold tracking-wider uppercase">
+                  <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Time Spent
+                </p>
+                <p className="font-mono-num mt-1.5 text-xl font-bold">
+                  {formatSpent(activityUser.activeSeconds)}
+                </p>
+                <p className="adm-text-subtle mt-1 text-[10.5px]">Active admin tab time</p>
+              </div>
+              <div className="adm-surface-muted rounded-xl border p-3.5">
+                <p className="adm-text-subtle flex items-center gap-1.5 text-[10.5px] font-bold tracking-wider uppercase">
+                  <History className="h-3.5 w-3.5" aria-hidden="true" />
+                  Last Active
+                </p>
+                <p className="mt-1.5 text-xs font-bold">
+                  {activityUser.lastSeenAt
+                    ? formatAuditTime(activityUser.lastSeenAt)
+                    : "Not recorded"}
+                </p>
+                <p className="adm-text-subtle mt-1 truncate text-[10.5px]">
+                  {activityUser.lastPagePath || "No page recorded"}
+                </p>
+              </div>
+              <div className="adm-surface-muted rounded-xl border p-3.5">
+                <p className="adm-text-subtle flex items-center gap-1.5 text-[10.5px] font-bold tracking-wider uppercase">
+                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  Access Level
+                </p>
+                <p className="mt-1.5 text-xs font-bold">
+                  {ROLE_POLICY_META[activityUser.roleName]?.label || activityUser.roleName}
+                </p>
+                <p className="adm-text-subtle mt-1 text-[10.5px]">
+                  {activityPermissions.length >= ALL_PERMISSION_KEYS.length
+                    ? `Full (${ALL_PERMISSION_KEYS.length}/${ALL_PERMISSION_KEYS.length})`
+                    : `${activityPermissions.length}/${ALL_PERMISSION_KEYS.length} scopes`}
+                </p>
+              </div>
+            </div>
+
+            <section className="space-y-3 border-t border-[var(--eq-border)] pt-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="adm-text-subtle text-[11px] font-bold tracking-wider uppercase">
+                  Work Done
+                </h3>
+                <span className="adm-text-subtle text-[10.5px] font-semibold">
+                  {userAudit.length} recent action{userAudit.length === 1 ? "" : "s"}
+                </span>
+              </div>
+              {userAudit.length === 0 ? (
+                <div className="adm-surface-muted rounded-xl border p-4 text-xs">
+                  <p className="font-semibold">No tracked actions yet.</p>
+                  <p className="adm-text-subtle mt-1 text-[11px]">
+                    Actions appear here after this user saves a form, edits content, uploads a file,
+                    or changes IAM policy.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {userAudit.slice(0, 12).map((entry) => (
+                    <div
+                      key={`${entry.id}-${entry.timestamp}`}
+                      className="adm-surface-muted rounded-xl border p-3"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <p className="text-xs font-semibold">{entry.action}</p>
+                        <span className="adm-text-subtle font-mono-num text-[10.5px]">
+                          {formatAuditTime(entry.timestamp)}
+                        </span>
+                      </div>
+                      <p className="adm-text-subtle mt-1 truncate text-[11px]">
+                        Target: {entry.target || "—"}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <p className="adm-text-subtle text-[10.5px] leading-relaxed">
+                Based on the latest 40 audit events. Time is counted only while an admin tab is
+                visible; multiple open tabs are counted once.
+              </p>
+            </section>
+
+            <section className="space-y-3 border-t border-[var(--eq-border)] pt-5">
+              <h3 className="adm-text-subtle text-[11px] font-bold tracking-wider uppercase">
+                Access
+              </h3>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {PERMISSION_MODULES.map((mod) => {
+                  const hasRead = mod.readPerm
+                    ? activityPermissions.includes(mod.readPerm)
+                    : false;
+                  const hasWrite = mod.writePerm
+                    ? activityPermissions.includes(mod.writePerm)
+                    : false;
+                  return (
+                    <div key={mod.id} className="adm-surface-muted rounded-xl border p-3">
+                      <p className="text-[11px] font-semibold">{mod.label}</p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {mod.readPerm && (
+                          <span
+                            className={cn(
+                              "rounded-full px-2 py-0.5 text-[10px] font-bold",
+                              hasRead
+                                ? "bg-emerald-500/15 text-emerald-700"
+                                : "bg-slate-500/10 text-slate-500"
+                            )}
+                          >
+                            View
+                          </span>
+                        )}
+                        {mod.writePerm && (
+                          <span
+                            className={cn(
+                              "rounded-full px-2 py-0.5 text-[10px] font-bold",
+                              hasWrite
+                                ? "bg-sky-500/15 text-sky-700"
+                                : "bg-slate-500/10 text-slate-500"
+                            )}
+                          >
+                            Manage
+                          </span>
+                        )}
+                        {!mod.readPerm && !mod.writePerm && (
+                          <span className="adm-text-subtle text-[10px]">—</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          </div>
+        )}
       </DetailDrawer>
     </div>
   );

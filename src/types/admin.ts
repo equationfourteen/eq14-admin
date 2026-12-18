@@ -188,6 +188,9 @@ export interface AdminUserRecord {
   createdBy: string;
   createdAt: string;
   avatarUrl: string;
+  activeSeconds: number;
+  lastSeenAt: string;
+  lastPagePath: string;
 }
 
 export interface VisitorPageViewRecord {
