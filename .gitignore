@@ -13,6 +13,12 @@ build/
 env.example
 *.env.example
 
+# Google service account / OAuth credentials (NEVER commit)
+eq14-*.json
+*service-account*.json
+oauth-client*.json
+*-key.json
+
 # TypeScript & Next generated files
 *.tsbuildinfo
 next-env.d.ts
