@@ -79,13 +79,6 @@ export const PERMISSION_MODULES: PermissionModuleDef[] = [
     writePerm: "settings:write",
   },
   {
-    id: "settings",
-    label: "Security & Settings",
-    description: "Cooldowns, honeypot spam guard & maintenance banner",
-    readPerm: "settings:read",
-    writePerm: "settings:write",
-  },
-  {
     id: "analytics",
     label: "Analytics & Activity",
     description: "View time spent, page analytics, and user activity",
