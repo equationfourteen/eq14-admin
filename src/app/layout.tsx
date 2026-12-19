@@ -40,6 +40,7 @@ export default function RootLayout({
     <html
       lang="en"
       className={`${plusJakarta.variable} ${jetbrainsMono.variable} h-full antialiased`}
+      suppressHydrationWarning
     >
       <body className="h-full">
         <AdminShell>{children}</AdminShell>
