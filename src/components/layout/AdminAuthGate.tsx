@@ -289,7 +289,7 @@ export function AdminAuthGate({ onSignIn, exiting = false }: AdminAuthGateProps)
                   >
                     Work Email
                   </label>
-                  <div className="relative mt-1.5 flex items-center">
+                  <div className="relative mt-1.5 flex items-center" suppressHydrationWarning>
                     <Mail
                       className="pointer-events-none absolute left-3.5 h-4 w-4 text-slate-400"
                       aria-hidden="true"
@@ -301,6 +301,7 @@ export function AdminAuthGate({ onSignIn, exiting = false }: AdminAuthGateProps)
                       placeholder="name@equation14.com"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
+                      suppressHydrationWarning
                       className="h-12 w-full rounded-xl border border-slate-300 bg-slate-50/50 pr-10 pl-10 text-sm font-medium text-slate-900 transition-colors focus:border-[#0369A1] focus:bg-white focus:outline-none focus-visible:!outline-none focus:ring-2 focus:ring-[#0369A1]/15"
                     />
                     {email && (
@@ -323,7 +324,7 @@ export function AdminAuthGate({ onSignIn, exiting = false }: AdminAuthGateProps)
                   >
                     Password
                   </label>
-                  <div className="relative mt-1.5 flex items-center">
+                  <div className="relative mt-1.5 flex items-center" suppressHydrationWarning>
                     <KeyRound
                       className="pointer-events-none absolute left-3.5 h-4 w-4 text-slate-400"
                       aria-hidden="true"
@@ -335,6 +336,7 @@ export function AdminAuthGate({ onSignIn, exiting = false }: AdminAuthGateProps)
                       placeholder="Enter your password"
                       value={passcode}
                       onChange={(e) => setPasscode(e.target.value)}
+                      suppressHydrationWarning
                       className="h-12 w-full rounded-xl border border-slate-300 bg-slate-50/50 pr-11 pl-10 text-sm font-medium text-slate-900 transition-colors focus:border-[#0369A1] focus:bg-white focus:outline-none focus-visible:!outline-none focus:ring-2 focus:ring-[#0369A1]/15"
                     />
                     <button
