@@ -19,6 +19,8 @@ interface OverviewKpiCardProps {
   progressPct: number;
   /** Optional 7-day series; when provided a mini sparkline is rendered. */
   trend?: number[];
+  /** Additional classes for layout control (e.g. flex sizing). */
+  className?: string;
 }
 
 export function OverviewKpiCard({
@@ -31,6 +33,7 @@ export function OverviewKpiCard({
   tint,
   progressPct,
   trend,
+  className,
 }: OverviewKpiCardProps) {
   const clampedProgress = Math.max(0, Math.min(100, progressPct));
   const hasTrend = Boolean(trend && trend.length > 0);
@@ -40,7 +43,10 @@ export function OverviewKpiCard({
   return (
     <Link
       href={href}
-      className="adm-card adm-card-interactive group relative flex min-h-[172px] flex-col overflow-hidden rounded-2xl border p-5 transition-transform hover:-translate-y-0.5"
+      className={cn(
+        "adm-card adm-card-interactive group relative flex min-h-[172px] flex-col overflow-hidden rounded-2xl border p-5 transition-transform hover:-translate-y-0.5",
+        className
+      )}
     >
       <span
         aria-hidden="true"

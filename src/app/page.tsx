@@ -299,7 +299,7 @@ export default function AdminOverviewPage() {
       {kpis.length > 0 && (
         <section
           aria-label="Key performance metrics"
-          className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+          className="flex flex-wrap gap-3 sm:gap-4"
         >
           {kpis.map((kpi) => (
             <OverviewKpiCard
@@ -313,6 +313,7 @@ export default function AdminOverviewPage() {
               tint={kpi.tint}
               progressPct={kpi.progressPct}
               trend={kpi.trend}
+              className="min-w-[168px] flex-1"
             />
           ))}
         </section>
