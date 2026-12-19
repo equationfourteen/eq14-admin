@@ -32,7 +32,7 @@ import type {
   SeoKeywordStatus,
 } from "@/types/admin";
 
-type WorkspaceTab = "seo" | "rankings" | "aeo" | "geo";
+type WorkspaceTab = "analysis" | "seo" | "rankings" | "aeo" | "geo";
 type KeywordFilter = "all" | "performing" | "underperforming" | "paused";
 type FaqKey = "home" | "training" | "canvas";
 
@@ -148,7 +148,7 @@ export default function SeoAeoGeoPage() {
 
   const [draft, setDraft] = useState<SeoConfig>(seoConfig);
   const [syncedSnapshot, setSyncedSnapshot] = useState<SeoConfig>(seoConfig);
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>("seo");
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("analysis");
   const [selectedPath, setSelectedPath] = useState<string>("/");
   const [kwFilter, setKwFilter] = useState<KeywordFilter>("all");
   const [newKeywordText, setNewKeywordText] = useState("");
@@ -218,6 +218,41 @@ export default function SeoAeoGeoPage() {
       totalFaqs,
     };
   }, [draft, seoInsights]);
+
+  const keywordAnalysis = useMemo(() => {
+    const rows = (seoInsights?.keywordMetrics || []).map((row) => {
+      const impressions = Number(row.impressions || 0);
+      const clicks = Number(row.clicks || 0);
+      const ctr = row.ctr || (impressions > 0 ? clicks / impressions : 0);
+      return { ...row, impressions, clicks, ctr };
+    });
+    const byClicks = [...rows].sort((a, b) => b.clicks - a.clicks || b.impressions - a.impressions);
+    const working = rows
+      .filter((r) => r.clicks > 0 || r.impressions > 0)
+      .sort((a, b) => b.clicks - a.clicks || b.impressions - a.impressions)
+      .slice(0, 12);
+    const notWorking = rows
+      .filter((r) => r.impressions >= 10 && r.clicks === 0)
+      .sort((a, b) => b.impressions - a.impressions)
+      .slice(0, 12);
+    const notRanking = rows
+      .filter((r) => r.impressions === 0 && r.clicks === 0)
+      .slice(0, 12);
+    const maxClicks = Math.max(...rows.map((r) => r.clicks), 1);
+    const maxImpressions = Math.max(...rows.map((r) => r.impressions), 1);
+    const tagSummary = draft.pages.map((page) => {
+      const keywords = page.keywords || [];
+      return {
+        path: page.path,
+        label: page.label,
+        total: keywords.length,
+        performing: keywords.filter((k) => k.status === "performing" || k.status === "active").length,
+        underperforming: keywords.filter((k) => k.status === "underperforming").length,
+        paused: keywords.filter((k) => k.status === "paused").length,
+      };
+    });
+    return { rows, byClicks, working, notWorking, notRanking, maxClicks, maxImpressions, tagSummary };
+  }, [seoInsights, draft.pages]);
 
   const handlePublish = async (nextConfig: SeoConfig = draft) => {
     if (!canWrite) {
@@ -499,6 +534,7 @@ export default function SeoAeoGeoPage() {
       {/* Sub-navigation Tabs */}
       <div className="adm-card flex flex-wrap gap-1.5 rounded-2xl border p-2">
         {[
+          { id: "analysis" as const, label: "Analysis", icon: SearchCheck },
           { id: "seo" as const, label: "SEO Pages & Keywords", icon: Tag },
           { id: "rankings" as const, label: "Rankings & Market Trends", icon: TrendingUp },
           { id: "aeo" as const, label: "AEO (FAQ & Schema)", icon: HelpCircle },
@@ -524,6 +560,167 @@ export default function SeoAeoGeoPage() {
           );
         })}
       </div>
+
+      {/* TAB 0: ANALYSIS */}
+      {activeTab === "analysis" && (
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <div className="adm-card rounded-2xl border p-5">
+              <p className="adm-text-muted text-xs font-medium">Tracked keywords</p>
+              <p className="font-mono-num mt-2 text-3xl font-semibold">{keywordAnalysis.rows.length}</p>
+              <p className="adm-text-subtle mt-1 text-xs">From Search Console sync and captured search queries</p>
+            </div>
+            <div className="adm-card rounded-2xl border p-5">
+              <p className="adm-text-muted text-xs font-medium">Working keywords</p>
+              <p className="font-mono-num mt-2 text-3xl font-semibold text-emerald-700 dark:text-emerald-300">{keywordAnalysis.working.length}</p>
+              <p className="adm-text-subtle mt-1 text-xs">Getting impressions or clicks</p>
+            </div>
+            <div className="adm-card rounded-2xl border p-5">
+              <p className="adm-text-muted text-xs font-medium">Need attention</p>
+              <p className="font-mono-num mt-2 text-3xl font-semibold text-amber-700 dark:text-amber-300">{keywordAnalysis.notWorking.length}</p>
+              <p className="adm-text-subtle mt-1 text-xs">High impressions but no clicks</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+            <section className="adm-card rounded-2xl border p-5 sm:p-6 xl:col-span-7">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-semibold tracking-tight">Most searched keywords</h3>
+                  <p className="adm-text-subtle mt-0.5 text-xs">Top queries by clicks and impressions</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("rankings")}
+                  className="adm-text-subtle text-xs font-medium hover:text-[var(--eq-accent)]"
+                >
+                  Open rankings
+                </button>
+              </div>
+
+              {keywordAnalysis.byClicks.length === 0 ? (
+                <p className="adm-surface-muted adm-text-subtle mt-4 rounded-xl border border-dashed px-4 py-8 text-sm">
+                  No keyword data yet. Sync Google Search Console or import a GSC CSV in Rankings & Market Trends.
+                </p>
+              ) : (
+                <div className="mt-4 space-y-3">
+                  {keywordAnalysis.byClicks.slice(0, 10).map((row) => (
+                    <div key={row.id} className="grid grid-cols-12 items-center gap-3">
+                      <div className="col-span-12 min-w-0 sm:col-span-5">
+                        <p className="truncate text-sm font-medium">{row.keyword}</p>
+                        <p className="adm-text-subtle truncate text-[11px]">{row.pagePath} · {row.source}</p>
+                      </div>
+                      <div className="col-span-8 sm:col-span-5">
+                        <div className="adm-surface-muted h-2 w-full overflow-hidden rounded-full">
+                          <div className="h-full rounded-full bg-[#0369A1]" style={{ width: `${Math.max((row.clicks / keywordAnalysis.maxClicks) * 100, row.impressions > 0 ? 6 : 0)}%` }} />
+                        </div>
+                      </div>
+                      <div className="col-span-4 text-right sm:col-span-2">
+                        <p className="font-mono-num text-xs font-semibold">{row.clicks} clicks</p>
+                        <p className="adm-text-subtle font-mono-num text-[11px]">{row.impressions} impr</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="adm-card rounded-2xl border p-5 sm:p-6 xl:col-span-5">
+              <h3 className="text-sm font-semibold tracking-tight">Keyword status</h3>
+              <p className="adm-text-subtle mt-0.5 text-xs">What to keep, fix, or replace</p>
+
+              <div className="mt-4 space-y-4">
+                <div>
+                  <p className="text-xs font-medium text-emerald-700 dark:text-emerald-300">Working</p>
+                  <div className="mt-2 space-y-1.5">
+                    {keywordAnalysis.working.length === 0 ? (
+                      <p className="adm-text-subtle text-xs">No working keywords yet.</p>
+                    ) : (
+                      keywordAnalysis.working.slice(0, 5).map((row) => (
+                        <div key={row.id} className="flex items-center justify-between gap-2 text-xs">
+                          <span className="truncate">{row.keyword}</span>
+                          <span className="font-mono-num adm-text-muted shrink-0">{row.clicks}c / {row.impressions}i</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+
+                <div className="border-t border-[var(--eq-border)] pt-4">
+                  <p className="text-xs font-medium text-amber-700 dark:text-amber-300">Not working (seen, no clicks)</p>
+                  <div className="mt-2 space-y-1.5">
+                    {keywordAnalysis.notWorking.length === 0 ? (
+                      <p className="adm-text-subtle text-xs">No underperforming search queries found.</p>
+                    ) : (
+                      keywordAnalysis.notWorking.slice(0, 5).map((row) => (
+                        <div key={row.id} className="flex items-center justify-between gap-2 text-xs">
+                          <span className="truncate">{row.keyword}</span>
+                          <span className="font-mono-num adm-text-muted shrink-0">{row.impressions} impr</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+
+                <div className="border-t border-[var(--eq-border)] pt-4">
+                  <p className="text-xs font-medium text-slate-600 dark:text-slate-300">No data yet</p>
+                  <p className="adm-text-subtle mt-1 text-xs">
+                    {keywordAnalysis.notRanking.length} tracked keywords have no impressions/clicks recorded.
+                  </p>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <section className="adm-card rounded-2xl border p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold tracking-tight">SEO / AEO / GEO tag health</h3>
+                <p className="adm-text-subtle mt-0.5 text-xs">How your configured tags are performing by page</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab("seo")}
+                className="adm-text-subtle text-xs font-medium hover:text-[var(--eq-accent)]"
+              >
+                Manage tags
+              </button>
+            </div>
+
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead className="border-b border-[var(--eq-border)] text-xs font-medium">
+                  <tr className="adm-text-muted">
+                    <th className="px-3 py-2 font-medium">Page</th>
+                    <th className="px-3 py-2 font-medium">Tags</th>
+                    <th className="px-3 py-2 font-medium">Working</th>
+                    <th className="px-3 py-2 font-medium">Needs replacement</th>
+                    <th className="px-3 py-2 font-medium">Paused</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--eq-border)]">
+                  {keywordAnalysis.tagSummary.map((row) => (
+                    <tr key={row.path} className="hover:bg-slate-500/5">
+                      <td className="px-3 py-2">
+                        <p className="font-medium">{row.label}</p>
+                        <p className="adm-text-subtle font-mono text-[11px]">{row.path}</p>
+                      </td>
+                      <td className="font-mono-num px-3 py-2">{row.total}</td>
+                      <td className="font-mono-num px-3 py-2 text-emerald-700 dark:text-emerald-300">{row.performing}</td>
+                      <td className="font-mono-num px-3 py-2 text-amber-700 dark:text-amber-300">{row.underperforming}</td>
+                      <td className="font-mono-num px-3 py-2 adm-text-muted">{row.paused}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="adm-surface-muted mt-4 rounded-xl border px-4 py-3 text-xs adm-text-muted">
+              SEO tags = page keywords. AEO = FAQ/schema coverage ({allStats.totalFaqs} FAQs). GEO = AI crawler/LLM visibility ({allStats.allowedBots}/{allStats.totalBots} bots allowed).
+            </div>
+          </section>
+        </div>
+      )}
 
       {/* TAB 1: SEO PAGES & KEYWORD LIFECYCLE */}
       {activeTab === "seo" && selectedPage && (
