@@ -1283,7 +1283,7 @@ export default function SeoAeoGeoPage() {
                   </button>
                 ))}
               </div>
-            </div>
+            </div>}
 
             {trendsResult && (
               <div className="space-y-2">
@@ -1316,7 +1316,7 @@ export default function SeoAeoGeoPage() {
                         </p>
                       </div>
 
-                      <div className="flex flex-wrap gap-1.5">
+                      {canWrite && <div className="flex flex-wrap gap-1.5">
                         {!item.alreadyTargeted && (
                           <button
                             type="button"
@@ -1339,7 +1339,7 @@ export default function SeoAeoGeoPage() {
                           <ArrowLeftRight className="h-3 w-3" aria-hidden="true" />
                           <span>Swap Low-Search</span>
                         </button>
-                      </div>
+                      </div>}
                     </div>
                   ))}
                 </div>
@@ -1353,7 +1353,7 @@ export default function SeoAeoGeoPage() {
       {activeTab === "aeo" && (
         <div className="space-y-5">
           {/* Organization Schema & NAP */}
-          <section className="adm-card space-y-4 rounded-2xl border p-5">
+          {canWrite && <section className="adm-card space-y-4 rounded-2xl border p-5">
             <div>
               <h3 className="text-sm font-bold tracking-wider uppercase">
                 Organization Schema &amp; NAP Entity Consistency
@@ -1425,10 +1425,10 @@ export default function SeoAeoGeoPage() {
                 className="adm-surface-muted mt-1 w-full rounded-xl border p-3 text-xs"
               />
             </div>
-          </section>
+          </section>}
 
           {/* AEO FAQPage Editor */}
-          <section className="adm-card space-y-4 rounded-2xl border p-5">
+          {canWrite && <section className="adm-card space-y-4 rounded-2xl border p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold tracking-wider uppercase">
@@ -1585,7 +1585,7 @@ export default function SeoAeoGeoPage() {
                 </div>
               );
             })()}
-          </section>
+          </section>}
         </div>
       )}
 
@@ -1633,7 +1633,7 @@ export default function SeoAeoGeoPage() {
                   <Download className="h-3 w-3" aria-hidden="true" />
                   <span>Download</span>
                 </button>
-                <button
+                {canWrite && <button
                   type="button"
                   onClick={() =>
                     setDraft((prev) => ({
@@ -1644,11 +1644,11 @@ export default function SeoAeoGeoPage() {
                   className="adm-surface-muted inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold"
                 >
                   Reset Default
-                </button>
+                </button>}
               </div>
             </div>
 
-            <textarea
+            {canWrite && <textarea
               rows={18}
               value={draft.geo.llmsTxt}
               onChange={(e) =>
@@ -1658,7 +1658,7 @@ export default function SeoAeoGeoPage() {
                 }))
               }
               className="adm-surface-muted w-full rounded-xl border p-3.5 font-mono text-xs leading-relaxed"
-            />
+            />}
           </section>
 
           {/* AI Bots & Static Rebuild Hook */}
