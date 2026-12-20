@@ -22,7 +22,13 @@ import {
   TrendingUp,
   Upload,
 } from "lucide-react";
-import { adminActions, getApiBaseUrl, useAdminState, usePermission } from "@/lib/adminStore";
+import {
+  adminActions,
+  getApiBaseUrl,
+  resolveMediaUrl,
+  useAdminState,
+  usePermission,
+} from "@/lib/adminStore";
 import { DEFAULT_LLMS_TXT } from "@/lib/defaults";
 import { cn } from "@/lib/utils";
 import type {
@@ -159,6 +165,7 @@ export default function SeoAeoGeoPage() {
   const [newCrawlerName, setNewCrawlerName] = useState("");
 
   const [saving, setSaving] = useState(false);
+  const [ogUploading, setOgUploading] = useState(false);
   const [statusBanner, setStatusBanner] = useState<{
     tone: "success" | "error" | "info";
     text: string;
@@ -405,6 +412,25 @@ export default function SeoAeoGeoPage() {
     setStatusBanner({
       tone: "success",
       text: `Imported ${res.importedCount ?? rows.length} GSC rows from "${file.name}". Performing vs Low-Search tags updated automatically.`,
+    });
+  };
+
+  const handleOgUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !selectedPage) return;
+    setOgUploading(true);
+    setStatusBanner(null);
+    const res = await adminActions.uploadSiteBuilderMedia(file);
+    setOgUploading(false);
+    if (!res.ok || !res.mediaUrl) {
+      setStatusBanner({ tone: "error", text: res.error || "OG image upload failed." });
+      return;
+    }
+    updatePage(selectedPage.path, (page) => ({ ...page, ogImage: res.mediaUrl as string }));
+    setStatusBanner({
+      tone: "success",
+      text: `Uploaded OG image for ${selectedPage.path}. Save & Publish to apply.`,
     });
   };
 
@@ -834,17 +860,36 @@ export default function SeoAeoGeoPage() {
 
                 <div>
                   <label htmlFor="seo-og-img" className="adm-text-subtle text-xs font-semibold uppercase">
-                    OG / Twitter Image Path
+                    OG / Twitter Image
                   </label>
-                  <input
-                    id="seo-og-img"
-                    type="text"
-                    value={selectedPage.ogImage}
-                    onChange={(e) =>
-                      updatePage(selectedPage.path, (p) => ({ ...p, ogImage: e.target.value }))
-                    }
-                    className="adm-surface-muted mt-1.5 h-10 w-full rounded-xl border px-3 font-mono text-xs"
-                  />
+                  <div className="mt-1.5 flex gap-2">
+                    <input
+                      id="seo-og-img"
+                      type="text"
+                      value={selectedPage.ogImage}
+                      onChange={(e) =>
+                        updatePage(selectedPage.path, (p) => ({ ...p, ogImage: e.target.value }))
+                      }
+                      className="adm-surface-muted h-10 min-w-0 flex-1 rounded-xl border px-3 font-mono text-xs"
+                    />
+                    <label className="adm-surface-muted flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold whitespace-nowrap">
+                      {ogUploading ? "Uploading…" : "Upload"}
+                      <input
+                        type="file"
+                        hidden
+                        accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                        disabled={!canWrite || ogUploading}
+                        onChange={(e) => void handleOgUpload(e)}
+                      />
+                    </label>
+                  </div>
+                  {selectedPage.ogImage && (
+                    <img
+                      src={resolveMediaUrl(selectedPage.ogImage)}
+                      alt="OpenGraph preview"
+                      className="adm-surface-muted mt-2 h-20 w-full rounded-xl border object-cover"
+                    />
+                  )}
                 </div>
               </div>
 

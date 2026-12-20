@@ -1,0 +1,1091 @@
+{
+  "corporateCanvasData": {
+    "divisionName": "EQ14 Corporate Canvas",
+    "divisionNumber": "02",
+    "tagline": "Conceptualising Experiences Creating Connections Delivering Impact",
+    "shortDescriptor": "Conferences · Retreats · Brand Experiences · Strategy Canvases",
+    "route": "/corporate-canvas",
+    "palette": {
+      "primary": "#087F82",
+      "secondary": "#12A88A",
+      "accentMint": "#A7E4D1",
+      "dark": "#142D3D",
+      "background": "#F5F8F6",
+      "gold": "#C5A66A"
+    },
+    "hero": {
+      "headlineLines": [
+        "Corporate Events,",
+        "Leadership Retreats",
+        "& Experiences"
+      ],
+      "supportingCopy": "Curated corporate conferences, executive retreats, destination gatherings, and brand experiences delivered across India and international markets.",
+      "primaryCta": {
+        "label": "Explore Event Portfolio",
+        "href": "#events-portfolio"
+      },
+      "secondaryCta": {
+        "label": "Plan Your Event",
+        "href": "/contact?intent=event&division=events"
+      }
+    },
+    "canvases": [
+      {
+        "id": "business-model",
+        "code": "01",
+        "name": "Business Model Canvas",
+        "category": "Foundation",
+        "purpose": "Map how an enterprise creates, delivers, and captures sustainable economic value.",
+        "description": "A visual nine-block operating blueprint aligning customer segments, value propositions, channels, revenue logic, and cost structures.",
+        "keyComponents": [
+          "Customer Segments",
+          "Value Propositions",
+          "Channels",
+          "Customer Relationships",
+          "Revenue Streams",
+          "Key Resources",
+          "Key Activities",
+          "Key Partners",
+          "Cost Structure"
+        ],
+        "businessApplication": "Annual strategic alignment, business unit redesign, and expansion planning.",
+        "deliverables": [
+          "Validated 9-Block Architecture",
+          "Unit Economics Assumptions",
+          "Priority Action Matrix"
+        ]
+      },
+      {
+        "id": "value-proposition",
+        "code": "02",
+        "name": "Value Proposition Canvas",
+        "category": "Foundation",
+        "purpose": "Verify sharp product-market fit between customer pains and solution design.",
+        "description": "Aligns real customer jobs, pains, and desired gains directly against product features, pain relievers, and gain creators.",
+        "keyComponents": [
+          "Customer Jobs",
+          "Customer Pains",
+          "Customer Gains",
+          "Products & Services",
+          "Pain Relievers",
+          "Gain Creators"
+        ],
+        "businessApplication": "New offering launches, B2B repositioning, and commercial messaging clarity.",
+        "deliverables": [
+          "Buyer Pain-Gain Profile",
+          "Differentiated Value Statement",
+          "Fit Validation Notes"
+        ]
+      },
+      {
+        "id": "startup",
+        "code": "03",
+        "name": "Startup Canvas",
+        "category": "Foundation",
+        "purpose": "De-risk early-stage ventures from problem hypothesis to repeatable traction.",
+        "description": "Structures founder assumptions across problem severity, early adopters, unfair advantage, solution scope, and key validation metrics.",
+        "keyComponents": [
+          "Problem Statement",
+          "Early Adopters",
+          "Unique Value",
+          "Solution MVP",
+          "Distribution Channels",
+          "Key Metrics",
+          "Revenue Model",
+          "Burn & Milestones"
+        ],
+        "businessApplication": "Founder incubation, corporate spinouts, and seed-stage readiness.",
+        "deliverables": [
+          "Lean Hypothesis Map",
+          "MVP Scope Definition",
+          "90-Day Validation Plan"
+        ]
+      },
+      {
+        "id": "innovation",
+        "code": "04",
+        "name": "Innovation Canvas",
+        "category": "Growth & Market",
+        "purpose": "Move emerging concepts from creative ideation to commercially viable pilots.",
+        "description": "Balances desirability, technical feasibility, and commercial viability before committing full R&D or capital budgets.",
+        "keyComponents": [
+          "Opportunity Trigger",
+          "Novelty & Edge",
+          "User Desirability",
+          "Technical Feasibility",
+          "Commercial Viability",
+          "Pilot Experiment"
+        ],
+        "businessApplication": "Corporate innovation sprints, R&D prioritization, and hackathon follow-through.",
+        "deliverables": [
+          "Innovation Feasibility Scorecard",
+          "Pilot Experiment Charter",
+          "Risk Mitigation Plan"
+        ]
+      },
+      {
+        "id": "product-strategy",
+        "code": "05",
+        "name": "Product Strategy Canvas",
+        "category": "Growth & Market",
+        "purpose": "Connect long-term product vision with prioritized roadmap milestones.",
+        "description": "Clarifies target personas, differentiation moats, release sequencing, and measurable adoption indicators.",
+        "keyComponents": [
+          "Product Vision",
+          "Target Personas",
+          "Core Differentiators",
+          "Capability Pillars",
+          "Release Roadmap",
+          "Adoption KPIs"
+        ],
+        "businessApplication": "Product portfolio planning, SaaS/platform roadmapping, and feature rationalization.",
+        "deliverables": [
+          "Product Strategy Blueprint",
+          "Phased Release Priorities",
+          "Success Metric Tree"
+        ]
+      },
+      {
+        "id": "marketing",
+        "code": "06",
+        "name": "Marketing Canvas",
+        "category": "Growth & Market",
+        "purpose": "Align brand positioning, audience channels, and demand-generation execution.",
+        "description": "Translates strategic positioning into coherent messaging pillars, funnel stages, content engines, and conversion accountability.",
+        "keyComponents": [
+          "Audience Segments",
+          "Brand Positioning",
+          "Messaging Pillars",
+          "Acquisition Channels",
+          "Conversion Funnel",
+          "Attribution Metrics"
+        ],
+        "businessApplication": "Go-to-market launches, B2B brand refreshes, and campaign governance.",
+        "deliverables": [
+          "GTM Channel Matrix",
+          "Messaging Architecture",
+          "Campaign Measurement Plan"
+        ]
+      },
+      {
+        "id": "customer-experience",
+        "code": "07",
+        "name": "Customer Experience Canvas",
+        "category": "Growth & Market",
+        "purpose": "Eliminate friction across every touchpoint from discovery to retention.",
+        "description": "Maps customer expectations, emotional friction points, service handoffs, and recovery standards across the lifecycle.",
+        "keyComponents": [
+          "Awareness & Onboarding",
+          "Core Usage Moments",
+          "Support & Service",
+          "Friction Hotspots",
+          "Service Standards",
+          "Loyalty Drivers"
+        ],
+        "businessApplication": "B2B client retention, service redesign, and customer success standardization.",
+        "deliverables": [
+          "Lifecycle Friction Map",
+          "Touchpoint Upgrade Plan",
+          "Service SLA Checklist"
+        ]
+      },
+      {
+        "id": "leadership",
+        "code": "08",
+        "name": "Leadership Canvas",
+        "category": "Organization & AI",
+        "purpose": "Clarify executive alignment, decision rights, and leadership accountability.",
+        "description": "Helps leadership teams articulate strategic non-negotiables, cultural behaviors, delegation boundaries, and cadence.",
+        "keyComponents": [
+          "Strategic North Star",
+          "Decision Rights",
+          "Cultural Commitments",
+          "Stakeholder Alignment",
+          "Leadership Cadence",
+          "Succession Priorities"
+        ],
+        "businessApplication": "Executive offsites, leadership transitions, and departmental alignment.",
+        "deliverables": [
+          "Leadership Alignment Charter",
+          "Governance Cadence",
+          "Accountability Matrix"
+        ]
+      },
+      {
+        "id": "employee-development",
+        "code": "09",
+        "name": "Employee Development Canvas",
+        "category": "Organization & AI",
+        "purpose": "Connect workforce skill growth directly to organizational strategy.",
+        "description": "Maps critical future roles, competency gaps, learning interventions, mentoring structures, and progression milestones.",
+        "keyComponents": [
+          "Future Role Needs",
+          "Skill Gap Baseline",
+          "Learning Pathways",
+          "Coaching & Mentorship",
+          "Stretch Assignments",
+          "Growth Indicators"
+        ],
+        "businessApplication": "HR capability architecture, succession planning, and L&D budgeting.",
+        "deliverables": [
+          "Role Capability Map",
+          "Learning Intervention Plan",
+          "Progression Framework"
+        ]
+      },
+      {
+        "id": "ai-transformation",
+        "code": "10",
+        "name": "AI Transformation Canvas",
+        "category": "Organization & AI",
+        "purpose": "Prioritize practical, responsible AI use cases anchored in business ROI.",
+        "description": "Evaluates high-friction workflows, data readiness, human-in-the-loop governance, tooling choices, and workforce training.",
+        "keyComponents": [
+          "Workflow Bottlenecks",
+          "AI Use-Case Candidates",
+          "Data & Privacy Readiness",
+          "Human Governance",
+          "Pilot Architecture",
+          "Adoption & Upskilling"
+        ],
+        "businessApplication": "Enterprise AI readiness audits, automation roadmaps, and pilot governance.",
+        "deliverables": [
+          "Prioritized AI Use-Case Matrix",
+          "Readiness & Risk Checklist",
+          "Pilot Rollout Plan"
+        ]
+      },
+      {
+        "id": "project-execution",
+        "code": "11",
+        "name": "Project Execution Canvas",
+        "category": "Execution",
+        "purpose": "Convert strategic initiatives into accountable milestones and delivery governance.",
+        "description": "Defines scope boundaries, cross-functional owners, dependency paths, risk buffers, and measurable completion gates.",
+        "keyComponents": [
+          "Objective & Scope",
+          "Milestone Gates",
+          "Cross-Team Owners",
+          "Resource Allocation",
+          "Dependency Risks",
+          "Outcome Tracking"
+        ],
+        "businessApplication": "Transformation PMO launches, strategic projects, and operational rollouts.",
+        "deliverables": [
+          "Execution Roadmap",
+          "RACI Ownership Grid",
+          "Milestone Tracking Cadence"
+        ]
+      },
+      {
+        "id": "event-planning",
+        "code": "12",
+        "name": "Event Planning Canvas",
+        "category": "Execution",
+        "purpose": "Architect high-impact corporate summits, hackathons, and executive forums.",
+        "description": "Aligns event purpose, audience curation, experiential programming, partner logistics, and post-event pipeline conversion.",
+        "keyComponents": [
+          "Strategic Purpose",
+          "Audience Curation",
+          "Program & Speakers",
+          "Experience & Flow",
+          "Partner Operations",
+          "Post-Event Follow-Through"
+        ],
+        "businessApplication": "Leadership summits, innovation challenges, corporate workshops, and expos.",
+        "deliverables": [
+          "Event Experience Blueprint",
+          "Run-of-Show Structure",
+          "Post-Event Impact Plan"
+        ]
+      }
+    ],
+    "ideaToExecute": {
+      "programName": "EQ14 Idea to Execute",
+      "headline": "From Concept to Completion",
+      "status": "proposed",
+      "stages": [
+        {
+          "step": "01",
+          "title": "Ideate",
+          "summary": "Surface high-potential opportunities grounded in market shifts and internal bottlenecks.",
+          "activities": [
+            "Opportunity framing sprints",
+            "Divergent concept generation",
+            "Initial thesis clustering"
+          ],
+          "tools": [
+            "Innovation Canvas",
+            "Opportunity Briefs"
+          ],
+          "deliverables": [
+            "Shortlisted Concept Theses"
+          ]
+        },
+        {
+          "step": "02",
+          "title": "Design",
+          "summary": "Architect the business model, customer journey, and technical/operational blueprint.",
+          "activities": [
+            "Operating model design",
+            "Unit economics modeling",
+            "UX & service blueprinting"
+          ],
+          "tools": [
+            "Business Model Canvas",
+            "Customer Experience Canvas"
+          ],
+          "deliverables": [
+            "Complete Strategic & Experience Blueprint"
+          ]
+        },
+        {
+          "step": "03",
+          "title": "Validate",
+          "summary": "Test problem urgency, buyer willingness, and operational feasibility before heavy build.",
+          "activities": [
+            "Customer discovery interviews",
+            "Market & competitor sizing",
+            "Assumption stress-testing"
+          ],
+          "tools": [
+            "Value Proposition Canvas",
+            "Feasibility Matrix"
+          ],
+          "deliverables": [
+            "Evidence-Backed Validation Brief"
+          ]
+        },
+        {
+          "step": "04",
+          "title": "Develop",
+          "summary": "Build testable prototypes, SOPs, and pilot-ready operational workflows.",
+          "activities": [
+            "Rapid prototype assembly",
+            "SOP & team alignment",
+            "Pilot readiness checks"
+          ],
+          "tools": [
+            "Product Strategy Canvas",
+            "AI Transformation Canvas"
+          ],
+          "deliverables": [
+            "Pilot-Ready Prototype & Operating Kit"
+          ]
+        },
+        {
+          "step": "05",
+          "title": "Execute",
+          "summary": "Launch into live environments with structured milestones and cross-team coordination.",
+          "activities": [
+            "Phased market/internal rollout",
+            "Team coordination cadences",
+            "Bottleneck resolution"
+          ],
+          "tools": [
+            "Project Execution Canvas",
+            "Milestone Trackers"
+          ],
+          "deliverables": [
+            "Live Deployment & Delivery Governance"
+          ]
+        }
+      ]
+    },
+    "offerings": [
+      "Business model development",
+      "Business idea validation",
+      "Business strategy workshops",
+      "Innovation challenges",
+      "Startup development workshops",
+      "Corporate problem-solving programs",
+      "Business execution planning"
+    ]
+  },
+  "corporateCanvasEventsData": {
+    "heading": "Conceptualising Experiences Creating Connections Delivering Impact",
+    "intro": "We specialise in conceptualising, planning, organising, managing and executing corporate events, business gatherings and destination experiences across India and international markets.",
+    "subIntro": "From the first creative concept to post-event closure, we align strategy, venue curation, production, hospitality, and on-ground direction so every gathering meets clear business goals.",
+    "portfolio": [
+      {
+        "id": "conferences",
+        "number": "01",
+        "title": "Corporate Conferences & Business Gatherings",
+        "items": [
+          "Corporate Conferences, Conventions & Summits",
+          "Seminars & Business Forums",
+          "Leadership & CXO Meets",
+          "Annual Business Meets",
+          "Dealer & Channel Partner Meets",
+          "Business Networking Events"
+        ]
+      },
+      {
+        "id": "retreats-planning",
+        "number": "02",
+        "title": "Corporate Planning & Leadership Retreats",
+        "items": [
+          "Strategic Planning Retreats",
+          "Leadership & Executive Retreats",
+          "Annual Business Planning Meets",
+          "Visioning & Goal-Setting Workshops",
+          "Team Alignment & Strategy Offsites",
+          "Management Retreats"
+        ]
+      },
+      {
+        "id": "destination-retreats",
+        "number": "03",
+        "title": "Destination Retreats & Experiences",
+        "items": [
+          "Corporate Destination Retreats",
+          "Leadership & Executive Getaways",
+          "Team-Building Retreats",
+          "Incentive & Recognition Retreats",
+          "Curated Offsite Experiences",
+          "Business & Leisure Retreats"
+        ],
+        "note": "We curate and manage destination-based corporate retreats that bring teams and leadership together beyond the conventional workplace. From destination selection and travel coordination to programme planning, accommodation, hospitality and on-ground execution, we create thoughtfully designed experiences that encourage strategic thinking, collaboration, team bonding and rejuvenation."
+      },
+      {
+        "id": "employee-engagement",
+        "number": "04",
+        "title": "Employee Engagement & Team Experiences",
+        "items": [
+          "Employee Engagement Programmes",
+          "Team Building Activities",
+          "Outbound Learning Experiences",
+          "Employee Celebrations & Award Functions",
+          "Recognition & Reward Programmes",
+          "Corporate Celebrations & Special Events"
+        ]
+      },
+      {
+        "id": "brand-experiences",
+        "number": "05",
+        "title": "Brand & Business Experiences",
+        "items": [
+          "Product Launches",
+          "Brand Activations & Corporate Showcases",
+          "Partner & Stakeholder Engagements",
+          "Business Networking Experiences",
+          "Industry & Corporate Events"
+        ]
+      }
+    ],
+    "endToEnd": {
+      "heading": "End-to-End Event Management",
+      "tagline": "From Concept to Completion Every Detail Matters",
+      "description": "We manage the complete event lifecycle, bringing together all essential elements under one coordinated approach:",
+      "items": [
+        "Event Conceptualisation & Creative Planning",
+        "Destination & Venue Selection",
+        "Event Design, Production & Branding",
+        "Travel, Logistics & Hospitality Management",
+        "Accommodation & Guest Management",
+        "Speaker, Expert & Facilitator Coordination",
+        "Technical & Audio-Visual Management",
+        "On-Ground Event Execution",
+        "Event Coordination & Post-Event Closure"
+      ]
+    },
+    "approach": {
+      "heading": "Our Approach",
+      "paragraphs": [
+        "Every event begins with a purpose. We take the time to understand the objective, audience and desired outcomes before translating the idea into a thoughtfully planned experience.",
+        "Whether it is an intimate leadership interaction, a strategic planning retreat, a destination getaway, a large-scale corporate convention, an employee engagement initiative or a high-impact product launch, we bring the right people, ideas and execution together."
+      ],
+      "closingHeadline": "Every Event Has a Purpose Every Experience Has an Impact",
+      "closingSubline": "We bring ideas to life and create experiences worth remembering."
+    }
+  },
+  "corporateTrainingData": {
+    "divisionName": "EQ14 Corporate Training",
+    "divisionNumber": "01",
+    "tagline": "Developing People Strengthening Performance",
+    "shortDescriptor": "People · Skills · Leadership · Performance",
+    "route": "/corporate-training",
+    "palette": {
+      "primary": "#244F91",
+      "secondary": "#367DEB",
+      "accentOrange": "#F29A38",
+      "accentLavender": "#8C78C9",
+      "background": "#F7F8FC",
+      "text": "#202A39"
+    },
+    "hero": {
+      "headlineLines": [
+        "Develop People",
+        "Build Potential",
+        "Drive Performance"
+      ],
+      "supportingCopy": "Transform workplace capabilities through professional corporate training, leadership development and future-ready learning experiences.",
+      "primaryCta": {
+        "label": "Explore Training Programs",
+        "href": "#training-catalogue"
+      },
+      "secondaryCta": {
+        "label": "Request Corporate Training",
+        "href": "/contact?division=training"
+      }
+    },
+    "categories": [
+      {
+        "id": "leadership",
+        "index": "01",
+        "title": "Leadership Development",
+        "focus": "Executive judgment, strategic vision, and leading cross-functional change.",
+        "audience": "Senior leaders & department heads",
+        "outcomes": [
+          "Clearer strategic decision-making",
+          "Stronger executive alignment"
+        ]
+      },
+      {
+        "id": "management",
+        "index": "02",
+        "title": "Management Development",
+        "focus": "Operational planning, delegation, coaching, and team accountability systems.",
+        "audience": "First-time & mid-level managers",
+        "outcomes": [
+          "Consistent team cadence",
+          "Structured performance feedback"
+        ]
+      },
+      {
+        "id": "communication",
+        "index": "03",
+        "title": "Communication Skills",
+        "focus": "Executive storytelling, structured persuasion, and stakeholder clarity.",
+        "audience": "Client-facing & internal leads",
+        "outcomes": [
+          "Concise boardroom briefings",
+          "Fewer cross-team misunderstandings"
+        ]
+      },
+      {
+        "id": "soft-skills",
+        "index": "04",
+        "title": "Soft Skills",
+        "focus": "Emotional intelligence, adaptability, active listening, and conflict resolution.",
+        "audience": "All corporate staff levels",
+        "outcomes": [
+          "Constructive workplace dialogue",
+          "Higher interpersonal trust"
+        ]
+      },
+      {
+        "id": "technical",
+        "index": "05",
+        "title": "Technical Training",
+        "focus": "Role-specific functional tooling, workflows, and domain mastery.",
+        "audience": "Operations & technical teams",
+        "outcomes": [
+          "Reduced operational rework",
+          "Faster workflow adoption"
+        ]
+      },
+      {
+        "id": "sales",
+        "index": "06",
+        "title": "Sales Excellence",
+        "focus": "Consultative B2B selling, value negotiation, and account management discipline.",
+        "audience": "Sales teams & business developers",
+        "outcomes": [
+          "Disciplined pipeline discovery",
+          "Stronger commercial negotiation"
+        ]
+      },
+      {
+        "id": "collaboration",
+        "index": "07",
+        "title": "Team Collaboration",
+        "focus": "Cross-departmental alignment, shared ownership, and constructive coordination.",
+        "audience": "Project & functional squads",
+        "outcomes": [
+          "Faster handoffs across silos",
+          "Shared milestone ownership"
+        ]
+      },
+      {
+        "id": "productivity",
+        "index": "08",
+        "title": "Workplace Productivity",
+        "focus": "Prioritization frameworks, deep work habits, and meeting efficiency.",
+        "audience": "Managers & knowledge workers",
+        "outcomes": [
+          "Focused execution blocks",
+          "Cleaner daily task prioritization"
+        ]
+      },
+      {
+        "id": "employee-dev",
+        "index": "09",
+        "title": "Employee Development",
+        "focus": "Career pathway readiness, personal ownership, and continuous skill growth.",
+        "audience": "High-potential & core talent",
+        "outcomes": [
+          "Clear individual growth plans",
+          "Stronger talent retention readiness"
+        ]
+      },
+      {
+        "id": "ai-digital",
+        "index": "10",
+        "title": "AI and Digital Skills",
+        "focus": "Practical AI literacy, prompt workflows, and digital workplace fluency.",
+        "audience": "Corporate & innovation teams",
+        "outcomes": [
+          "Responsible AI adoption",
+          "Practical workflow acceleration"
+        ]
+      },
+      {
+        "id": "behavioral",
+        "index": "11",
+        "title": "Corporate Behavioral Training",
+        "focus": "Professional ethics, ownership culture, customer orientation, and accountability.",
+        "audience": "Enterprise & industrial workforces",
+        "outcomes": [
+          "Consistent workplace standards",
+          "Customer-first responsiveness"
+        ]
+      },
+      {
+        "id": "industry-readiness",
+        "index": "12",
+        "title": "Industry Readiness Programs",
+        "focus": "Bridging academic foundations with real corporate workplace expectations.",
+        "audience": "Young professionals & graduates",
+        "outcomes": [
+          "Day-one workplace confidence",
+          "Structured problem-solving habits"
+        ]
+      }
+    ],
+    "signaturePrograms": [
+      {
+        "slug": "eq14-rise",
+        "name": "EQ14 Rise",
+        "category": "Leadership",
+        "status": "proposed",
+        "durationFormat": "Multi-week cohort",
+        "summary": "A structured leadership acceleration journey equipping emerging and mid-tier managers for higher-stakes decision-making and team alignment.",
+        "targetAudience": "Managers, team leads, and high-potential successors",
+        "objectives": [
+          "Transition from individual contributor habits to team leadership",
+          "Practice structured decision-making under competing operational priorities",
+          "Connect people leadership directly to business KPIs"
+        ],
+        "outcomes": [
+          "Individual Leadership Action Plan",
+          "Applied Workplace Capstone"
+        ]
+      },
+      {
+        "slug": "eq14-skillx",
+        "name": "EQ14 SkillX",
+        "category": "Core Skills",
+        "status": "proposed",
+        "durationFormat": "Modular sprint labs",
+        "summary": "Practice-first capability labs focused on executive communication, presentation clarity, critical thinking, and applied problem solving.",
+        "targetAudience": "Early-career professionals, corporate teams, and campus cohorts",
+        "objectives": [
+          "Sharpen structured presentation and stakeholder communication",
+          "Build analytical framing for everyday workplace problems"
+        ],
+        "outcomes": [
+          "Competency Baseline",
+          "Live Presentation Critique & Playbook"
+        ]
+      },
+      {
+        "slug": "eq14-futureready",
+        "name": "EQ14 FutureReady",
+        "category": "AI & Digital",
+        "status": "proposed",
+        "durationFormat": "Executive & team workshops",
+        "summary": "Workforce technology readiness empowering non-technical and technical teams to work effectively alongside modern AI and digital tools.",
+        "targetAudience": "Corporate departments, HR leaders, and operations teams",
+        "objectives": [
+          "Build practical AI awareness grounded in real daily workflows",
+          "Identify safe, high-leverage productivity improvements across roles"
+        ],
+        "outcomes": [
+          "Role-Based Digital Playbook",
+          "Departmental Readiness Snapshot"
+        ]
+      },
+      {
+        "slug": "eq14-masterclass",
+        "name": "EQ14 Masterclass",
+        "category": "Executive",
+        "status": "proposed",
+        "durationFormat": "Focused practitioner sessions",
+        "summary": "High-density expert-led sessions addressing commercial negotiation, B2B sales leadership, change management, and organizational behavior.",
+        "targetAudience": "Business owners, department heads, and senior specialists",
+        "objectives": [
+          "Deliver actionable frameworks in focused executive time blocks",
+          "Translate domain expertise into immediate team practices"
+        ],
+        "outcomes": [
+          "Practitioner Toolkit",
+          "Guided Implementation Checklist"
+        ]
+      },
+      {
+        "slug": "eq14-leadership-academy",
+        "name": "EQ14 Leadership Academy",
+        "category": "Leadership",
+        "status": "planned",
+        "durationFormat": "Structured enterprise track",
+        "summary": "An end-to-end corporate academy curriculum aligning multi-tier management pipelines with organizational culture and strategic execution.",
+        "targetAudience": "Enterprise HR & L&D leadership cohorts",
+        "objectives": [
+          "Establish a shared leadership language across management layers",
+          "Reinforce organizational culture during periods of growth or transition"
+        ],
+        "outcomes": [
+          "Enterprise Leadership Curriculum",
+          "Cohort Progress Architecture"
+        ]
+      },
+      {
+        "slug": "eq14-team-excellence",
+        "name": "EQ14 Team Excellence",
+        "category": "Team & Culture",
+        "status": "proposed",
+        "durationFormat": "Interactive team intensives",
+        "summary": "Experiential workshops designed to strengthen cross-functional trust, collaboration rhythms, accountability, and shared execution.",
+        "targetAudience": "Cross-functional project teams & business units",
+        "objectives": [
+          "Resolve friction in cross-departmental handoffs",
+          "Align team norms around measurable delivery commitments"
+        ],
+        "outcomes": [
+          "Team Collaboration Charter",
+          "90-Day Rhythm Commitments"
+        ]
+      }
+    ],
+    "methodology": [
+      {
+        "step": "01",
+        "title": "Assess",
+        "summary": "Map current workforce competencies, role expectations, and operational gaps before designing a single slide.",
+        "activities": [
+          "Stakeholder interviews",
+          "Skill-gap diagnostic",
+          "Role context review"
+        ],
+        "deliverable": "Capability Needs Brief"
+      },
+      {
+        "step": "02",
+        "title": "Design",
+        "summary": "Structure custom curricula, real-world workplace scenarios, and interactive exercises calibrated to participant seniority.",
+        "activities": [
+          "Curriculum blueprinting",
+          "Case scenario tailoring",
+          "Pre-work design"
+        ],
+        "deliverable": "Custom Program Syllabus"
+      },
+      {
+        "step": "03",
+        "title": "Deliver",
+        "summary": "Facilitate engaging, high-participation workshops combining practical frameworks, simulations, and peer dialogue.",
+        "activities": [
+          "Facilitated labs",
+          "Live role-play & feedback",
+          "Action planning"
+        ],
+        "deliverable": "Participant Field Toolkit"
+      },
+      {
+        "step": "04",
+        "title": "Evaluate",
+        "summary": "Review comprehension, behavioral application commitments, and manager observations post-session.",
+        "activities": [
+          "Application check-ins",
+          "Cohort feedback synthesis",
+          "Manager review"
+        ],
+        "deliverable": "Cohort Learning Summary"
+      },
+      {
+        "step": "05",
+        "title": "Improve",
+        "summary": "Refine follow-on modules and workplace reinforcement loops so learning translates into sustained performance.",
+        "activities": [
+          "Refresher sprints",
+          "Curriculum iteration",
+          "Next-tier pathway mapping"
+        ],
+        "deliverable": "Continuous Capability Roadmap"
+      }
+    ]
+  },
+  "corporateTrainingExtendedData": {
+    "heading": "Developing Capabilities Elevating Performance",
+    "visionStatement": "With a vision to serve organisations across India and international markets, we provide comprehensive corporate training, skill development, capacity-building and professional development solutions.",
+    "deliveryAndTna": "We specialise in designing, developing and delivering customised learning experiences through classroom, on-site, virtual, online and blended formats. Through Training Needs Analysis (TNA), we identify skill gaps, assess competency requirements and create targeted development interventions aligned with organisational goals.",
+    "deliveryModes": [
+      "Classroom",
+      "On-Site",
+      "Virtual",
+      "Online",
+      "Blended"
+    ],
+    "tracks": [
+      {
+        "id": "cxos-ethos",
+        "number": "01",
+        "title": "CXO ETHOS",
+        "subtitle": "Executive & C-Suite Development",
+        "pillarsLabel": "Leadership · Strategy · Organisational Growth",
+        "tagline": "Empowering Leaders Shaping Business Futures",
+        "description": "We curate specialised learning and development interventions for CXOs, business leaders, senior management and executives, equipping them to navigate business complexities, lead transformation and drive organisational growth.",
+        "accent": "#244F91",
+        "focusAreas": [
+          "Strategic Leadership & Business Acumen",
+          "Executive Coaching & Mentoring",
+          "Leadership & Management Development",
+          "Strategic Thinking & Decision-Making",
+          "Change Management & Business Transformation",
+          "Corporate Governance & Workplace Ethics",
+          "Emotional Intelligence & Executive Effectiveness",
+          "Innovation, AI & Digital Transformation",
+          "Business Strategy & Future Readiness"
+        ]
+      },
+      {
+        "id": "workforce-development",
+        "number": "02",
+        "title": "Corporate & Workforce Development",
+        "subtitle": "Transforming Teams Through Continuous Learning",
+        "pillarsLabel": "Transforming Teams Through Continuous Learning",
+        "tagline": "Building Skills Strengthening Teams Enhancing Performance",
+        "description": "We deliver practical, customised training programmes designed to enhance employee capabilities, strengthen team effectiveness and create a more productive, skilled and efficient workforce.",
+        "accent": "#F29A38",
+        "focusAreas": [
+          "Communication & Interpersonal Skills",
+          "Soft Skills & Behavioural Development",
+          "Team Building & Collaboration",
+          "Customer Service & Service Excellence",
+          "Sales, Negotiation & Business Development",
+          "Time Management & Personal Effectiveness",
+          "Workplace Behaviour & Professional Etiquette",
+          "Productivity & Operational Efficiency",
+          "Problem-Solving & Decision-Making",
+          "AI, Technology & Digital Skills",
+          "Digital Literacy & Technology Adoption",
+          "Workplace Ethics & Professional Conduct"
+        ]
+      }
+    ],
+    "learningFormats": {
+      "title": "Our Learning Formats",
+      "description": "From workshops, seminars, boot camps and certification courses to structured learning programmes and customised development interventions, we serve corporates, MSMEs, government bodies, PSUs, institutions, professionals and individuals across India and international markets.",
+      "formats": [
+        "Workshops",
+        "Seminars",
+        "Boot Camps",
+        "Certification Courses",
+        "Structured Learning Programmes",
+        "Customised Development Interventions"
+      ],
+      "audiences": [
+        "Corporates",
+        "MSMEs",
+        "Government Bodies",
+        "PSUs",
+        "Institutions",
+        "Professionals & Individuals"
+      ]
+    }
+  },
+  "faqContent": {
+    "home": {
+      "eyebrow": "Frequently asked questions",
+      "heading": "Clarity on how EQ14 works",
+      "subheading": "Concise answers on EQ14's structure, service divisions, geographic reach, and engagement pathways.",
+      "path": "/",
+      "items": [
+        {
+          "question": "What does EQ14 do and what are its two divisions?",
+          "answer": "EQ14 is a corporate learning and development organisation focused on strengthening professional capabilities and organisational performance through two divisions: EQ14 Corporate Training for workforce learning, leadership cohorts, communication, and AI skills; and EQ14 Corporate Canvas for corporate conferences, leadership and destination retreats, brand experiences, and structured business canvases."
+        },
+        {
+          "question": "Where is EQ14 located and which markets does it serve?",
+          "answer": "EQ14 is based at EQ 14, Scheme No. 140, Indore, India, and operates with a mandate to serve organisations across India and international markets. Both Corporate Training engagements and Corporate Canvas conferences, retreats, and experiences are structured for domestic and global delivery."
+        },
+        {
+          "question": "How can organisations or experts connect with EQ14?",
+          "answer": "Organisations can share training or event requirements through the EQ14 contact desk at /contact/, while domain specialists can apply to join the expert network as a Resource Person. Direct inquiries are also handled via connect@equation14.com and +91 89598 17421."
+        }
+      ]
+    },
+    "training": {
+      "eyebrow": "Training questions",
+      "heading": "Questions about EQ14 Corporate Training",
+      "subheading": "Key details on our twelve training domains, specialized practice tracks, and five-stage engagement methodology.",
+      "path": "/corporate-training/",
+      "items": [
+        {
+          "question": "Which capability domains does EQ14 Corporate Training cover?",
+          "answer": "EQ14 Corporate Training covers twelve specialized corporate training programs: Leadership Development, Management Development, Communication Skills, Soft Skills, Technical Training, Sales Excellence, Team Collaboration, Workplace Productivity, Employee Development, AI and Digital Skills, Corporate Behavioral Training, and Industry Readiness Programs."
+        },
+        {
+          "question": "What are the two practice tracks in EQ14 Corporate Training?",
+          "answer": "The division is organized into two specialized practice tracks: CXO ETHOS for executive and C-suite development across nine focus areas including strategic leadership, coaching, governance, and AI transformation; and Corporate & Workforce Development for employee teams across twelve focus areas spanning communication, soft skills, sales, productivity, and digital literacy."
+        },
+        {
+          "question": "How does EQ14 structure Corporate Training delivery from assessment to impact?",
+          "answer": "Corporate Training engagements follow a five-stage engagement methodology—Assess, Design, Deliver, Evaluate, and Improve—moving from stakeholder interviews and skill-gap diagnostics to tailored program blueprinting, facilitated cohorts, workplace application evaluation, and continuous improvement."
+        },
+        {
+          "question": "How can an organisation request a customised training cohort?",
+          "answer": "Organisations can share team objectives, context, and timelines through the Corporate Training inquiry desk (/contact/?division=training) or scope an inquiry directly to CXO ETHOS or Corporate & Workforce Development. EQ14 reviews the requirements and proposes a tailored program design with timeline and pricing."
+        }
+      ]
+    },
+    "canvas": {
+      "eyebrow": "Corporate Canvas questions",
+      "heading": "Questions about EQ14 Corporate Canvas",
+      "subheading": "How EQ14 plans end-to-end corporate events, destination retreats, strategic canvases, and the Idea to Execute pipeline.",
+      "path": "/corporate-canvas/",
+      "items": [
+        {
+          "question": "What types of corporate events does EQ14 Corporate Canvas deliver?",
+          "answer": "EQ14 Corporate Canvas delivers five event and experience verticals across India and international markets: Corporate Conferences & Business Gatherings, Corporate Planning & Leadership Retreats, Destination Retreats & Experiences, Employee Engagement & Team Experiences, and Brand & Business Experiences including product launches and activations."
+        },
+        {
+          "question": "How does the EQ14 Idea to Execute pipeline work?",
+          "answer": "EQ14 Idea to Execute is a five-stage framework moving concepts from Ideate and Design through Validate, Develop, and Execute. Each stage pairs structured activities with canvas tools such as the Innovation Canvas, Business Model Canvas, Customer Experience Canvas, Value Proposition Canvas, AI Transformation Canvas, and Project Execution Canvas."
+        },
+        {
+          "question": "What is included in EQ14's End-to-End Event Management?",
+          "answer": "The nine-phase event lifecycle covers event conceptualisation and creative planning, destination and venue selection, design, production and branding, travel, logistics and hospitality management, accommodation and guest management, speaker and facilitator coordination, technical and audio-visual management, on-ground execution, and post-event closure."
+        },
+        {
+          "question": "What are the twelve frameworks in the Strategic Corporate Canvas Explorer?",
+          "answer": "The explorer organizes twelve structured canvases across four categories: Foundation (Business Model, Value Proposition, Startup), Growth & Market (Innovation, Product Strategy, Marketing, Customer Experience), Organization & AI (Leadership, Employee Development, AI Transformation), and Execution (Project Execution, Event Planning)."
+        },
+        {
+          "question": "How can organisations plan a custom event or retreat with EQ14 Corporate Canvas?",
+          "answer": "Organisations can share event objectives, attendee profile, destination preferences, and timelines through the Corporate Canvas inquiry desk (/contact/?division=canvas) to receive a curated experience concept and execution plan."
+        }
+      ]
+    }
+  },
+  "heroContent": {
+    "eyebrow": "CORPORATE GROWTH & INNOVATION",
+    "headlineLines": [
+      "Developing People",
+      "Enabling Growth"
+    ],
+    "supportingCopy": "With a vision to serve organisations across India and globally, we deliver comprehensive corporate training, skill development, and curated corporate event solutions.",
+    "primaryCta": {
+      "label": "Explore Corporate Training",
+      "href": "/corporate-training"
+    },
+    "secondaryCta": {
+      "label": "Explore Corporate Canvas",
+      "href": "/corporate-canvas"
+    }
+  },
+  "footerColumns": [
+    {
+      "title": "Independent Divisions",
+      "links": [
+        {
+          "label": "EQ14 Corporate Training",
+          "href": "/corporate-training"
+        },
+        {
+          "label": "EQ14 Corporate Canvas",
+          "href": "/corporate-canvas"
+        },
+        {
+          "label": "Idea to Execute",
+          "href": "/corporate-canvas#idea-to-execute"
+        },
+        {
+          "label": "Practice Tracks",
+          "href": "/corporate-training#practice-tracks"
+        }
+      ]
+    },
+    {
+      "title": "Organization",
+      "links": [
+        {
+          "label": "About EQ14",
+          "href": "/#about"
+        },
+        {
+          "label": "Docs",
+          "href": "/docs"
+        },
+        {
+          "label": "Contact",
+          "href": "/contact"
+        }
+      ]
+    }
+  ],
+  "primaryNavigation": [
+    {
+      "label": "Home",
+      "href": "/"
+    },
+    {
+      "label": "Corporate Training",
+      "href": "/corporate-training",
+      "accentHex": "#244F91",
+      "divisionTag": "Division 01"
+    },
+    {
+      "label": "Corporate Canvas",
+      "href": "/corporate-canvas",
+      "accentHex": "#087F82",
+      "divisionTag": "Division 02"
+    },
+    {
+      "label": "Docs",
+      "href": "/docs"
+    }
+  ],
+  "siteConfig": {
+    "name": "EQ14",
+    "legalName": "EQ14",
+    "primaryTagline": "EMPOWER. EVOLVE. EXECUTE.",
+    "secondaryTagline": "FROM IDEAS TO IMPACT.",
+    "descriptor": "Corporate Growth | Learning | Innovation | Execution",
+    "brandStatement": "We are a corporate learning and development company focused on transforming professional capabilities and strengthening organisational performance. We work with organisations to bridge skill gaps, develop talent and build effective leadership through customised, industry-driven training solutions. By combining practical learning with evolving business needs, we help create competent workforces and high-performing organisations",
+    "brandStatementParagraphs": [
+      "We are a corporate learning and development company focused on transforming professional capabilities and strengthening organisational performance.",
+      "We work with organisations to bridge skill gaps, develop talent and build effective leadership through customised, industry-driven training solutions. By combining practical learning with evolving business needs, we help create competent workforces and high-performing organisations"
+    ],
+    "url": "https://www.equation14.com",
+    "contact": {
+      "emailPlaceholder": "connect@equation14.com",
+      "phonePlaceholder": "+91 89598 17421",
+      "locationPlaceholder": "EQ 14, Scheme No. 140, Indore",
+      "inquiryCategories": [
+        "Corporate Training",
+        "Business Consulting",
+        "Corporate Canvas",
+        "Events and Partnerships",
+        "Innovation Programs",
+        "AI and Digital Transformation",
+        "General Inquiry"
+      ]
+    },
+    "placeholders": {
+      "leadershipNote": "Leadership profiles, trainer network credentials, and verified client outcomes will be published as they are confirmed.",
+      "statsPolicy": "EQ14 presents architectural capabilities and program frameworks without fabricated metrics or unverified claims."
+    }
+  }
+}

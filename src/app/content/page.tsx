@@ -243,71 +243,124 @@ export default function SiteContentPage() {
           />
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="adm-surface-muted space-y-3 rounded-xl border p-4">
-            <label htmlFor="vision-title" className="adm-text-subtle block text-xs font-semibold uppercase">
-              Vision Headline
+        <div className="adm-surface-muted space-y-4 rounded-xl border p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold tracking-wider uppercase">
+                Who We Are · Docs Updates Ticker (Right Panel)
+              </p>
+              <p className="adm-text-subtle mt-0.5 text-xs">
+                Controls the live vertical scrolling feed of newly published Docs shown beside &ldquo;Who We Are&rdquo; on the homepage.
+              </p>
+            </div>
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold">
+              <input
+                type="checkbox"
+                checked={draft.about.updatesEnabled !== false}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    about: { ...draft.about, updatesEnabled: e.target.checked },
+                  })
+                }
+                className="h-4 w-4 rounded"
+              />
+              <span>Show Updates Feed</span>
             </label>
-            <input
-              id="vision-title"
-              type="text"
-              value={draft.about.visionTitle}
-              onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  about: { ...draft.about, visionTitle: e.target.value },
-                })
-              }
-              className="adm-card h-10 w-full rounded-lg border px-3 text-sm"
-            />
-            <label htmlFor="vision-body" className="adm-text-subtle block text-xs font-semibold uppercase">
-              Vision Copy
-            </label>
-            <textarea
-              id="vision-body"
-              rows={3}
-              value={draft.about.visionBody}
-              onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  about: { ...draft.about, visionBody: e.target.value },
-                })
-              }
-              className="adm-card w-full rounded-lg border p-2.5 text-sm"
-            />
           </div>
 
-          <div className="adm-surface-muted space-y-3 rounded-xl border p-4">
-            <label htmlFor="mission-title" className="adm-text-subtle block text-xs font-semibold uppercase">
-              Mission Headline
-            </label>
-            <input
-              id="mission-title"
-              type="text"
-              value={draft.about.missionTitle}
-              onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  about: { ...draft.about, missionTitle: e.target.value },
-                })
-              }
-              className="adm-card h-10 w-full rounded-lg border px-3 text-sm"
-            />
-            <label htmlFor="mission-body" className="adm-text-subtle block text-xs font-semibold uppercase">
-              Mission Copy
-            </label>
-            <textarea
-              id="mission-body"
-              rows={3}
-              value={draft.about.missionBody}
-              onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  about: { ...draft.about, missionBody: e.target.value },
-                })
-              }
-              className="adm-card w-full rounded-lg border p-2.5 text-sm"
-            />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="sm:col-span-2">
+              <label htmlFor="updates-heading" className="adm-text-subtle block text-xs font-semibold uppercase">
+                Ticker Panel Heading
+              </label>
+              <input
+                id="updates-heading"
+                type="text"
+                value={draft.about.updatesHeading ?? "Latest Updates & Docs"}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    about: { ...draft.about, updatesHeading: e.target.value },
+                  })
+                }
+                placeholder="Latest Updates & Docs"
+                className="adm-card mt-1.5 h-10 w-full rounded-lg border px-3 text-sm"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="updates-category" className="adm-text-subtle block text-xs font-semibold uppercase">
+                Category Source
+              </label>
+              <select
+                id="updates-category"
+                value={draft.about.updatesCategoryFilter ?? "All"}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    about: {
+                      ...draft.about,
+                      updatesCategoryFilter: e.target.value as SiteContent["about"]["updatesCategoryFilter"],
+                    },
+                  })
+                }
+                className="adm-card mt-1.5 h-10 w-full rounded-lg border px-3 text-sm"
+              >
+                <option value="All">All Docs Categories</option>
+                <option value="Article">Articles only</option>
+                <option value="Blog">Blogs only</option>
+                <option value="News">News only</option>
+                <option value="Achievement">Achievements only</option>
+              </select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label htmlFor="updates-max" className="adm-text-subtle block text-xs font-semibold uppercase">
+                  Max Items
+                </label>
+                <input
+                  id="updates-max"
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={draft.about.updatesMaxItems ?? 8}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      about: {
+                        ...draft.about,
+                        updatesMaxItems: Math.max(1, Math.min(20, Number(e.target.value) || 8)),
+                      },
+                    })
+                  }
+                  className="adm-card mt-1.5 h-10 w-full rounded-lg border px-3 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="updates-speed" className="adm-text-subtle block text-xs font-semibold uppercase">
+                  Speed (sec)
+                </label>
+                <input
+                  id="updates-speed"
+                  type="number"
+                  min={6}
+                  max={60}
+                  value={draft.about.updatesSpeedSeconds ?? 22}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      about: {
+                        ...draft.about,
+                        updatesSpeedSeconds: Math.max(6, Math.min(60, Number(e.target.value) || 22)),
+                      },
+                    })
+                  }
+                  className="adm-card mt-1.5 h-10 w-full rounded-lg border px-3 text-sm"
+                />
+              </div>
+            </div>
           </div>
         </div>
       </section>

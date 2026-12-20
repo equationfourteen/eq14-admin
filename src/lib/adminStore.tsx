@@ -13,6 +13,7 @@ import type {
   AuditEntry,
   CatalogItem,
   DailyActivityPoint,
+  DocsItem,
   EventInquiryRecord,
   EventStatus,
   FacultyStatus,
@@ -53,7 +54,9 @@ export interface AdminState {
   eventInquiries: EventInquiryRecord[];
   resourceApplications: ResourcePersonRecord[];
   catalog: CatalogItem[];
+  docs: DocsItem[];
   siteContent: SiteContent;
+  siteBuilder: Record<string, unknown>;
   seoConfig: SeoConfig;
   seoInsights: SeoInsightsSummary | null;
   settings: AdminSettings;
@@ -73,7 +76,9 @@ const EMPTY_STATE: AdminState = {
   eventInquiries: [],
   resourceApplications: [],
   catalog: [],
+  docs: [],
   siteContent: DEFAULT_SITE_CONTENT,
+  siteBuilder: {},
   seoConfig: DEFAULT_SEO_CONFIG,
   seoInsights: DEFAULT_SEO_INSIGHTS,
   settings: DEFAULT_SETTINGS,
@@ -262,6 +267,7 @@ export const adminActions = {
       writeState({
         ...EMPTY_STATE,
         ...json.state,
+        siteBuilder: json.state.siteBuilder ?? {},
         seoConfig: json.state.seoConfig ?? DEFAULT_SEO_CONFIG,
         seoInsights: json.state.seoInsights ?? DEFAULT_SEO_INSIGHTS,
         dbStatus: "connected",
@@ -409,6 +415,63 @@ export const adminActions = {
     });
   },
 
+  addDocsItem(item: Omit<DocsItem, "id" | "createdAt" | "updatedAt">) {
+    void syncMutation("/api/admin/docs", {
+      method: "POST",
+      body: JSON.stringify(item),
+    });
+  },
+
+  updateDocsItem(id: string, patch: Partial<Omit<DocsItem, "id" | "createdAt" | "updatedAt">>) {
+    const state = readState();
+    writeState({
+      ...state,
+      docs: state.docs.map((item) =>
+        item.id === id ? { ...item, ...patch } : item
+      ),
+    });
+    void syncMutation(`/api/admin/docs/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    });
+  },
+
+  deleteDocsItem(id: string) {
+    const state = readState();
+    writeState({
+      ...state,
+      docs: state.docs.filter((item) => item.id !== id),
+    });
+    void syncMutation(`/api/admin/docs/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+  },
+
+  async uploadDocsMedia(payload: {
+    fileName: string;
+    mimeType: string;
+    dataBase64: string;
+  }): Promise<{ ok: boolean; mediaUrl?: string; error?: string }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/docs/media`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify(payload),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json()) as { ok?: boolean; mediaUrl?: string; error?: string };
+      if (!res.ok || !json.ok || !json.mediaUrl) {
+        return { ok: false, error: json.error || `Upload failed (HTTP ${res.status})` };
+      }
+      return { ok: true, mediaUrl: json.mediaUrl };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
   updateSiteContent(nextContent: SiteContent) {
     const state = readState();
     writeState({
@@ -419,6 +482,90 @@ export const adminActions = {
       method: "PUT",
       body: JSON.stringify(nextContent),
     });
+  },
+
+  async saveSiteBuilder(
+    config: Record<string, unknown>
+  ): Promise<{ ok: boolean; error?: string }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/site-builder`, {
+        method: "PUT",
+        headers: authHeaders(),
+        body: JSON.stringify({ config }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        config?: Record<string, unknown>;
+      };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Save failed (HTTP ${res.status})` };
+      }
+      if (json.config) {
+        writeState({ ...readState(), siteBuilder: json.config });
+      }
+      return { ok: true };
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : "Unable to reach Backend API",
+      };
+    }
+  },
+
+  async uploadSiteBuilderMedia(
+    file: File
+  ): Promise<{ ok: boolean; mediaUrl?: string; error?: string }> {
+    try {
+      const dataBase64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("Unable to read image"));
+        reader.readAsDataURL(file);
+      });
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/site-builder/media`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({
+          fileName: file.name || "site-image.jpg",
+          mimeType: file.type,
+          dataBase64,
+        }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        mediaUrl?: string;
+        error?: string;
+      };
+      if (!res.ok || !json.ok || !json.mediaUrl) {
+        return { ok: false, error: json.error || `Upload failed (HTTP ${res.status})` };
+      }
+      return { ok: true, mediaUrl: json.mediaUrl };
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : "Unable to read image",
+      };
+    }
+  },
+
+  async triggerSiteBuilderRebuild(): Promise<{ ok: boolean; error?: string }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/site-builder/rebuild`, {
+        method: "POST",
+        headers: authHeaders(),
+      });
+      const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Rebuild failed (HTTP ${res.status})` };
+      }
+      return { ok: true };
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : "Unable to reach Backend API",
+      };
+    }
   },
 
   async saveSeoConfig(nextSeoConfig: SeoConfig): Promise<{ ok: boolean; error?: string; seoConfig?: SeoConfig }> {

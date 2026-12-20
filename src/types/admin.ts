@@ -3,6 +3,8 @@ export type GeneralInquiryStatus = "New" | "Replied" | "Archived";
 export type EventStatus = "New" | "Scoping" | "Venue Hold" | "Confirmed" | "Archived";
 export type FacultyStatus = "Pending Review" | "Shortlisted" | "Interviewed" | "Onboarded" | "Declined";
 export type CatalogStatus = "Active" | "Draft" | "Paused";
+export type DocsCategory = "Article" | "Blog" | "News" | "Achievement";
+export type DocsStatus = "Published" | "Draft" | "Archived";
 
 export interface GeneralInquiryRecord {
   id: string;
@@ -91,6 +93,24 @@ export interface CatalogItem {
   status: CatalogStatus;
 }
 
+export interface DocsItem {
+  id: string;
+  category: DocsCategory;
+  slug: string;
+  title: string;
+  summary: string;
+  content: string;
+  author: string;
+  tag: string;
+  coverImageUrl: string;
+  publishedDate: string;
+  featured: boolean;
+  showInUpdates?: boolean;
+  status: DocsStatus;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface AdminSettings {
   contactEmail: string;
   webhookEndpoint: string;
@@ -111,10 +131,11 @@ export interface SiteAboutContent {
   eyebrow: string;
   title: string;
   statementParagraphs: string[];
-  visionTitle: string;
-  visionBody: string;
-  missionTitle: string;
-  missionBody: string;
+  updatesEnabled?: boolean;
+  updatesHeading?: string;
+  updatesCategoryFilter?: "All" | DocsCategory;
+  updatesMaxItems?: number;
+  updatesSpeedSeconds?: number;
 }
 
 export interface SiteContactContent {
@@ -166,6 +187,8 @@ export type PermissionKey =
   | "visitors:write"
   | "catalog:read"
   | "catalog:write"
+  | "docs:read"
+  | "docs:write"
   | "content:read"
   | "content:write"
   | "seo:read"

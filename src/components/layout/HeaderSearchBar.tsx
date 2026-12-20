@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   Activity,
   ArrowRight,
+  BookOpen,
   Briefcase,
   CalendarDays,
   Globe,
@@ -30,6 +31,7 @@ const ROUTES = [
   { label: "Resource Network", href: "/faculty", icon: Users },
   { label: "Visitor Logs", href: "/visitors", icon: Activity },
   { label: "Programs & Canvases", href: "/catalog", icon: Layers },
+  { label: "Docs & Publications", href: "/docs", icon: BookOpen },
   { label: "Site Content CMS", href: "/content", icon: Globe },
   { label: "SEO, AEO & GEO", href: "/seo", icon: SearchCheck },
   { label: "Access & IAM", href: "/users", icon: KeyRound },
@@ -154,6 +156,15 @@ export function HeaderSearchBar({ autoFocus = false, onRequestClose }: HeaderSea
             title: c.title,
             subtitle: `${c.division} · ${c.status}`,
             href: "/catalog",
+          }))
+        : []),
+      ...(can("/docs")
+        ? state.docs.map((d) => ({
+            key: `doc:${d.id}`,
+            kind: "record" as const,
+            title: d.title,
+            subtitle: `${d.category} · ${d.status} · ${d.publishedDate}`,
+            href: "/docs",
           }))
         : []),
       ...(can("/users")

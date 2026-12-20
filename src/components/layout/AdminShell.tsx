@@ -6,6 +6,7 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import {
   Activity,
+  BookOpen,
   Briefcase,
   CalendarDays,
   Check,
@@ -28,6 +29,7 @@ import {
   Shuffle,
   Sun,
   Users,
+  WandSparkles,
   X,
 } from "lucide-react";
 import { adminActions, useAdminAuth, useAdminState } from "@/lib/adminStore";
@@ -377,6 +379,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     { label: "Resource Network", href: "/faculty", icon: Users, badge: pendingFacultyCount, requiredPerm: "faculty:read", group: "Operations" },
     { label: "Visitor Logs", href: "/visitors", icon: Activity, badge: state.visitorLogs.length, requiredPerm: "visitors:read", group: "Operations" },
     { label: "Programs & Canvases", href: "/catalog", icon: Layers, requiredPerm: "catalog:read", group: "Publishing" },
+    { label: "Docs & Publications", href: "/docs", icon: BookOpen, badge: state.docs.length, requiredPerm: "docs:read", group: "Publishing" },
+    { label: "Full Site Builder", href: "/site-builder", icon: WandSparkles, requiredPerm: "content:read", group: "Publishing" },
     { label: "Site Content CMS", href: "/content", icon: Globe, requiredPerm: "content:read", group: "Publishing" },
     { label: "SEO, AEO & GEO", href: "/seo", icon: SearchCheck, requiredPerm: "seo:read", group: "Publishing" },
     { label: "Access & IAM", href: "/users", icon: KeyRound, badge: state.adminUsers.length, requiredPerm: "iam:manage", group: "System" },
