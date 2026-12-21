@@ -3,7 +3,7 @@ export type GeneralInquiryStatus = "New" | "Replied" | "Archived";
 export type EventStatus = "New" | "Scoping" | "Venue Hold" | "Confirmed" | "Archived";
 export type FacultyStatus = "Pending Review" | "Shortlisted" | "Interviewed" | "Onboarded" | "Declined";
 export type CatalogStatus = "Active" | "Draft" | "Paused";
-export type DocsCategory = "Article" | "Blog" | "News" | "Achievement";
+export type DocsCategory = "Article" | "Blog" | "News" | "Achievement" | "Update";
 export type DocsStatus = "Published" | "Draft" | "Archived";
 
 export interface GeneralInquiryRecord {

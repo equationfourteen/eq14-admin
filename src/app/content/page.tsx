@@ -312,6 +312,7 @@ export default function SiteContentPage() {
                 <option value="Blog">Blogs only</option>
                 <option value="News">News only</option>
                 <option value="Achievement">Achievements only</option>
+                <option value="Update">Image Updates only</option>
               </select>
             </div>
 

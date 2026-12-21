@@ -5,6 +5,7 @@ import {
   Award,
   BookOpen,
   FileText,
+  Image as ImageIcon,
   ImagePlus,
   Newspaper,
   Pencil,
@@ -64,6 +65,7 @@ const CATEGORIES: Array<"All" | DocsCategory> = [
   "Blog",
   "News",
   "Achievement",
+  "Update",
 ];
 
 const CATEGORY_META: Record<
@@ -86,6 +88,10 @@ const CATEGORY_META: Record<
     icon: Award,
     badge: "bg-amber-500/15 text-amber-800 border-amber-500/30 dark:text-amber-300",
   },
+  Update: {
+    icon: ImageIcon,
+    badge: "bg-emerald-500/12 text-emerald-700 border-emerald-500/25 dark:text-emerald-300",
+  },
 };
 
 export default function DocsManagementPage() {
@@ -104,7 +110,7 @@ export default function DocsManagementPage() {
 
   const countsByCategory = useMemo(() => {
     const map: Record<string, number> = { All: docs.length };
-    for (const cat of ["Article", "Blog", "News", "Achievement"]) map[cat] = 0;
+    for (const cat of ["Article", "Blog", "News", "Achievement", "Update"]) map[cat] = 0;
     for (const item of docs) {
       map[item.category] = (map[item.category] ?? 0) + 1;
     }
@@ -189,7 +195,16 @@ export default function DocsManagementPage() {
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!draft.title.trim() || !draft.summary.trim() || !draft.content.trim()) return;
+    if (!draft.title.trim()) return;
+    const isImageUpdate = draft.category === "Update";
+    if (isImageUpdate) {
+      if (!draft.coverImageUrl.trim() && !draft.summary.trim() && !draft.content.trim()) {
+        setUploadError("Upload an image or enter a short caption for this image update.");
+        return;
+      }
+    } else if (!draft.summary.trim() || !draft.content.trim()) {
+      return;
+    }
 
     const clean = {
       category: draft.category,
@@ -462,6 +477,7 @@ export default function DocsManagementPage() {
                   <option value="Blog">Blog</option>
                   <option value="News">News</option>
                   <option value="Achievement">Achievement</option>
+                  <option value="Update">Update (Image / Poster)</option>
                 </select>
               </div>
               <div>
@@ -611,30 +627,38 @@ export default function DocsManagementPage() {
 
             <div>
               <label htmlFor="doc-summary" className="adm-text-subtle block text-xs font-semibold uppercase">
-                Short Summary / Excerpt
+                Short Summary / Excerpt {draft.category === "Update" ? "(Optional)" : ""}
               </label>
               <textarea
                 id="doc-summary"
-                required
+                required={draft.category !== "Update"}
                 rows={2}
                 value={draft.summary}
                 onChange={(e) => setDraft({ ...draft, summary: e.target.value })}
-                placeholder="One- or two-sentence summary shown on the Docs feed card..."
+                placeholder={
+                  draft.category === "Update"
+                    ? "Optional short caption for this image update..."
+                    : "One- or two-sentence summary shown on the Docs feed card..."
+                }
                 className="adm-surface-muted mt-1.5 w-full rounded-xl border p-3 text-sm"
               />
             </div>
 
             <div>
               <label htmlFor="doc-content" className="adm-text-subtle block text-xs font-semibold uppercase">
-                Full Write-up / Body
+                Full Write-up / Body {draft.category === "Update" ? "(Optional)" : ""}
               </label>
               <textarea
                 id="doc-content"
-                required
-                rows={7}
+                required={draft.category !== "Update"}
+                rows={draft.category === "Update" ? 4 : 7}
                 value={draft.content}
                 onChange={(e) => setDraft({ ...draft, content: e.target.value })}
-                placeholder="Write the full article, blog post, news update, or achievement details. Blank lines create paragraphs; lines starting with ## render as subheadings and - as bullet points."
+                placeholder={
+                  draft.category === "Update"
+                    ? "Optional extra details alongside the image..."
+                    : "Write the full article, blog post, news update, or achievement details. Blank lines create paragraphs; lines starting with ## render as subheadings and - as bullet points."
+                }
                 className="adm-surface-muted mt-1.5 w-full rounded-xl border p-3 text-sm leading-relaxed"
               />
             </div>
