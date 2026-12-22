@@ -457,6 +457,7 @@ export const adminActions = {
         method: "PUT",
         headers: authHeaders(),
         body: JSON.stringify({ config }),
+        signal: AbortSignal.timeout(120_000),
       });
       const json = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
@@ -471,9 +472,15 @@ export const adminActions = {
       }
       return { ok: true };
     } catch (error) {
+      const timedOut =
+        error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
       return {
         ok: false,
-        error: error instanceof Error ? error.message : "Unable to reach Backend API",
+        error: timedOut
+          ? "Backend took too long to respond (it may be waking up). Your edits are still in the editor - try Save again."
+          : error instanceof Error
+            ? error.message
+            : "Unable to reach Backend API",
       };
     }
   },

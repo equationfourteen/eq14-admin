@@ -477,9 +477,16 @@ function PreviewInspectorPanel({
                 />
               )
             ) : (
-              <p className="rounded-lg border border-dashed border-[var(--eq-border)] p-3 text-xs opacity-70">
-                Item was removed or modified. Select another element or edit in the section form below.
-              </p>
+              <div className="rounded-lg border border-dashed border-[var(--eq-border)] p-3 text-xs opacity-70">
+                <p>Item was removed or modified. Select another element or edit it in the section form.</p>
+                <button
+                  type="button"
+                  className="eq-btn-secondary mt-2 px-2.5 py-1.5 text-[11px]"
+                  onClick={() => onJumpToSection(selection.section, selection.path)}
+                >
+                  Open in section editor
+                </button>
+              </div>
             )}
             {typeof leafValue === "string" && (
               <ColorizeControl
@@ -663,6 +670,55 @@ function ColorizeControl({
   );
 }
 
+function AddFieldRow({
+  existingKeys,
+  onAdd,
+}: {
+  existingKeys: string[];
+  onAdd: (key: string, value: string) => void;
+}) {
+  const [key, setKey] = useState("");
+  const [val, setVal] = useState("");
+  const trimmed = key.trim();
+  const duplicate = existingKeys.includes(trimmed);
+  const add = () => {
+    if (!trimmed || duplicate) return;
+    onAdd(trimmed, val);
+    setKey("");
+    setVal("");
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-dashed border-[var(--eq-border)] px-2 py-1.5">
+      <span className="text-[10px] font-semibold uppercase tracking-wide opacity-60">Add text</span>
+      <input
+        className="eq-input w-36 text-xs"
+        placeholder="field name"
+        value={key}
+        onChange={(event) => setKey(event.target.value)}
+      />
+      <input
+        className="eq-input min-w-0 flex-1 text-xs"
+        placeholder="text value"
+        value={val}
+        onChange={(event) => setVal(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") add();
+        }}
+      />
+      <button
+        type="button"
+        className="eq-btn-secondary px-2 py-1 text-[10px]"
+        disabled={!trimmed || duplicate}
+        onClick={add}
+      >
+        <Plus className="mr-1 inline h-3 w-3" />
+        Add
+      </button>
+      {duplicate && <span className="text-[10px] text-red-500">Field already exists.</span>}
+    </div>
+  );
+}
+
 interface EditorProps {
   path: Path;
   label: string;
@@ -804,10 +860,15 @@ function ValueEditor(props: EditorProps) {
             <button
               type="button"
               className="eq-btn-secondary px-2.5 py-1.5 text-[11px]"
-              onClick={() => onChange(path, [...value, fallbackFor(value[0])])}
+              onClick={() =>
+                onChange(
+                  path,
+                  [...value, value.every((item) => typeof item === "string") ? "" : fallbackFor(value[0])]
+                )
+              }
             >
               <Plus className="mr-1 inline h-3 w-3" />
-              Add
+              {value.every((item) => typeof item === "string") ? "Add line" : "Add item"}
             </button>
           )}
         </div>
@@ -930,6 +991,14 @@ function ValueEditor(props: EditorProps) {
                 />
               </div>
             ))}
+            {canWrite && (
+              <div className="md:col-span-2">
+                <AddFieldRow
+                  existingKeys={entries.map(([key]) => key)}
+                  onAdd={(key, val) => onChange(path, { ...value, [key]: val })}
+                />
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -1191,7 +1260,16 @@ export default function SiteBuilderPage() {
     setNotice("");
     try {
       const result = await adminActions.saveSiteBuilder(draft);
-      setNotice(result.ok ? "Published to Google Sheets." : result.error || "Save failed.");
+      if (!result.ok) {
+        setNotice(result.error || "Save failed.");
+        return;
+      }
+      const rebuild = await adminActions.triggerSiteBuilderRebuild();
+      setNotice(
+        rebuild.ok
+          ? "Published. Frontend rebuild triggered - the live site updates in 1-2 minutes."
+          : `Published to Google Sheets. ${rebuild.error || "Use Rebuild frontend to update the live site."}`
+      );
     } finally {
       setBusy(false);
     }
