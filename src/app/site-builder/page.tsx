@@ -891,6 +891,18 @@ function ValueEditor(props: EditorProps) {
   );
 }
 
+function resolvePreviewBase(): string {
+  const configured = process.env.NEXT_PUBLIC_PUBLIC_SITE_URL?.trim();
+  if (configured) return configured.replace(/\/+$/, "");
+  if (
+    typeof window !== "undefined" &&
+    /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)
+  ) {
+    return "http://localhost:3000";
+  }
+  return "https://www.equation14.com";
+}
+
 function sameSiteOrigin(actualOrigin: string, configuredOrigin: string): boolean {
   if (!configuredOrigin) return true;
   if (actualOrigin === configuredOrigin) return true;
@@ -928,7 +940,7 @@ export default function SiteBuilderPage() {
   const [previewNonce, setPreviewNonce] = useState(0);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const actualPreviewOriginRef = useRef<string>("");
-  const previewBase = (process.env.NEXT_PUBLIC_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
+  const previewBase = useMemo(resolvePreviewBase, []);
   const previewOrigin = useMemo(() => {
     try {
       return new URL(previewBase).origin;
@@ -959,7 +971,8 @@ export default function SiteBuilderPage() {
 
   useEffect(() => {
     const win = iframeRef.current?.contentWindow;
-    if (!win) return;
+    const targetOrigin = actualPreviewOriginRef.current;
+    if (!win || !targetOrigin) return;
     win.postMessage(
       {
         type: "EQ14_SB_SYNC",
@@ -968,9 +981,9 @@ export default function SiteBuilderPage() {
         editMode: previewEditMode,
         selectedPath: selectedTarget?.path ?? "",
       },
-      actualPreviewOriginRef.current || previewOrigin || "*"
+      targetOrigin
     );
-  }, [previewEditMode, draft, selectedTarget, previewOrigin]);
+  }, [previewEditMode, draft, selectedTarget]);
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
@@ -1196,18 +1209,6 @@ export default function SiteBuilderPage() {
             key={`${previewPath}-${previewNonce}`}
             title="Public site preview"
             src={previewUrl}
-            onLoad={() => {
-              iframeRef.current?.contentWindow?.postMessage(
-                {
-                  type: "EQ14_SB_SYNC",
-                  draft,
-                  baselineDefaults: siteBuilderDefaults,
-                  editMode: previewEditMode,
-                  selectedPath: selectedTarget?.path ?? "",
-                },
-                actualPreviewOriginRef.current || previewOrigin || "*"
-              );
-            }}
             className="h-[720px] w-full rounded-xl border border-[var(--eq-border)] bg-white"
           />
 

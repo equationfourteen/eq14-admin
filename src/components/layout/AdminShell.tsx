@@ -878,7 +878,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             </div>
 
             <a
-              href="http://localhost:3000"
+              href={process.env.NEXT_PUBLIC_PUBLIC_SITE_URL || "https://www.equation14.com"}
               target="_blank"
               rel="noopener noreferrer"
               className="adm-surface-muted adm-accent-border inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors"
