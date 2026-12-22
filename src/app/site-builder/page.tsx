@@ -24,6 +24,7 @@ import siteBuilderDefaults from "@/lib/site-builder-defaults.json";
 import {
   SITE_IMAGE_SLOTS,
   isImageField,
+  looksLikeMediaUrl,
   type SiteBuilderConfig,
   type SiteBuilderValue,
 } from "@/lib/site-builder-types";
@@ -828,6 +829,7 @@ interface EditorProps {
   depth?: number;
   revealPath?: string;
   focusToken?: number;
+  mediaHint?: boolean;
 }
 
 function ImageValueEditor({
@@ -915,7 +917,7 @@ function ImageValueEditor({
 }
 
 function ValueEditor(props: EditorProps) {
-  const { path, label, value, canWrite, onChange, onNotice, depth = 0, revealPath, focusToken } = props;
+  const { path, label, value, canWrite, onChange, onNotice, depth = 0, revealPath, focusToken, mediaHint } = props;
   const [expanded, setExpanded] = useState(depth < 2);
   const [prevRevealKey, setPrevRevealKey] = useState("");
   const [multilineByValue] = useState(
@@ -941,7 +943,12 @@ function ValueEditor(props: EditorProps) {
     el.focus({ preventScroll: true });
   }, [isFocusedField, focusToken, currentPath]);
 
-  if (isImageField(label) || path[path.length - 1] === "images") {
+  const mediaField =
+    isImageField(label) ||
+    path[path.length - 1] === "images" ||
+    looksLikeMediaUrl(value) ||
+    Boolean(mediaHint);
+  if (mediaField) {
     return (
       <div className="space-y-1.5">
         <span className="eq-label">{label}</span>
@@ -952,6 +959,8 @@ function ValueEditor(props: EditorProps) {
 
   if (Array.isArray(value)) {
     const allStrings = value.every((item) => typeof item === "string");
+    const allMedia =
+      allStrings && value.length > 0 && value.every((item) => looksLikeMediaUrl(item));
     return (
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-3">
@@ -974,7 +983,7 @@ function ValueEditor(props: EditorProps) {
             </button>
           )}
         </div>
-        {allStrings ? (
+        {allStrings && !allMedia ? (
           <>
             <textarea
               id={fieldId}
@@ -1055,6 +1064,7 @@ function ValueEditor(props: EditorProps) {
                   depth={depth + 1}
                   revealPath={revealPath}
                   focusToken={focusToken}
+                  mediaHint={allMedia}
                 />
               </div>
             ))}

@@ -73,3 +73,15 @@ export function isImageField(key: string): boolean {
     lower.includes("video")
   );
 }
+
+const MEDIA_URL_PATTERN = /\.(png|jpe?g|webp|avif|gif|svg|mp4|webm|mov|ogv)(\?|$)/i;
+
+/** True when a string value points at an image/video (uploaded or remote). */
+export function looksLikeMediaUrl(value: unknown): boolean {
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith("data:image/") || trimmed.startsWith("data:video/")) return true;
+  if (trimmed.includes("/api/public/media/")) return true;
+  return MEDIA_URL_PATTERN.test(trimmed);
+}
