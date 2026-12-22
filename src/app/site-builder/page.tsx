@@ -439,6 +439,12 @@ function PreviewInspectorPanel({
                         className={`eq-input w-full ${isSelectedField ? "ring-2 ring-[var(--eq-accent)]" : ""}`}
                       />
                     )}
+                    <ColorizeControl
+                      fieldId={`insp-${key}`}
+                      value={strVal}
+                      disabled={!canWrite}
+                      onChange={(next) => onChangePath(fieldPath, next)}
+                    />
                   </div>
                 );
               })}
@@ -472,6 +478,14 @@ function PreviewInspectorPanel({
               <p className="rounded-lg border border-dashed border-[var(--eq-border)] p-3 text-xs opacity-70">
                 Item was removed or modified. Select another element or edit in the section form below.
               </p>
+            )}
+            {typeof leafValue === "string" && (
+              <ColorizeControl
+                fieldId="insp-primary-text"
+                value={leafValue}
+                disabled={!canWrite}
+                onChange={(next) => onChangePath(parsedPath, next)}
+              />
             )}
           </div>
         )}
@@ -565,6 +579,84 @@ function PreviewInspectorPanel({
           Save &amp; publish
         </button>
       </div>
+    </div>
+  );
+}
+
+const COLOR_PRESETS = ["#101B33", "#244F91", "#087F82", "#FFCA20", "#E11D48", "#16A34A", "#7C3AED", "#FFFFFF"];
+
+function hasColorTokens(text: string): boolean {
+  return /\{c:#[0-9a-fA-F]{3,8}\}/.test(text);
+}
+
+function stripColorTokens(text: string): string {
+  return text.replace(/\{c:#[0-9a-fA-F]{3,8}\}|\{\/c\}/g, "");
+}
+
+function ColorizeControl({
+  fieldId,
+  value,
+  disabled,
+  onChange,
+}: {
+  fieldId: string;
+  value: string;
+  disabled?: boolean;
+  onChange: (next: string) => void;
+}) {
+  const [color, setColor] = useState("#FFCA20");
+  const apply = () => {
+    if (disabled) return;
+    const el = typeof document !== "undefined"
+      ? (document.getElementById(fieldId) as HTMLInputElement | HTMLTextAreaElement | null)
+      : null;
+    const start = el?.selectionStart ?? 0;
+    const end = el?.selectionEnd ?? 0;
+    if (el && end > start) {
+      onChange(value.slice(0, start) + `{c:${color}}` + value.slice(start, end) + "{/c}" + value.slice(end));
+      return;
+    }
+    if (!hasColorTokens(value)) onChange(`{c:${color}}${value}{/c}`);
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-dashed border-[var(--eq-border)] px-2 py-1.5">
+      <span className="text-[10px] font-semibold uppercase tracking-wide opacity-60">Color</span>
+      {COLOR_PRESETS.map((preset) => (
+        <button
+          key={preset}
+          type="button"
+          title={preset}
+          aria-label={`Use ${preset}`}
+          className={`h-4 w-4 rounded-full border ${color === preset ? "ring-2 ring-[var(--eq-accent)]" : ""}`}
+          style={{ backgroundColor: preset }}
+          onClick={() => setColor(preset)}
+        />
+      ))}
+      <input
+        type="color"
+        aria-label="Custom color"
+        className="h-5 w-6 cursor-pointer border-0 bg-transparent p-0"
+        value={color}
+        onChange={(event) => setColor(event.target.value)}
+      />
+      <button
+        type="button"
+        className="eq-btn-secondary px-2 py-1 text-[10px]"
+        disabled={disabled}
+        onClick={apply}
+        title="Select a word in the text first to color only that word"
+      >
+        Apply
+      </button>
+      <button
+        type="button"
+        className="eq-btn-secondary px-2 py-1 text-[10px]"
+        disabled={disabled || !hasColorTokens(value)}
+        onClick={() => onChange(stripColorTokens(value))}
+      >
+        Clear
+      </button>
+      <span className="text-[10px] opacity-50">select a word to color only it</span>
     </div>
   );
 }
@@ -670,6 +762,7 @@ function ValueEditor(props: EditorProps) {
   const [expanded, setExpanded] = useState(depth < 2);
   const [prevRevealKey, setPrevRevealKey] = useState("");
   const currentPath = pathLabel(path);
+  const fieldId = `sb-${currentPath.replace(/[^a-zA-Z0-9]/g, "-")}`;
   const isOnRevealPath = Boolean(revealPath && (revealPath === currentPath || revealPath.startsWith(`${currentPath}.`)));
   const isFocusedField = revealPath === currentPath;
   const revealKey = isOnRevealPath ? `${focusToken ?? 0}:${revealPath ?? ""}` : "";
@@ -717,17 +810,28 @@ function ValueEditor(props: EditorProps) {
           )}
         </div>
         {allStrings ? (
-          <textarea
-            className="eq-input min-h-24 w-full font-mono text-xs"
-            value={value.join("\n")}
-            disabled={!canWrite}
-            onChange={(event) =>
-              onChange(
-                path,
-                event.target.value.split("\n").map((line) => line.trim())
-              )
-            }
-          />
+          <>
+            <textarea
+              id={fieldId}
+              className="eq-input min-h-24 w-full font-mono text-xs"
+              value={value.join("\n")}
+              disabled={!canWrite}
+              onChange={(event) =>
+                onChange(
+                  path,
+                  event.target.value.split("\n").map((line) => line.trim())
+                )
+              }
+            />
+            <ColorizeControl
+              fieldId={fieldId}
+              value={value.join("\n")}
+              disabled={!canWrite}
+              onChange={(next) =>
+                onChange(path, next.split("\n").map((line) => line.trim()))
+              }
+            />
+          </>
         ) : (
           <div className="space-y-3">
             {value.map((item, index) => (
@@ -830,7 +934,6 @@ function ValueEditor(props: EditorProps) {
     );
   }
 
-  const fieldId = `sb-${currentPath.replace(/[^a-zA-Z0-9]/g, "-")}`;
   const highlight = isFocusedField ? " ring-2 ring-[#FFCA20]" : "";
   if (typeof value === "boolean") {
     return (
@@ -887,6 +990,12 @@ function ValueEditor(props: EditorProps) {
           onChange={(event) => onChange(path, event.target.value)}
         />
       )}
+      <ColorizeControl
+        fieldId={fieldId}
+        value={text}
+        disabled={!canWrite}
+        onChange={(next) => onChange(path, next)}
+      />
     </div>
   );
 }
@@ -1312,7 +1421,7 @@ export default function SiteBuilderPage() {
                         }}
                       >
                         <span className="block truncate text-[11px] font-medium">{r.path}</span>
-                        <span className="block truncate text-[10px] opacity-60">{r.value}</span>
+                        <span className="block truncate text-[10px] opacity-60">{stripColorTokens(r.value)}</span>
                       </button>
                     ))}
                     {searchResults.length === 0 && (
