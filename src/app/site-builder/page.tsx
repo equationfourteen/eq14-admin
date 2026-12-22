@@ -1588,6 +1588,17 @@ export default function SiteBuilderPage() {
         </div>
       )}
 
+      {!(
+        (typeof draft.rebuildWebhookUrl === "string" && draft.rebuildWebhookUrl.trim()) ||
+        seoConfig?.geo?.rebuildWebhookUrl?.trim()
+      ) && (
+        <div className="eq-card border-amber-500/30 bg-amber-500/10 p-3 text-xs leading-relaxed">
+          <strong>Live site won&apos;t update yet:</strong> no rebuild webhook is configured, so
+          Save &amp; publish only writes to Google Sheets. Add a Vercel Deploy Hook URL in the
+          rebuild webhook field below (or in SEO / GEO settings) to rebuild the site automatically.
+        </div>
+      )}
+
       {!canWrite && (
         <div className="eq-card border-amber-500/30 bg-amber-500/10 p-4 text-sm">
           You have read-only access. Ask a Super Admin for <code>content:write</code> to publish changes.
