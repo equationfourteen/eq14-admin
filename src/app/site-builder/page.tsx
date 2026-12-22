@@ -41,7 +41,7 @@ const IMAGE_DEFAULTS: Record<string, string> = {
   logoSmall: "/logo-sm.webp",
   heroVideo: "/hero.mp4",
   heroPoster: "/images/canvas-events-hero.webp",
-  canvasHero: "/images/canvas-events-hero.webp",
+  canvasHero: "/images/canvas-events-hero.jpg",
   canvasCard: "/images/canvas-events-hero-sm.webp",
   canvasRetreat: "/images/canvas-retreat-spotlight.jpg",
   trainingWorkshop: "/images/training-workshop-sm.webp",
@@ -915,6 +915,9 @@ function ValueEditor(props: EditorProps) {
   const { path, label, value, canWrite, onChange, onNotice, depth = 0, revealPath, focusToken } = props;
   const [expanded, setExpanded] = useState(depth < 2);
   const [prevRevealKey, setPrevRevealKey] = useState("");
+  const [multilineByValue] = useState(
+    () => typeof value === "string" && (value.length > 90 || value.includes("\n"))
+  );
   const currentPath = pathLabel(path);
   const fieldId = `sb-${currentPath.replace(/[^a-zA-Z0-9]/g, "-")}`;
   const isOnRevealPath = Boolean(revealPath && (revealPath === currentPath || revealPath.startsWith(`${currentPath}.`)));
@@ -1134,11 +1137,6 @@ function ValueEditor(props: EditorProps) {
     );
   }
   const text = typeof value === "string" ? value : "";
-  // Decide the control type once per field mount so typing cannot swap
-  // <input> for <textarea> and drop focus mid-edit.
-  const [multilineByValue] = useState(
-    () => text.length > 90 || text.includes("\n")
-  );
   const multiline = multilineByValue || /copy|description|answer|summary|statement/i.test(label);
   return (
     <div className="space-y-1.5">
@@ -1245,7 +1243,7 @@ export default function SiteBuilderPage() {
   const [previewNonce, setPreviewNonce] = useState(0);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const actualPreviewOriginRef = useRef<string>("");
-  const previewBase = useMemo(resolvePreviewBase, []);
+  const previewBase = useMemo(() => resolvePreviewBase(), []);
   const previewOrigin = useMemo(() => {
     try {
       return new URL(previewBase).origin;
