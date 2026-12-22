@@ -936,6 +936,7 @@ export default function SiteBuilderPage() {
   const [panelTab, setPanelTab] = useState<"inspector" | "sections">("inspector");
   const [previewEditMode, setPreviewEditMode] = useState(true);
   const [selectedTarget, setSelectedTarget] = useState<PreviewSelection | null>(null);
+  const [lastEdit, setLastEdit] = useState<{ path: string; previousValue: SiteBuilderValue } | null>(null);
   const [previewPath, setPreviewPath] = useState("/");
   const [previewNonce, setPreviewNonce] = useState(0);
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -978,12 +979,14 @@ export default function SiteBuilderPage() {
         type: "EQ14_SB_SYNC",
         draft,
         baselineDefaults: siteBuilderDefaults,
+        publishedBaseline: siteBuilder,
+        lastEdit,
         editMode: previewEditMode,
         selectedPath: selectedTarget?.path ?? "",
       },
       targetOrigin
     );
-  }, [previewEditMode, draft, selectedTarget]);
+  }, [previewEditMode, draft, selectedTarget, lastEdit, siteBuilder]);
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
@@ -1001,6 +1004,8 @@ export default function SiteBuilderPage() {
             type: "EQ14_SB_SYNC",
             draft,
             baselineDefaults: siteBuilderDefaults,
+            publishedBaseline: siteBuilder,
+            lastEdit,
             editMode: previewEditMode,
             selectedPath: selectedTarget?.path ?? "",
           },
@@ -1027,7 +1032,7 @@ export default function SiteBuilderPage() {
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [previewOrigin, draft, previewEditMode, selectedTarget]);
+  }, [previewOrigin, draft, previewEditMode, selectedTarget, lastEdit, siteBuilder]);
 
   const sectionKeys = useMemo(() => {
     const keys = Object.keys(draft).filter((key) => key !== "rebuildWebhookUrl");
@@ -1061,6 +1066,10 @@ export default function SiteBuilderPage() {
     : visibleSections[0] ?? "images";
 
   const handleChange = (path: Path, value: SiteBuilderValue) => {
+    setLastEdit({
+      path: path.map(String).join("."),
+      previousValue: getAtPath(draft, path) ?? "",
+    });
     setDraft((prev) => setAtPath(prev, path, value));
   };
 
