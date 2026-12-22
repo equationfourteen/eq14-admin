@@ -11,7 +11,6 @@ import type {
   AdminSettings,
   AdminUserRecord,
   AuditEntry,
-  CatalogItem,
   DailyActivityPoint,
   DocsItem,
   EventInquiryRecord,
@@ -53,7 +52,6 @@ export interface AdminState {
   generalInquiries: GeneralInquiryRecord[];
   eventInquiries: EventInquiryRecord[];
   resourceApplications: ResourcePersonRecord[];
-  catalog: CatalogItem[];
   docs: DocsItem[];
   siteContent: SiteContent;
   siteBuilder: Record<string, unknown>;
@@ -75,7 +73,6 @@ const EMPTY_STATE: AdminState = {
   generalInquiries: [],
   eventInquiries: [],
   resourceApplications: [],
-  catalog: [],
   docs: [],
   siteContent: DEFAULT_SITE_CONTENT,
   siteBuilder: {},
@@ -380,38 +377,6 @@ export const adminActions = {
     });
     void syncMutation(`/api/admin/faculty/${encodeURIComponent(id)}`, {
       method: "DELETE",
-    });
-  },
-
-  updateCatalogItem(id: string, patch: Partial<Omit<CatalogItem, "id">>) {
-    const state = readState();
-    writeState({
-      ...state,
-      catalog: state.catalog.map((item) =>
-        item.id === id ? { ...item, ...patch } : item
-      ),
-    });
-    void syncMutation(`/api/admin/catalog/${encodeURIComponent(id)}`, {
-      method: "PATCH",
-      body: JSON.stringify(patch),
-    });
-  },
-
-  deleteCatalogItem(id: string) {
-    const state = readState();
-    writeState({
-      ...state,
-      catalog: state.catalog.filter((i) => i.id !== id),
-    });
-    void syncMutation(`/api/admin/catalog/${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    });
-  },
-
-  addCatalogItem(item: Omit<CatalogItem, "id">) {
-    void syncMutation("/api/admin/catalog", {
-      method: "POST",
-      body: JSON.stringify(item),
     });
   },
 

@@ -6,10 +6,7 @@ import {
   Briefcase,
   CalendarDays,
   Globe,
-  Inbox,
-  Layers,
   MessageSquare,
-  Plus,
   Users,
 } from "lucide-react";
 import { useAdminState, usePermission } from "@/lib/adminStore";
@@ -26,8 +23,6 @@ export default function AdminOverviewPage() {
   const canReadMessages = usePermission("messages:read");
   const canReadEvents = usePermission("events:read");
   const canReadFaculty = usePermission("faculty:read");
-  const canReadCatalog = usePermission("catalog:read");
-  const canWriteCatalog = usePermission("catalog:write");
   const canWriteContent = usePermission("content:write");
   const canReadSettings = usePermission("settings:read");
   const canManageIam = usePermission("iam:manage");
@@ -37,7 +32,6 @@ export default function AdminOverviewPage() {
   const generalInquiries = canReadMessages ? state.generalInquiries : [];
   const eventInquiries = canReadEvents ? state.eventInquiries : [];
   const resourceApplications = canReadFaculty ? state.resourceApplications : [];
-  const catalog = canReadCatalog ? state.catalog : [];
 
   const newTraining = trainingInquiries.filter((i) => i.status === "New").length;
   const newMessages = generalInquiries.filter((i) => i.status === "New").length;
@@ -47,7 +41,6 @@ export default function AdminOverviewPage() {
   const pendingFaculty = resourceApplications.filter(
     (i) => i.status === "Pending Review"
   ).length;
-  const activeOfferings = catalog.filter((i) => i.status === "Active").length;
 
   const kpis = [
     ...(canReadInquiries
@@ -99,19 +92,6 @@ export default function AdminOverviewPage() {
             href: "/faculty",
             icon: Users,
             tint: "bg-amber-500/12 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300",
-          },
-        ]
-      : []),
-    ...(canReadCatalog
-      ? [
-          {
-            key: "catalog",
-            label: "Published catalog",
-            value: activeOfferings,
-            sub: `${catalog.length} total items`,
-            href: "/catalog",
-            icon: Layers,
-            tint: "bg-emerald-500/10 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300",
           },
         ]
       : []),
@@ -176,26 +156,15 @@ export default function AdminOverviewPage() {
           </p>
         </div>
 
-        {(canWriteCatalog || canWriteContent) && (
+        {canWriteContent && (
           <div className="flex flex-wrap items-center gap-2.5">
-            {canWriteCatalog && (
-              <Link
-                href="/catalog"
-                className="adm-btn-primary inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium"
-              >
-                <Plus className="h-4 w-4 text-[var(--eq-gold)]" aria-hidden="true" />
-                <span>Add offering</span>
-              </Link>
-            )}
-            {canWriteContent && (
-              <Link
-                href="/content"
-                className="adm-surface-muted inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition-colors hover:text-[var(--eq-accent)]"
-              >
-                <Globe className="adm-accent-text h-4 w-4" aria-hidden="true" />
-                <span>Edit website</span>
-              </Link>
-            )}
+            <Link
+              href="/content"
+              className="adm-surface-muted inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition-colors hover:text-[var(--eq-accent)]"
+            >
+              <Globe className="adm-accent-text h-4 w-4" aria-hidden="true" />
+              <span>Edit website</span>
+            </Link>
           </div>
         )}
       </section>

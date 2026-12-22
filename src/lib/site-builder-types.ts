@@ -25,7 +25,6 @@ export const SITE_IMAGE_SLOTS: SiteImageSlot[] = [
     acceptVideo: true,
   },
   { key: "heroPoster", label: "Hero poster", hint: "Shown while the video loads" },
-  { key: "about", label: "About image", hint: "About section visual" },
   { key: "canvasHero", label: "Canvas hero image", hint: "Corporate Canvas hero visual" },
   { key: "canvasCard", label: "Canvas card image", hint: "Canvas division card visual" },
   {

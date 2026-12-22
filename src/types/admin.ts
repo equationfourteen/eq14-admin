@@ -2,7 +2,6 @@ export type InquiryStatus = "New" | "In Review" | "Proposal Sent" | "Confirmed" 
 export type GeneralInquiryStatus = "New" | "Replied" | "Archived";
 export type EventStatus = "New" | "Scoping" | "Venue Hold" | "Confirmed" | "Archived";
 export type FacultyStatus = "Pending Review" | "Shortlisted" | "Interviewed" | "Onboarded" | "Declined";
-export type CatalogStatus = "Active" | "Draft" | "Paused";
 export type DocsCategory = "Article" | "Blog" | "News" | "Achievement" | "Update";
 export type DocsStatus = "Published" | "Draft" | "Archived";
 
@@ -79,18 +78,6 @@ export interface ResourcePersonRecord {
   status: FacultyStatus;
   notes: string;
   createdAt: string;
-}
-
-export interface CatalogItem {
-  id: string;
-  division: "Corporate Training" | "Corporate Canvas";
-  code: string;
-  title: string;
-  trackOrCategory: string;
-  formatOrScope: string;
-  summary: string;
-  featured: boolean;
-  status: CatalogStatus;
 }
 
 export interface DocsItem {
@@ -185,8 +172,6 @@ export type PermissionKey =
   | "faculty:write"
   | "visitors:read"
   | "visitors:write"
-  | "catalog:read"
-  | "catalog:write"
   | "docs:read"
   | "docs:write"
   | "content:read"

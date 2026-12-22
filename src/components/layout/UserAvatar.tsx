@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { resolveMediaUrl } from "@/lib/adminStore";
 import { cn } from "@/lib/utils";
 
@@ -22,11 +22,8 @@ export function UserAvatar({
   className?: string;
 }) {
   const src = resolveMediaUrl(avatarUrl || "");
-  const [imageFailed, setImageFailed] = useState(false);
-
-  useEffect(() => {
-    setImageFailed(false);
-  }, [src]);
+  const [failedSrc, setFailedSrc] = useState("");
+  const imageFailed = Boolean(src) && failedSrc === src;
 
   if (src && !imageFailed) {
     return (
@@ -36,7 +33,7 @@ export function UserAvatar({
         width={160}
         height={160}
         unoptimized
-        onError={() => setImageFailed(true)}
+        onError={() => setFailedSrc(src)}
         className={cn("h-full w-full object-cover", className)}
       />
     );

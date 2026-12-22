@@ -51,13 +51,6 @@ export const PERMISSION_MODULES: PermissionModuleDef[] = [
     writePerm: "visitors:write",
   },
   {
-    id: "catalog",
-    label: "Programs & Canvases",
-    description: "Manage published trainings and Corporate Canvas catalog",
-    readPerm: "catalog:read",
-    writePerm: "catalog:write",
-  },
-  {
     id: "docs",
     label: "Docs & Publications",
     description: "Publish articles, blogs, news, and achievements to /docs",
@@ -139,14 +132,12 @@ export const ROLE_POLICY_META: Record<
     ],
   },
   content_editor: {
-    label: "Content & Catalog Editor",
-    shortDesc: "Publish Catalog offerings and edit Hero, About & Contact CMS.",
+    label: "Content & Docs Editor",
+    shortDesc: "Publish Docs & Publications and edit Site Builder, Content CMS & SEO.",
     badgeTone:
       "bg-teal-500/15 text-teal-700 border-teal-500/30 dark:bg-teal-500/20 dark:text-teal-300",
     permissions: [
       "overview:view",
-      "catalog:read",
-      "catalog:write",
       "docs:read",
       "docs:write",
       "content:read",
@@ -157,7 +148,7 @@ export const ROLE_POLICY_META: Record<
   },
   analyst_viewer: {
     label: "Read-Only Auditor",
-    shortDesc: "View dashboards, submissions, catalog & analytics with zero edit power.",
+    shortDesc: "View dashboards, submissions, docs & analytics with zero edit power.",
     badgeTone:
       "bg-slate-500/12 text-slate-700 border-slate-400/30 dark:bg-slate-500/22 dark:text-slate-300",
     permissions: [
@@ -167,7 +158,6 @@ export const ROLE_POLICY_META: Record<
       "events:read",
       "faculty:read",
       "visitors:read",
-      "catalog:read",
       "docs:read",
       "content:read",
       "seo:read",
@@ -190,7 +180,6 @@ export const ROUTE_PERMISSIONS: Record<string, PermissionKey> = {
   "/events": "events:read",
   "/faculty": "faculty:read",
   "/visitors": "visitors:read",
-  "/catalog": "catalog:read",
   "/docs": "docs:read",
   "/content": "content:read",
   "/site-builder": "content:read",

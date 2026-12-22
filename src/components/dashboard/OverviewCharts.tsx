@@ -73,8 +73,6 @@ export function OverviewCharts({ state, canRead }: OverviewChartsProps) {
     color: item.color,
   }));
 
-  const activeCatalogCount = state.catalog.filter((c) => c.status === "Active").length;
-
   return (
     <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
       <section className="adm-card rounded-2xl border p-5 sm:p-6 xl:col-span-8">
@@ -260,18 +258,6 @@ export function OverviewCharts({ state, canRead }: OverviewChartsProps) {
               </div>
             ))}
           </div>
-        </div>
-
-        <div className="adm-surface-muted mt-6 rounded-xl border p-4">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-sm font-medium">Published catalog</p>
-            <span className="font-mono-num text-sm font-semibold text-emerald-700 dark:text-emerald-300">
-              {activeCatalogCount} live
-            </span>
-          </div>
-          <p className="adm-text-subtle mt-1 text-xs leading-relaxed">
-            Active offerings are synced to the website from Google Sheets.
-          </p>
         </div>
       </section>
     </div>

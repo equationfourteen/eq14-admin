@@ -10,7 +10,6 @@ import {
   CalendarDays,
   Globe,
   KeyRound,
-  Layers,
   LayoutDashboard,
   MessageSquare,
   Search,
@@ -30,7 +29,6 @@ const ROUTES = [
   { label: "Event Requests", href: "/events", icon: CalendarDays },
   { label: "Resource Network", href: "/faculty", icon: Users },
   { label: "Visitor Logs", href: "/visitors", icon: Activity },
-  { label: "Programs & Canvases", href: "/catalog", icon: Layers },
   { label: "Docs & Publications", href: "/docs", icon: BookOpen },
   { label: "Site Content CMS", href: "/content", icon: Globe },
   { label: "SEO, AEO & GEO", href: "/seo", icon: SearchCheck },
@@ -147,15 +145,6 @@ export function HeaderSearchBar({ autoFocus = false, onRequestClose }: HeaderSea
             title: v.leadName ? `${v.leadName} (${v.ipAddress})` : v.ipAddress,
             subtitle: `Visitor · ${v.deviceType} · ${v.lastPage}`,
             href: "/visitors",
-          }))
-        : []),
-      ...(can("/catalog")
-        ? state.catalog.map((c) => ({
-            key: `cat:${c.id}`,
-            kind: "record" as const,
-            title: c.title,
-            subtitle: `${c.division} · ${c.status}`,
-            href: "/catalog",
           }))
         : []),
       ...(can("/docs")

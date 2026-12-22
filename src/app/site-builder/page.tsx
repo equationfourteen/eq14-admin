@@ -1,18 +1,23 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronUp,
   Copy,
+  Eraser,
+  ExternalLink,
   Image as ImageIcon,
   Loader2,
+  MousePointerClick,
+  Navigation,
   Plus,
   RefreshCw,
   Rocket,
   Save,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import siteBuilderDefaults from "@/lib/site-builder-defaults.json";
 import {
@@ -35,7 +40,6 @@ const IMAGE_DEFAULTS: Record<string, string> = {
   logoSmall: "/logo-sm.webp",
   heroVideo: "/hero.mp4",
   heroPoster: "/images/canvas-events-hero.webp",
-  about: "/images/value-aim-to-create.jpg",
   canvasHero: "/images/canvas-events-hero.webp",
   canvasCard: "/images/canvas-events-hero-sm.webp",
   canvasRetreat: "/images/canvas-retreat-spotlight.jpg",
@@ -71,17 +75,39 @@ function cloneValue<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
-function buildInitialConfig(saved: SiteBuilderConfig): SiteBuilderConfig {
-  const base = cloneValue(siteBuilderDefaults as unknown as SiteBuilderConfig);
-  for (const [key, value] of Object.entries(saved || {})) {
-    base[key] = cloneValue(value);
+function pruneAndMerge(
+  schema: SiteBuilderValue,
+  saved: SiteBuilderValue | undefined
+): SiteBuilderValue {
+  if (saved === undefined || saved === null) return cloneValue(schema);
+  if (Array.isArray(schema)) {
+    return Array.isArray(saved) ? cloneValue(saved) : cloneValue(schema);
   }
+  if (schema && typeof schema === "object") {
+    if (!saved || typeof saved !== "object" || Array.isArray(saved)) {
+      return cloneValue(schema);
+    }
+    const schemaObj = schema as Record<string, SiteBuilderValue>;
+    const savedObj = saved as Record<string, SiteBuilderValue>;
+    const out: Record<string, SiteBuilderValue> = {};
+    for (const key of Object.keys(schemaObj)) {
+      out[key] = pruneAndMerge(schemaObj[key], savedObj[key]);
+    }
+    return out;
+  }
+  return cloneValue(saved);
+}
+
+function buildInitialConfig(saved: SiteBuilderConfig): SiteBuilderConfig {
+  const defaults = siteBuilderDefaults as unknown as SiteBuilderConfig;
+  const base = pruneAndMerge(defaults, saved) as SiteBuilderConfig;
   const savedImages =
-    base.images && typeof base.images === "object" && !Array.isArray(base.images)
-      ? (base.images as Record<string, SiteBuilderValue>)
+    saved?.images && typeof saved.images === "object" && !Array.isArray(saved.images)
+      ? (saved.images as Record<string, SiteBuilderValue>)
       : {};
-  base.images = { ...cloneValue(IMAGE_DEFAULTS), ...savedImages } as SiteBuilderValue;
-  if (typeof base.rebuildWebhookUrl !== "string") base.rebuildWebhookUrl = "";
+  base.images = pruneAndMerge(IMAGE_DEFAULTS, savedImages);
+  base.rebuildWebhookUrl =
+    typeof saved?.rebuildWebhookUrl === "string" ? saved.rebuildWebhookUrl : "";
   return base;
 }
 
@@ -92,6 +118,11 @@ function getAtPath(root: SiteBuilderConfig, path: Path): SiteBuilderValue | unde
     node = (node as Record<string | number, SiteBuilderValue>)[part];
   }
   return node;
+}
+
+function parsePathStr(pathStr: string): Path {
+  if (!pathStr) return [];
+  return pathStr.split(".").map((segment) => (/^\d+$/.test(segment) ? Number(segment) : segment));
 }
 
 function setAtPath(root: SiteBuilderConfig, path: Path, value: SiteBuilderValue): SiteBuilderConfig {
@@ -156,46 +187,386 @@ function collectMatches(value: SiteBuilderValue, query: string, path: Path = [],
   return out;
 }
 
-function collectTextEdits(
-  base: SiteBuilderValue | undefined,
-  next: SiteBuilderValue | undefined,
-  out: Array<[string, string]> = []
-): Array<[string, string]> {
-  if (typeof base === "string" && typeof next === "string" && base !== next && base.length > 3 && next.trim()) {
-    out.push([base, next]);
-    return out;
-  }
-  if (base && next && typeof base === "object" && typeof next === "object" && !Array.isArray(base) && !Array.isArray(next)) {
-    for (const [key, child] of Object.entries(next as Record<string, SiteBuilderValue>)) {
-      collectTextEdits((base as Record<string, SiteBuilderValue>)[key], child, out);
-    }
-  }
-  return out;
+function deleteArrayItemAtPath(
+  root: SiteBuilderConfig,
+  arrayPath: Path,
+  index: number
+): SiteBuilderConfig {
+  const arr = getAtPath(root, arrayPath);
+  if (!Array.isArray(arr) || index < 0 || index >= arr.length) return root;
+  const nextArr = arr.filter((_, i) => i !== index);
+  return setAtPath(root, arrayPath, nextArr);
 }
 
-function applyDraftPreview(frame: HTMLIFrameElement, edits: Array<[string, string]>) {
-  if (!edits.length) return;
-  try {
-    const doc = frame.contentDocument;
-    if (!doc?.body) return;
-    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
-    const nodes: Text[] = [];
-    while (walker.nextNode()) nodes.push(walker.currentNode as Text);
-    for (const node of nodes) {
-      const text = node.textContent || "";
-      for (const [from, to] of edits) {
-        if (text === from) {
-          node.textContent = to;
-          break;
-        }
-        if (text.includes(from)) {
-          node.textContent = text.split(from).join(to);
-        }
-      }
-    }
-  } catch {
-    // Cross-origin preview: the published site renders as-is.
+function moveArrayItemAtPath(
+  root: SiteBuilderConfig,
+  arrayPath: Path,
+  index: number,
+  delta: -1 | 1
+): SiteBuilderConfig {
+  const arr = getAtPath(root, arrayPath);
+  if (!Array.isArray(arr)) return root;
+  const target = index + delta;
+  if (target < 0 || target >= arr.length) return root;
+  const nextArr = [...arr];
+  const [moved] = nextArr.splice(index, 1);
+  nextArr.splice(target, 0, moved);
+  return setAtPath(root, arrayPath, nextArr);
+}
+
+function addArrayItemAfterPath(
+  root: SiteBuilderConfig,
+  arrayPath: Path,
+  index: number
+): SiteBuilderConfig {
+  const arr = getAtPath(root, arrayPath);
+  if (!Array.isArray(arr)) return root;
+  const template = fallbackFor(arr[index] ?? arr[0]);
+  const nextArr = [...arr];
+  nextArr.splice(index + 1, 0, template);
+  return setAtPath(root, arrayPath, nextArr);
+}
+
+interface PreviewSelection {
+  path: string;
+  contextPath: string;
+  section: string;
+  label: string;
+  kind: string;
+}
+
+interface PreviewInspectorProps {
+  draft: SiteBuilderConfig;
+  selection: PreviewSelection | null;
+  canWrite: boolean;
+  canReadSettings: boolean;
+  busy: boolean;
+  mediaFiles: Array<{ id: string; name: string; mimeType: string; proxyUrl?: string }>;
+  onChangePath: (path: Path, value: SiteBuilderValue) => void;
+  onDeleteItem: (arrayPath: Path, index: number) => void;
+  onMoveItem: (arrayPath: Path, index: number, delta: -1 | 1) => void;
+  onAddItemAfter: (arrayPath: Path, index: number) => void;
+  onClearSelection: () => void;
+  onJumpToSection: (section: string, path: string) => void;
+  onSave: () => void;
+  onNotice: (message: string) => void;
+  onSelectPath: (nextPath: string, nextContext?: string) => void;
+}
+
+function PreviewInspectorPanel({
+  draft,
+  selection,
+  canWrite,
+  canReadSettings,
+  busy,
+  mediaFiles,
+  onChangePath,
+  onDeleteItem,
+  onMoveItem,
+  onAddItemAfter,
+  onClearSelection,
+  onJumpToSection,
+  onSave,
+  onNotice,
+  onSelectPath,
+}: PreviewInspectorProps) {
+  if (!selection) {
+    return (
+      <div className="flex h-full flex-col justify-between rounded-xl border border-dashed border-[var(--eq-border)] bg-[var(--eq-surface-muted)] p-4">
+        <div className="space-y-2">
+          <p className="eq-label text-[var(--eq-accent)]">Click-to-Edit Inspector</p>
+          <h3 className="text-sm font-semibold">Click any item in the Live Preview</h3>
+          <p className="text-xs leading-relaxed opacity-75">
+            Click any headline, paragraph, button, nav link, footer link, FAQ item, training track,
+            or image in the preview on the left. Its editable form and matching actions
+            (edit, swap URL, reorder, add, or delete) will open right here.
+          </p>
+        </div>
+        <div className="mt-4 space-y-1.5 rounded-lg border border-[var(--eq-border)] bg-[var(--eq-surface)] p-3 text-[11px] opacity-80">
+          <p className="font-semibold">Quick tips</p>
+          <p>• Hover items in preview to see which field they edit.</p>
+          <p>• Click tabs or FAQs to open them and edit inside.</p>
+          <p>• Switch to Browse mode anytime to click links normally.</p>
+        </div>
+      </div>
+    );
   }
+
+  const parsedPath = parsePathStr(selection.path);
+  const parsedContext = selection.contextPath ? parsePathStr(selection.contextPath) : [];
+  const leafValue = getAtPath(draft, parsedPath);
+  const contextValue = parsedContext.length > 0 ? getAtPath(draft, parsedContext) : undefined;
+  const isImage = selection.kind === "image" || selection.section === "images";
+  const imageSlot = isImage && parsedPath.length >= 2 ? String(parsedPath[1]) : "";
+
+  const arrayHostPath: Path | null =
+    parsedContext.length >= 2 && typeof parsedContext[parsedContext.length - 1] === "number"
+      ? parsedContext.slice(0, -1)
+      : parsedPath.length >= 2 && typeof parsedPath[parsedPath.length - 1] === "number"
+        ? parsedPath.slice(0, -1)
+        : null;
+  const arrayItemIndex: number | null =
+    parsedContext.length >= 2 && typeof parsedContext[parsedContext.length - 1] === "number"
+      ? (parsedContext[parsedContext.length - 1] as number)
+      : parsedPath.length >= 2 && typeof parsedPath[parsedPath.length - 1] === "number"
+        ? (parsedPath[parsedPath.length - 1] as number)
+        : null;
+  const hostArray = arrayHostPath ? getAtPath(draft, arrayHostPath) : undefined;
+  const hasArrayControls =
+    Array.isArray(hostArray) && arrayHostPath !== null && arrayItemIndex !== null;
+
+  const leafKey = String(parsedPath[parsedPath.length - 1] ?? "");
+
+  return (
+    <div className="flex h-full flex-col justify-between rounded-xl border border-[var(--eq-border)] bg-[var(--eq-surface)] p-4">
+      <div className="space-y-4 overflow-y-auto pr-1">
+        <div className="flex items-start justify-between gap-2 border-b border-[var(--eq-border)] pb-3">
+          <div className="min-w-0">
+            <span className="inline-block rounded bg-[var(--eq-accent-soft)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--eq-accent)]">
+              {selection.kind === "link"
+                ? "Link / CTA"
+                : selection.kind === "faq"
+                  ? "FAQ Item"
+                  : selection.kind === "image"
+                    ? "Image / Video"
+                    : hasArrayControls
+                      ? "List Item"
+                      : "Text Field"}
+            </span>
+            <h3 className="mt-1.5 truncate text-sm font-semibold">{selection.label}</h3>
+            <p className="truncate font-mono text-[10px] opacity-60">{selection.path}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClearSelection}
+            aria-label="Close inspector"
+            className="rounded-lg p-1 opacity-60 hover:bg-[var(--eq-surface-muted)] hover:opacity-100"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {isImage ? (
+          <div className="space-y-3">
+            <ImageValueEditor
+              path={parsedPath}
+              label={imageSlot || leafKey}
+              value={leafValue ?? ""}
+              canWrite={canWrite}
+              onChange={onChangePath}
+              onNotice={onNotice}
+            />
+            {imageSlot && IMAGE_DEFAULTS[imageSlot] && canWrite && (
+              <button
+                type="button"
+                className="eq-btn-secondary w-full px-3 py-1.5 text-xs"
+                onClick={() => onChangePath(parsedPath, IMAGE_DEFAULTS[imageSlot])}
+              >
+                Reset to default asset
+              </button>
+            )}
+            {canReadSettings && mediaFiles.length > 0 && canWrite && (
+              <div className="space-y-2 border-t border-[var(--eq-border)] pt-3">
+                <p className="eq-label opacity-70">Pick from Google Drive</p>
+                <div className="grid max-h-40 grid-cols-3 gap-1.5 overflow-y-auto">
+                  {mediaFiles.slice(0, 12).map((file) => {
+                    const url = `/api/public/media/${file.id}`;
+                    return (
+                      <button
+                        key={file.id}
+                        type="button"
+                        onClick={() => {
+                          onChangePath(parsedPath, url);
+                          onNotice(`Updated ${imageSlot || "image"} in preview.`);
+                        }}
+                        className="group relative overflow-hidden rounded-lg border border-[var(--eq-border)] hover:border-[var(--eq-accent)]"
+                        title={file.name}
+                      >
+                        <img
+                          src={resolveMediaUrl(url)}
+                          alt={file.name}
+                          className="h-14 w-full object-cover"
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        ) : contextValue && typeof contextValue === "object" && !Array.isArray(contextValue) ? (
+          <div className="space-y-3">
+            {Object.entries(contextValue)
+              .filter(
+                ([k, v]) =>
+                  typeof v === "string" &&
+                  k !== "id" &&
+                  k !== "slug" &&
+                  k !== "accent" &&
+                  k !== "accentHex" &&
+                  k !== "status"
+              )
+              .map(([key, val]) => {
+                const fieldPath = [...parsedContext, key];
+                const strVal = String(val ?? "");
+                const isSelectedField = key === leafKey;
+                const isLong = strVal.length > 72 || strVal.includes("\n") || key === "answer" || key === "description" || key === "summary";
+                return (
+                  <div key={key} className="space-y-1">
+                    <label
+                      htmlFor={`insp-${key}`}
+                      className={`eq-label flex items-center justify-between ${isSelectedField ? "text-[var(--eq-accent)]" : "opacity-75"}`}
+                    >
+                      <span>{key.replace(/([A-Z])/g, " $1")}</span>
+                      {isSelectedField && <span className="text-[10px]">Clicked</span>}
+                    </label>
+                    {isLong ? (
+                      <textarea
+                        id={`insp-${key}`}
+                        rows={3}
+                        disabled={!canWrite}
+                        value={strVal}
+                        onChange={(e) => onChangePath(fieldPath, e.target.value)}
+                        className={`eq-input w-full ${isSelectedField ? "ring-2 ring-[var(--eq-accent)]" : ""}`}
+                      />
+                    ) : (
+                      <input
+                        id={`insp-${key}`}
+                        type="text"
+                        disabled={!canWrite}
+                        value={strVal}
+                        onChange={(e) => onChangePath(fieldPath, e.target.value)}
+                        className={`eq-input w-full ${isSelectedField ? "ring-2 ring-[var(--eq-accent)]" : ""}`}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <label htmlFor="insp-primary-text" className="eq-label text-[var(--eq-accent)]">
+              {leafKey === "" ? "Value" : leafKey.replace(/([A-Z])/g, " $1")}
+            </label>
+            {typeof leafValue === "string" ? (
+              leafValue.length > 75 || leafValue.includes("\n") ? (
+                <textarea
+                  id="insp-primary-text"
+                  rows={4}
+                  disabled={!canWrite}
+                  value={leafValue}
+                  onChange={(e) => onChangePath(parsedPath, e.target.value)}
+                  className="eq-input w-full ring-2 ring-[var(--eq-accent)]"
+                />
+              ) : (
+                <input
+                  id="insp-primary-text"
+                  type="text"
+                  disabled={!canWrite}
+                  value={leafValue}
+                  onChange={(e) => onChangePath(parsedPath, e.target.value)}
+                  className="eq-input w-full ring-2 ring-[var(--eq-accent)]"
+                />
+              )
+            ) : (
+              <p className="rounded-lg border border-dashed border-[var(--eq-border)] p-3 text-xs opacity-70">
+                Item was removed or modified. Select another element or edit in the section form below.
+              </p>
+            )}
+          </div>
+        )}
+
+        {canWrite && (
+          <div className="space-y-2 border-t border-[var(--eq-border)] pt-3">
+            <p className="eq-label opacity-65">Element Actions</p>
+            <div className="flex flex-wrap gap-1.5">
+              {!isImage && typeof leafValue === "string" && leafValue !== "" && (
+                <button
+                  type="button"
+                  className="eq-btn-secondary inline-flex items-center gap-1 px-2.5 py-1.5 text-xs"
+                  onClick={() => onChangePath(parsedPath, "")}
+                >
+                  <Eraser className="h-3 w-3" />
+                  Clear text
+                </button>
+              )}
+
+              {hasArrayControls && (
+                <>
+                  <button
+                    type="button"
+                    className="eq-btn-secondary inline-flex items-center gap-1 px-2.5 py-1.5 text-xs"
+                    onClick={() => {
+                      onAddItemAfter(arrayHostPath, arrayItemIndex);
+                      const nextPath = [...arrayHostPath, arrayItemIndex + 1].join(".");
+                      onSelectPath(
+                        parsedContext.length ? `${nextPath}.${leafKey}` : nextPath,
+                        parsedContext.length ? nextPath : ""
+                      );
+                    }}
+                  >
+                    <Plus className="h-3 w-3" />
+                    Add item
+                  </button>
+                  <button
+                    type="button"
+                    disabled={arrayItemIndex === 0}
+                    className="eq-btn-secondary inline-flex items-center gap-1 px-2 py-1.5 text-xs disabled:opacity-40"
+                    onClick={() => onMoveItem(arrayHostPath, arrayItemIndex, -1)}
+                    title="Move up"
+                  >
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={arrayItemIndex >= hostArray.length - 1}
+                    className="eq-btn-secondary inline-flex items-center gap-1 px-2 py-1.5 text-xs disabled:opacity-40"
+                    onClick={() => onMoveItem(arrayHostPath, arrayItemIndex, 1)}
+                    title="Move down"
+                  >
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={hostArray.length <= 1}
+                    className="inline-flex items-center gap-1 rounded-lg border border-red-500/35 bg-red-500/10 px-2.5 py-1.5 text-xs font-medium text-red-500 hover:bg-red-500/18 disabled:opacity-40"
+                    onClick={() => {
+                      onDeleteItem(arrayHostPath, arrayItemIndex);
+                      onClearSelection();
+                      onNotice("Item deleted from preview draft. Click Save & publish to persist.");
+                    }}
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    Delete item
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--eq-border)] pt-3">
+        <button
+          type="button"
+          className="inline-flex items-center gap-1 text-xs font-medium text-[var(--eq-accent)] hover:underline"
+          onClick={() => onJumpToSection(selection.section, selection.path)}
+        >
+          <ExternalLink className="h-3 w-3" />
+          Open in form below
+        </button>
+        <button
+          type="button"
+          disabled={!canWrite || busy}
+          onClick={onSave}
+          className="eq-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs"
+        >
+          {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
+          Save &amp; publish
+        </button>
+      </div>
+    </div>
+  );
 }
 
 interface EditorProps {
@@ -297,13 +668,16 @@ function ImageValueEditor({
 function ValueEditor(props: EditorProps) {
   const { path, label, value, canWrite, onChange, onNotice, depth = 0, revealPath, focusToken } = props;
   const [expanded, setExpanded] = useState(depth < 2);
+  const [prevRevealKey, setPrevRevealKey] = useState("");
   const currentPath = pathLabel(path);
   const isOnRevealPath = Boolean(revealPath && (revealPath === currentPath || revealPath.startsWith(`${currentPath}.`)));
   const isFocusedField = revealPath === currentPath;
+  const revealKey = isOnRevealPath ? `${focusToken ?? 0}:${revealPath ?? ""}` : "";
 
-  useEffect(() => {
-    if (isOnRevealPath) setExpanded(true);
-  }, [isOnRevealPath, focusToken]);
+  if (revealKey && revealKey !== prevRevealKey) {
+    setPrevRevealKey(revealKey);
+    if (!expanded) setExpanded(true);
+  }
 
   useEffect(() => {
     if (!isFocusedField || !focusToken) return;
@@ -517,6 +891,19 @@ function ValueEditor(props: EditorProps) {
   );
 }
 
+function sameSiteOrigin(actualOrigin: string, configuredOrigin: string): boolean {
+  if (!configuredOrigin) return true;
+  if (actualOrigin === configuredOrigin) return true;
+  try {
+    const a = new URL(actualOrigin);
+    const b = new URL(configuredOrigin);
+    const stripWww = (host: string) => host.replace(/^www\./i, "").toLowerCase();
+    return a.protocol === b.protocol && a.port === b.port && stripWww(a.hostname) === stripWww(b.hostname);
+  } catch {
+    return false;
+  }
+}
+
 export default function SiteBuilderPage() {
   const { siteBuilder, dbStatus } = useAdminState();
   const canWrite = usePermission("content:write");
@@ -534,21 +921,27 @@ export default function SiteBuilderPage() {
     Array<{ id: string; name: string; mimeType: string; proxyUrl?: string }>
   >([]);
   const [targetSlot, setTargetSlot] = useState("logo");
-  const [previewOpen, setPreviewOpen] = useState(false);
+  const [panelTab, setPanelTab] = useState<"inspector" | "sections">("inspector");
+  const [previewEditMode, setPreviewEditMode] = useState(true);
+  const [selectedTarget, setSelectedTarget] = useState<PreviewSelection | null>(null);
   const [previewPath, setPreviewPath] = useState("/");
   const [previewNonce, setPreviewNonce] = useState(0);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const actualPreviewOriginRef = useRef<string>("");
   const previewBase = (process.env.NEXT_PUBLIC_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
-  const previewEdits = useMemo(
-    () => collectTextEdits(siteBuilder as SiteBuilderConfig, draft),
-    [siteBuilder, draft]
-  );
-
-  useEffect(() => {
-    if (snapshot !== siteBuilder) {
-      setSnapshot(siteBuilder);
-      setDraft(buildInitialConfig(siteBuilder as SiteBuilderConfig));
+  const previewOrigin = useMemo(() => {
+    try {
+      return new URL(previewBase).origin;
+    } catch {
+      return "";
     }
-  }, [siteBuilder, snapshot]);
+  }, [previewBase]);
+  const previewUrl = `${previewBase}${previewPath}${previewPath.includes("?") ? "&" : "?"}sbEdit=1`;
+
+  if (snapshot !== siteBuilder) {
+    setSnapshot(siteBuilder);
+    setDraft(buildInitialConfig(siteBuilder as SiteBuilderConfig));
+  }
 
   useEffect(() => {
     if (!canReadSettings) return;
@@ -563,6 +956,65 @@ export default function SiteBuilderPage() {
       active = false;
     };
   }, [canReadSettings]);
+
+  useEffect(() => {
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    win.postMessage(
+      {
+        type: "EQ14_SB_SYNC",
+        draft,
+        baselineDefaults: siteBuilderDefaults,
+        editMode: previewEditMode,
+        selectedPath: selectedTarget?.path ?? "",
+      },
+      actualPreviewOriginRef.current || previewOrigin || "*"
+    );
+  }, [previewEditMode, draft, selectedTarget, previewOrigin]);
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== iframeRef.current?.contentWindow) return;
+      if (previewOrigin && !sameSiteOrigin(event.origin, previewOrigin)) return;
+      actualPreviewOriginRef.current = event.origin;
+      const data = event.data as
+        | { type?: string; path?: string; contextPath?: string; section?: string; label?: string; kind?: string }
+        | null;
+      if (!data?.type) return;
+
+      if (data.type === "EQ14_SB_READY") {
+        iframeRef.current?.contentWindow?.postMessage(
+          {
+            type: "EQ14_SB_SYNC",
+            draft,
+            baselineDefaults: siteBuilderDefaults,
+            editMode: previewEditMode,
+            selectedPath: selectedTarget?.path ?? "",
+          },
+          event.origin
+        );
+        return;
+      }
+
+      if (data.type === "EQ14_SB_SELECT" && data.path) {
+        const nextSelection: PreviewSelection = {
+          path: data.path,
+          contextPath: data.contextPath || "",
+          section: data.section || data.path.split(".")[0] || "images",
+          label: data.label || data.path,
+          kind: data.kind || "text",
+        };
+        setSelectedTarget(nextSelection);
+        setPanelTab("inspector");
+        if (nextSelection.section) {
+          setActiveSection(nextSelection.section);
+        }
+        setFocusPath({ path: nextSelection.path, token: Date.now() });
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [previewOrigin, draft, previewEditMode, selectedTarget]);
 
   const sectionKeys = useMemo(() => {
     const keys = Object.keys(draft).filter((key) => key !== "rebuildWebhookUrl");
@@ -635,21 +1087,19 @@ export default function SiteBuilderPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap items-start justify-between gap-4">
+    <div className="space-y-4">
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="eq-label text-[var(--eq-accent)]">Publishing / Full Site Builder</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">Edit everything on the public site</h1>
-          <p className="mt-2 max-w-3xl text-sm opacity-70">
-            One place for homepage copy, division pages, navigation, FAQs, brand assets, and images.
-            Text lives in Google Sheets; images upload to Google Drive and publish as proxy URLs.
+          <h1 className="mt-0.5 text-xl font-semibold tracking-tight sm:text-2xl">
+            Visual Live Editor
+          </h1>
+          <p className="mt-1 text-xs opacity-70 sm:text-sm">
+            Click any heading, paragraph, link, card, FAQ, or image in the Live Preview to edit or delete it on the side.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="eq-chip">{dbStatus}</span>
-          <button type="button" className="eq-btn-secondary px-3 py-2 text-xs" onClick={() => setPreviewOpen((v)=>!v)}>
-            {previewOpen ? "Hide preview" : "Live preview"}
-          </button>
           <button
             type="button"
             className="eq-btn-secondary px-3 py-2 text-xs"
@@ -686,23 +1136,8 @@ export default function SiteBuilderPage() {
         </div>
       )}
 
-      {previewOpen && (
-        <section className="eq-card space-y-3 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="eq-label opacity-60">Frontend preview</p>
-              <p className="text-xs opacity-60">
-                Unsaved text edits are applied live where the preview is same-origin; save &amp; publish to update production.
-              </p>
-            </div>
-            <button
-              type="button"
-              className="eq-btn-secondary px-3 py-1.5 text-xs"
-              onClick={() => setPreviewNonce((n) => n + 1)}
-            >
-              <RefreshCw className="mr-1 inline h-3.5 w-3.5" /> Refresh
-            </button>
-          </div>
+      <section className="eq-card space-y-3 p-3 sm:p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap gap-1.5">
             {PREVIEW_ROUTES.map((route) => (
               <button
@@ -713,243 +1148,336 @@ export default function SiteBuilderPage() {
                     ? "bg-[var(--eq-accent)] text-white"
                     : "bg-[var(--eq-surface-muted)] hover:opacity-80"
                 }`}
-                onClick={() => setPreviewPath(route.path)}
+                onClick={() => {
+                  setPreviewPath(route.path);
+                  setSelectedTarget(null);
+                }}
               >
                 {route.label}
               </button>
             ))}
           </div>
-          <iframe
-            key={`${previewPath}-${previewNonce}`}
-            title="Public site preview"
-            src={`${previewBase}${previewPath}`}
-            onLoad={(event) => applyDraftPreview(event.currentTarget, previewEdits)}
-            className="h-[540px] w-full rounded-xl border border-[var(--eq-border)] bg-white"
-          />
-        </section>
-      )}
 
-      <section className="eq-card space-y-2 p-4">
-        <label className="eq-label" htmlFor="rebuild-webhook">
-          Frontend rebuild webhook
-        </label>
-        <div className="flex flex-wrap gap-2">
-          <input
-            id="rebuild-webhook"
-            className="eq-input min-w-0 flex-1"
-            value={typeof draft.rebuildWebhookUrl === "string" ? draft.rebuildWebhookUrl : ""}
-            disabled={!canWrite}
-            placeholder="https://… rebuild hook"
-            onChange={(event) =>
-              setDraft((prev) => ({ ...prev, rebuildWebhookUrl: event.target.value }))
-            }
-          />
-          {typeof draft.rebuildWebhookUrl === "string" && draft.rebuildWebhookUrl && (
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              className="eq-btn-secondary px-3 py-2 text-xs"
-              onClick={() => void copyUrl(draft.rebuildWebhookUrl as string)}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                previewEditMode
+                  ? "bg-[var(--eq-accent)] text-white"
+                  : "eq-btn-secondary"
+              }`}
+              onClick={() => setPreviewEditMode((v) => !v)}
             >
-              <Copy className="mr-1.5 inline h-3.5 w-3.5" /> Copy
-            </button>
-          )}
-        </div>
-        <p className="text-xs opacity-60">
-          Leave empty to use the SEO / GEO rebuild webhook. This URL is never written into the public content bundle.
-        </p>
-      </section>
-
-      <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
-        <aside className="eq-card h-fit space-y-3 p-3">
-          <input
-            className="eq-input w-full"
-            value={query}
-            placeholder="Search all content (text, labels, URLs...)"
-            onChange={(event) => setQuery(event.target.value)}
-          />
-          {query.trim() && (
-            <div className="max-h-48 overflow-auto rounded-lg border border-[var(--eq-border)] bg-[var(--eq-surface-muted)] p-1">
-              <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide opacity-60">{searchResults.length} matches</p>
-              {searchResults.map((r, i) => (
-                <button
-                  key={r.path + i}
-                  type="button"
-                  className="block w-full rounded px-2 py-1.5 text-left hover:bg-white/60"
-                  onClick={() => {
-                    setActiveSection(r.section);
-                    setFocusPath({ path: r.path, token: Date.now() });
-                  }}
-                >
-                  <span className="block truncate text-[11px] font-medium">{r.path}</span>
-                  <span className="block truncate text-[10px] opacity-60">{r.value}</span>
-                </button>
-              ))}
-              {searchResults.length === 0 && <p className="px-2 py-2 text-[11px] opacity-60">No matches.</p>}
-            </div>
-          )}
-          <nav className="flex flex-col gap-1">
-            {visibleSections.map((key) => (
-              <button
-                key={key}
-                type="button"
-                className={`rounded-lg px-3 py-2 text-left text-sm transition ${
-                  currentSection === key
-                    ? "bg-[var(--eq-accent)] text-white"
-                    : "hover:bg-[var(--eq-surface-muted)]"
-                }`}
-                onClick={() => setActiveSection(key)}
-              >
-                <span className="block truncate">{key.replace(/([A-Z])/g, " $1")}</span>
-                <span className={`block text-[10px] ${currentSection === key ? "text-white/70" : "opacity-50"}`}>
-                  {Array.isArray(draft[key])
-                    ? `${(draft[key] as unknown[]).length} items`
-                    : draft[key] && typeof draft[key] === "object"
-                      ? `${Object.keys(draft[key] as object).length} fields`
-                      : "single value"}
-                </span>
-              </button>
-            ))}
-            {visibleSections.length === 0 && (
-              <p className="px-3 py-4 text-xs opacity-60">No sections match “{query}”.</p>
-            )}
-          </nav>
-        </aside>
-
-        <main className="eq-card min-w-0 p-4 sm:p-5">
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--eq-border)] pb-4">
-            <div>
-              <p className="eq-label opacity-60">Editing section</p>
-              <h2 className="text-lg font-semibold capitalize">
-                {currentSection.replace(/([A-Z])/g, " $1")}
-              </h2>
-            </div>
-            {currentSection === "images" && canReadSettings && (
-              <button
-                type="button"
-                className="eq-btn-secondary px-3 py-2 text-xs"
-                onClick={() =>
-                  void adminActions.fetchDriveStorage().then((result) => {
-                    if (result.ok && result.drive?.files) {
-                      setMediaFiles(result.drive.files.filter((f) => f.mimeType.startsWith("image/")));
-                      setNotice(`Loaded ${mediaFiles.length} images from Drive.`);
-                    } else {
-                      setNotice(result.error || "Could not load Drive media.");
-                    }
-                  })
-                }
-              >
-                <RefreshCw className="mr-1.5 inline h-3.5 w-3.5" /> Refresh Drive media
-              </button>
-            )}
-          </div>
-
-          {currentSection === "images" ? (
-            <div className="space-y-8">
-              <div className="grid gap-4 md:grid-cols-2">
-                {SITE_IMAGE_SLOTS.map((slot) => (
-                  <div key={slot.key} className="rounded-xl border border-[var(--eq-border)] p-3">
-                    <p className="text-sm font-semibold">{slot.label}</p>
-                    <p className="mb-3 text-xs opacity-60">{slot.hint}</p>
-                    <ValueEditor
-                      path={["images", slot.key]}
-                      label={slot.key}
-                      value={(draft.images as Record<string, SiteBuilderValue>)?.[slot.key] ?? ""}
-                      canWrite={canWrite}
-                      onChange={handleChange}
-                      onNotice={setNotice}
-                    />
-                  </div>
-                ))}
-              </div>
-
-              {canReadSettings && (
-                <div className="rounded-xl border border-[var(--eq-border)] p-4">
-                  <div className="mb-3 flex flex-wrap items-center gap-2">
-                    <div>
-                      <p className="text-sm font-semibold">Drive media library</p>
-                      <p className="text-xs opacity-60">Pick an uploaded image and assign it to a slot.</p>
-                    </div>
-                    <select
-                      className="eq-input ml-auto w-auto"
-                      value={targetSlot}
-                      onChange={(event) => setTargetSlot(event.target.value)}
-                    >
-                      {SITE_IMAGE_SLOTS.map((slot) => (
-                        <option key={slot.key} value={slot.key}>
-                          {slot.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  {mediaFiles.length === 0 ? (
-                    <p className="text-xs opacity-60">
-                      No Drive images loaded yet. Press “Refresh Drive media”.
-                    </p>
-                  ) : (
-                    <div className="grid max-h-80 gap-2 overflow-auto sm:grid-cols-2 lg:grid-cols-3">
-                      {mediaFiles.map((file) => {
-                        const url = file.proxyUrl
-                          ? file.proxyUrl.startsWith("/")
-                            ? file.proxyUrl
-                            : `/api/public/media/${file.id}`
-                          : `/api/public/media/${file.id}`;
-                        return (
-                          <div
-                            key={file.id}
-                            className="flex items-center gap-2 rounded-lg border border-[var(--eq-border)] p-2"
-                          >
-                            <img
-                              src={resolveMediaUrl(url)}
-                              alt={file.name}
-                              className="h-12 w-12 rounded object-cover"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-xs font-medium">{file.name}</p>
-                              <p className="truncate text-[10px] opacity-60">{url}</p>
-                            </div>
-                            <div className="flex flex-col gap-1">
-                              <button
-                                type="button"
-                                className="eq-btn-secondary px-2 py-1 text-[10px]"
-                                disabled={!canWrite}
-                                onClick={() => {
-                                  handleChange(["images", targetSlot], url);
-                                  setNotice(`Assigned to ${targetSlot}. Save to publish.`);
-                                }}
-                              >
-                                Use
-                              </button>
-                              <button
-                                type="button"
-                                className="eq-btn-secondary px-2 py-1 text-[10px]"
-                                onClick={() => void copyUrl(resolveMediaUrl(url))}
-                              >
-                                Copy
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
+              {previewEditMode ? (
+                <>
+                  <MousePointerClick className="h-3.5 w-3.5" />
+                  Click-to-Edit ON
+                </>
+              ) : (
+                <>
+                  <Navigation className="h-3.5 w-3.5" />
+                  Browse Links
+                </>
               )}
+            </button>
+            <button
+              type="button"
+              className="eq-btn-secondary px-3 py-1.5 text-xs"
+              onClick={() => setPreviewNonce((n) => n + 1)}
+            >
+              <RefreshCw className="mr-1 inline h-3.5 w-3.5" /> Refresh
+            </button>
+          </div>
+        </div>
+
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
+          <iframe
+            ref={iframeRef}
+            key={`${previewPath}-${previewNonce}`}
+            title="Public site preview"
+            src={previewUrl}
+            onLoad={() => {
+              iframeRef.current?.contentWindow?.postMessage(
+                {
+                  type: "EQ14_SB_SYNC",
+                  draft,
+                  baselineDefaults: siteBuilderDefaults,
+                  editMode: previewEditMode,
+                  selectedPath: selectedTarget?.path ?? "",
+                },
+                actualPreviewOriginRef.current || previewOrigin || "*"
+              );
+            }}
+            className="h-[720px] w-full rounded-xl border border-[var(--eq-border)] bg-white"
+          />
+
+          <aside className="flex h-[720px] flex-col overflow-hidden rounded-xl border border-[var(--eq-border)] bg-[var(--eq-surface)]">
+            <div className="grid grid-cols-2 gap-1 border-b border-[var(--eq-border)] bg-[var(--eq-surface-muted)] p-1.5">
+              <button
+                type="button"
+                onClick={() => setPanelTab("inspector")}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  panelTab === "inspector"
+                    ? "bg-[var(--eq-accent)] text-white shadow-xs"
+                    : "opacity-75 hover:opacity-100"
+                }`}
+              >
+                Clicked Element
+              </button>
+              <button
+                type="button"
+                onClick={() => setPanelTab("sections")}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  panelTab === "sections"
+                    ? "bg-[var(--eq-accent)] text-white shadow-xs"
+                    : "opacity-75 hover:opacity-100"
+                }`}
+              >
+                All Content &amp; Media
+              </button>
             </div>
-          ) : (
-            <ValueEditor
-              path={[currentSection]}
-              label={currentSection}
-              value={draft[currentSection] ?? ""}
-              canWrite={canWrite}
-              onChange={handleChange}
-              onNotice={setNotice}
-              depth={0}
-              revealPath={focusPath?.path}
-              focusToken={focusPath?.token}
-            />
-          )}
-        </main>
-      </div>
+
+            {panelTab === "inspector" ? (
+              <div className="min-h-0 flex-1 overflow-y-auto p-3">
+                <PreviewInspectorPanel
+                  draft={draft}
+                  selection={selectedTarget}
+                  canWrite={canWrite}
+                  canReadSettings={canReadSettings}
+                  busy={busy}
+                  mediaFiles={mediaFiles}
+                  onChangePath={handleChange}
+                  onDeleteItem={(arrPath, idx) =>
+                    setDraft((prev) => deleteArrayItemAtPath(prev, arrPath, idx))
+                  }
+                  onMoveItem={(arrPath, idx, delta) =>
+                    setDraft((prev) => moveArrayItemAtPath(prev, arrPath, idx, delta))
+                  }
+                  onAddItemAfter={(arrPath, idx) =>
+                    setDraft((prev) => addArrayItemAfterPath(prev, arrPath, idx))
+                  }
+                  onClearSelection={() => setSelectedTarget(null)}
+                  onJumpToSection={(section, path) => {
+                    setActiveSection(section);
+                    setFocusPath({ path, token: Date.now() });
+                    setPanelTab("sections");
+                  }}
+                  onSave={() => void handleSave()}
+                  onNotice={setNotice}
+                  onSelectPath={(nextPath, nextContext = "") =>
+                    setSelectedTarget((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            path: nextPath,
+                            contextPath: nextContext,
+                          }
+                        : null
+                    )
+                  }
+                />
+              </div>
+            ) : (
+              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+                <input
+                  className="eq-input w-full"
+                  value={query}
+                  placeholder="Search any text, label, or URL..."
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+
+                {query.trim() && (
+                  <div className="max-h-40 overflow-auto rounded-lg border border-[var(--eq-border)] bg-[var(--eq-surface-muted)] p-1">
+                    <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide opacity-60">
+                      {searchResults.length} matches
+                    </p>
+                    {searchResults.map((r, i) => (
+                      <button
+                        key={r.path + i}
+                        type="button"
+                        className="block w-full rounded px-2 py-1.5 text-left hover:bg-white/60"
+                        onClick={() => {
+                          setActiveSection(r.section);
+                          setFocusPath({ path: r.path, token: Date.now() });
+                        }}
+                      >
+                        <span className="block truncate text-[11px] font-medium">{r.path}</span>
+                        <span className="block truncate text-[10px] opacity-60">{r.value}</span>
+                      </button>
+                    ))}
+                    {searchResults.length === 0 && (
+                      <p className="px-2 py-2 text-[11px] opacity-60">No matches.</p>
+                    )}
+                  </div>
+                )}
+
+                <select
+                  aria-label="Choose section to edit"
+                  className="eq-input w-full capitalize"
+                  value={currentSection}
+                  onChange={(event) => setActiveSection(event.target.value)}
+                >
+                  {visibleSections.map((key) => (
+                    <option key={key} value={key}>
+                      {key.replace(/([A-Z])/g, " $1")}
+                    </option>
+                  ))}
+                </select>
+
+                {currentSection === "images" ? (
+                  <div className="space-y-3">
+                    {SITE_IMAGE_SLOTS.map((slot) => (
+                      <div key={slot.key} className="rounded-xl border border-[var(--eq-border)] p-3">
+                        <p className="text-xs font-semibold">{slot.label}</p>
+                        <p className="mb-2 text-[11px] opacity-60">{slot.hint}</p>
+                        <ValueEditor
+                          path={["images", slot.key]}
+                          label={slot.key}
+                          value={(draft.images as Record<string, SiteBuilderValue>)?.[slot.key] ?? ""}
+                          canWrite={canWrite}
+                          onChange={handleChange}
+                          onNotice={setNotice}
+                        />
+                      </div>
+                    ))}
+
+                    {canReadSettings && (
+                      <div className="space-y-2 rounded-xl border border-[var(--eq-border)] p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-semibold">Drive media library</p>
+                          <button
+                            type="button"
+                            className="eq-btn-secondary px-2 py-1 text-[11px]"
+                            onClick={() =>
+                              void adminActions.fetchDriveStorage().then((result) => {
+                                if (result.ok && result.drive?.files) {
+                                  const imgs = result.drive.files.filter((f) =>
+                                    f.mimeType.startsWith("image/")
+                                  );
+                                  setMediaFiles(imgs);
+                                  setNotice(`Loaded ${imgs.length} images from Drive.`);
+                                } else {
+                                  setNotice(result.error || "Could not load Drive media.");
+                                }
+                              })
+                            }
+                          >
+                            <RefreshCw className="mr-1 inline h-3 w-3" /> Refresh
+                          </button>
+                        </div>
+                        <select
+                          className="eq-input w-full"
+                          value={targetSlot}
+                          onChange={(event) => setTargetSlot(event.target.value)}
+                        >
+                          {SITE_IMAGE_SLOTS.map((slot) => (
+                            <option key={slot.key} value={slot.key}>
+                              Assign to: {slot.label}
+                            </option>
+                          ))}
+                        </select>
+                        {mediaFiles.length === 0 ? (
+                          <p className="text-[11px] opacity-60">
+                            No Drive images loaded yet. Press Refresh.
+                          </p>
+                        ) : (
+                          <div className="space-y-1.5">
+                            {mediaFiles.map((file) => {
+                              const url = `/api/public/media/${file.id}`;
+                              return (
+                                <div
+                                  key={file.id}
+                                  className="flex items-center gap-2 rounded-lg border border-[var(--eq-border)] p-1.5"
+                                >
+                                  <img
+                                    src={resolveMediaUrl(url)}
+                                    alt={file.name}
+                                    className="h-9 w-9 shrink-0 rounded object-cover"
+                                  />
+                                  <p className="min-w-0 flex-1 truncate text-[11px] font-medium">
+                                    {file.name}
+                                  </p>
+                                  <button
+                                    type="button"
+                                    className="eq-btn-secondary px-2 py-1 text-[10px]"
+                                    disabled={!canWrite}
+                                    onClick={() => {
+                                      handleChange(["images", targetSlot], url);
+                                      setNotice(`Assigned to ${targetSlot}. Save to publish.`);
+                                    }}
+                                  >
+                                    Use
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="eq-btn-secondary px-2 py-1 text-[10px]"
+                                    onClick={() => void copyUrl(resolveMediaUrl(url))}
+                                  >
+                                    Copy
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <ValueEditor
+                    path={[currentSection]}
+                    label={currentSection}
+                    value={draft[currentSection] ?? ""}
+                    canWrite={canWrite}
+                    onChange={handleChange}
+                    onNotice={setNotice}
+                    depth={0}
+                    revealPath={focusPath?.path}
+                    focusToken={focusPath?.token}
+                  />
+                )}
+
+                <div className="space-y-2 border-t border-[var(--eq-border)] pt-3">
+                  <label className="eq-label" htmlFor="rebuild-webhook">
+                    Frontend rebuild webhook
+                  </label>
+                  <div className="flex gap-1.5">
+                    <input
+                      id="rebuild-webhook"
+                      className="eq-input min-w-0 flex-1"
+                      value={
+                        typeof draft.rebuildWebhookUrl === "string"
+                          ? draft.rebuildWebhookUrl
+                          : ""
+                      }
+                      disabled={!canWrite}
+                      placeholder="https://… rebuild hook"
+                      onChange={(event) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          rebuildWebhookUrl: event.target.value,
+                        }))
+                      }
+                    />
+                    {typeof draft.rebuildWebhookUrl === "string" &&
+                      draft.rebuildWebhookUrl && (
+                        <button
+                          type="button"
+                          className="eq-btn-secondary px-2.5 py-1.5 text-xs"
+                          onClick={() =>
+                            void copyUrl(draft.rebuildWebhookUrl as string)
+                          }
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </aside>
+        </div>
+      </section>
     </div>
   );
 }

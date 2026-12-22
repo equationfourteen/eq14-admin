@@ -28,7 +28,7 @@ export const metadata: Metadata = {
     apple: "/eq14.png",
   },
   description:
-    "Operations console for EQ14 Corporate Training, Corporate Canvas events, resource faculty network, and catalog publishing.",
+    "Operations console for EQ14 Corporate Training, Corporate Canvas events, resource faculty network, and site publishing.",
 };
 
 export default function RootLayout({

@@ -93,9 +93,9 @@ We work with organisations across India and international markets to bridge skil
 
 ## Live Pages & Divisions
 
-- [Home](https://equation14.com/): Overview of EQ14, About section (\`/#about\` — vision and mission), Corporate Training & Corporate Canvas divisions (\`/#divisions\`), FAQ (\`/#faq\`), and engagement pathways.
-- [Corporate Training](https://equation14.com/corporate-training/): 12 specialized corporate training programs — Leadership Development, Management Development, Communication Skills, Soft Skills, Technical Training, Sales Excellence, Team Collaboration, Workplace Productivity, Employee Development, AI and Digital Skills, Corporate Behavioral Training, and Industry Readiness Programs; two specialized practice tracks (\`#practice-tracks\`: CXO ETHOS with 9 executive focus areas and Corporate & Workforce Development with 12 workforce focus areas); and the 6-stage \`EQ14 Idea to Execute\` pipeline (\`#idea-to-execute\`: Ideate, Validate, Design, Develop, Execute, and Measure).
-- [Corporate Canvas](https://equation14.com/corporate-canvas/): Curated corporate events and experiences (\`#events-portfolio\`) across 5 verticals — Corporate Conferences & Business Gatherings, Corporate Planning & Leadership Retreats, Destination Retreats & Experiences, Employee Engagement & Team Experiences, and Brand & Business Experiences; a 9-phase End-to-End Event Management lifecycle (from Event Conceptualisation & Creative Planning through On-Ground Event Execution and Post-Event Closure); 12 structured business strategy canvases (\`#canvas-explorer\`: Business Model Canvas, Value Proposition Canvas, Startup Canvas, Innovation Canvas, Product Strategy Canvas, Marketing Canvas, Customer Experience Canvas, Leadership Canvas, Employee Development Canvas, AI Transformation Canvas, Project Execution Canvas, and Event Planning Canvas) with a cross-link to \`/corporate-training/#idea-to-execute\`; and the 5-stage \`Assess, Design, Deliver, Evaluate, and Improve\` engagement methodology (\`#delivery-methodology\`).
+- [Home](https://equation14.com/): Overview of EQ14, About section (\`/#about\` — Who We Are, Latest Updates & Henri Fayol's 14 Principles), Corporate Training & Corporate Canvas divisions (\`/#divisions\`), FAQ (\`/#faq\`), and engagement pathways.
+- [Corporate Training](https://equation14.com/corporate-training/): 16 specialized corporate training programs — Artificial Intelligence, Compliance, Content Development, Diversity, Equity and Inclusion, IT and Technical Training, Leadership, Learning Services and Outsourcing, Learning Technologies, Measurement and Analytics, Onboarding, Performance Management, Personalization and Learning Pathways, Professional Development, Sales, Strategy, Alignment and Planning, and Workforce Development; two specialized practice tracks (\`#practice-tracks\`: CXO ETHOS with 9 executive focus areas and Corporate & Workforce Development with 12 workforce focus areas); and the 5-stage \`Assess, Design, Deliver, Evaluate, and Improve\` engagement methodology (\`#delivery-methodology\`).
+- [Corporate Canvas](https://equation14.com/corporate-canvas/): Curated corporate events and experiences (\`#events-portfolio\`) across 5 verticals — Corporate Conferences & Business Gatherings, Corporate Planning & Leadership Retreats, Destination Retreats & Experiences, Employee Engagement & Team Experiences, and Brand & Business Experiences; and the 5-stage \`EQ14 Idea to Execute\` pipeline (\`#idea-to-execute\`: Ideate, Design, Validate, Develop, and Execute).
 - [Contact & Inquiries](https://equation14.com/contact/): Corporate training inquiry desk (\`?intent=industry\` or \`?division=training\`), Corporate Canvas event and strategy inquiries (\`?intent=event&division=events\` or \`?division=canvas\`), resource person / expert network applications (\`?intent=resource\`), and direct contact messages.
 
 ## Governance & Machine-Readable Endpoints
@@ -137,10 +137,10 @@ export const DEFAULT_SEO_CONFIG: SeoConfig = {
       label: "Corporate Training",
       title: "EQ14 Corporate Training",
       description:
-        "Develop People. Build Potential. Drive Performance. Transform workplace capabilities through EQ14 Corporate Training—12 specialized programs, CXO ETHOS and Workforce Development tracks, and the Idea to Execute pipeline.",
+        "Develop People. Build Potential. Drive Performance. Transform workplace capabilities through EQ14 Corporate Training—16 specialized programs, CXO ETHOS and Workforce Development tracks, and our 5-stage engagement methodology.",
       ogTitle: "EQ14 Corporate Training | EQ14",
       ogDescription:
-        "12 specialized corporate training programs, CXO ETHOS executive track, Workforce Development track, and Idea to Execute pipeline.",
+        "16 specialized corporate training programs, CXO ETHOS executive track, Workforce Development track, and 5-stage engagement methodology.",
       ogImage: "/images/training-workshop.webp",
       indexable: true,
       follow: true,
@@ -160,10 +160,10 @@ export const DEFAULT_SEO_CONFIG: SeoConfig = {
       label: "Corporate Canvas",
       title: "EQ14 Corporate Canvas",
       description:
-        "Conceptualising Experiences. Creating Connections. Delivering Impact. Corporate conferences, leadership and destination retreats, brand experiences, 9-phase event management, and 12 structured business strategy canvases.",
+        "Conceptualising Experiences. Creating Connections. Delivering Impact. Corporate conferences, leadership and destination retreats, brand experiences, and the 5-stage Idea to Execute framework.",
       ogTitle: "EQ14 Corporate Canvas | EQ14",
       ogDescription:
-        "Corporate conferences, leadership & destination retreats, 9-phase event management, and 12 strategic business canvases.",
+        "Corporate conferences, leadership & destination retreats, brand experiences, and Idea to Execute.",
       ogImage: "/images/canvas-events-hero.jpg",
       indexable: true,
       follow: true,
@@ -263,7 +263,7 @@ export const DEFAULT_SEO_CONFIG: SeoConfig = {
           {
             question: "What does EQ14 do and what are its two divisions?",
             answer:
-              "EQ14 is a corporate learning and development organisation focused on strengthening professional capabilities and organisational performance through two divisions: EQ14 Corporate Training for workforce learning, leadership cohorts, communication, and AI skills; and EQ14 Corporate Canvas for corporate conferences, leadership and destination retreats, brand experiences, and structured business canvases.",
+              "EQ14 is a corporate learning and development organisation focused on strengthening professional capabilities and organisational performance through two divisions: EQ14 Corporate Training for workforce learning, leadership cohorts, communication, and AI skills; and EQ14 Corporate Canvas for corporate conferences, leadership and destination retreats, brand experiences, and Idea to Execute.",
           },
           {
             question: "Where is EQ14 located and which markets does it serve?",
@@ -281,13 +281,13 @@ export const DEFAULT_SEO_CONFIG: SeoConfig = {
         eyebrow: "Training questions",
         heading: "Questions about EQ14 Corporate Training",
         subheading:
-          "Key details on our twelve training domains, specialized practice tracks, and Idea to Execute pipeline.",
+          "Key details on our sixteen training domains, specialized practice tracks, and five-stage engagement methodology.",
         path: "/corporate-training/",
         items: [
           {
             question: "Which capability domains does EQ14 Corporate Training cover?",
             answer:
-              "EQ14 Corporate Training covers twelve specialized corporate training programs: Leadership Development, Management Development, Communication Skills, Soft Skills, Technical Training, Sales Excellence, Team Collaboration, Workplace Productivity, Employee Development, AI and Digital Skills, Corporate Behavioral Training, and Industry Readiness Programs.",
+              "EQ14 Corporate Training covers sixteen specialized corporate training programs: Artificial Intelligence, Compliance, Content Development, Diversity, Equity and Inclusion, IT and Technical Training, Leadership, Learning Services and Outsourcing, Learning Technologies, Measurement and Analytics, Onboarding, Performance Management, Personalization and Learning Pathways, Professional Development, Sales, Strategy, Alignment and Planning, and Workforce Development.",
           },
           {
             question: "What are the two practice tracks in EQ14 Corporate Training?",
@@ -295,9 +295,9 @@ export const DEFAULT_SEO_CONFIG: SeoConfig = {
               "The division is organized into two specialized practice tracks: CXO ETHOS for executive and C-suite development across nine focus areas including strategic leadership, coaching, governance, and AI transformation; and Corporate & Workforce Development for employee teams across twelve focus areas spanning communication, soft skills, sales, productivity, and digital literacy.",
           },
           {
-            question: "How does the EQ14 Idea to Execute pipeline work?",
+            question: "How does EQ14 structure Corporate Training delivery from assessment to impact?",
             answer:
-              "EQ14 Idea to Execute is a six-stage framework moving concepts from Ideate and Validate through Design, Develop, Execute, and Measure. Each stage pairs structured activities with canvas tools such as the Innovation Canvas, Value Proposition Canvas, Business Model Canvas, Customer Experience Canvas, AI Transformation Canvas, and Project Execution Canvas.",
+              "Corporate Training engagements follow a five-stage engagement methodology—Assess, Design, Deliver, Evaluate, and Improve—moving from stakeholder interviews and skill-gap diagnostics to tailored program blueprinting, facilitated cohorts, workplace application evaluation, and continuous improvement.",
           },
           {
             question: "How can an organisation request a customised training cohort?",
@@ -310,7 +310,7 @@ export const DEFAULT_SEO_CONFIG: SeoConfig = {
         eyebrow: "Corporate Canvas questions",
         heading: "Questions about EQ14 Corporate Canvas",
         subheading:
-          "How EQ14 plans end-to-end corporate events, destination retreats, strategic canvases, and delivery stages.",
+          "How EQ14 plans corporate events, destination retreats, brand experiences, and the Idea to Execute pipeline.",
         path: "/corporate-canvas/",
         items: [
           {
@@ -319,19 +319,14 @@ export const DEFAULT_SEO_CONFIG: SeoConfig = {
               "EQ14 Corporate Canvas delivers five event and experience verticals across India and international markets: Corporate Conferences & Business Gatherings, Corporate Planning & Leadership Retreats, Destination Retreats & Experiences, Employee Engagement & Team Experiences, and Brand & Business Experiences including product launches and activations.",
           },
           {
-            question: "What is included in EQ14's End-to-End Event Management?",
+            question: "How does the EQ14 Idea to Execute pipeline work?",
             answer:
-              "The nine-phase event lifecycle covers event conceptualisation and creative planning, destination and venue selection, design, production and branding, travel, logistics and hospitality management, accommodation and guest management, speaker and facilitator coordination, technical and audio-visual management, on-ground execution, and post-event closure.",
+              "EQ14 Idea to Execute is a five-stage framework moving concepts from Ideate and Design through Validate, Develop, and Execute to turn ideas into live execution.",
           },
           {
-            question: "What are the twelve frameworks in the Strategic Corporate Canvas Explorer?",
+            question: "How can organisations plan a custom event or retreat with EQ14 Corporate Canvas?",
             answer:
-              "The explorer organizes twelve structured canvases across four categories: Foundation (Business Model, Value Proposition, Startup), Growth & Market (Innovation, Product Strategy, Marketing, Customer Experience), Organization & AI (Leadership, Employee Development, AI Transformation), and Execution (Project Execution, Event Planning).",
-          },
-          {
-            question: "What methodology guides EQ14 Corporate Canvas engagements?",
-            answer:
-              "Corporate Canvas engagements follow a five-stage delivery cycle—Assess, Design, Deliver, Evaluate, and Improve—moving from stakeholder interviews and skill-gap or context diagnostics to custom program blueprinting, facilitated delivery, cohort or engagement evaluation, and continuous improvement.",
+              "Organisations can share event objectives, attendee profile, destination preferences, and timelines through the Corporate Canvas inquiry desk (/contact/?intent=event&division=events) to receive a curated experience concept and execution plan.",
           },
         ],
       },
