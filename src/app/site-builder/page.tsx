@@ -46,6 +46,8 @@ const IMAGE_DEFAULTS: Record<string, string> = {
   canvasCard: "/images/canvas-events-hero-sm.webp",
   canvasRetreat: "/images/canvas-retreat-spotlight.jpg",
   trainingWorkshop: "/images/training-workshop-sm.webp",
+  contactTrainingImage: "/corporate_training.webp",
+  contactEventImage: "/plan-event.webp",
   ogDefault: "/eq14-logo.webp",
 };
 

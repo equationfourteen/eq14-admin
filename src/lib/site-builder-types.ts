@@ -37,6 +37,16 @@ export const SITE_IMAGE_SLOTS: SiteImageSlot[] = [
     label: "Training workshop image",
     hint: "Training section visuals",
   },
+  {
+    key: "contactTrainingImage",
+    label: "Contact training image",
+    hint: "Contact page aside visual for training inquiries",
+  },
+  {
+    key: "contactEventImage",
+    label: "Contact event image",
+    hint: "Contact page aside visual for event inquiries",
+  },
   { key: "ogDefault", label: "Default OG image", hint: "Social sharing fallback" },
 ];
 
