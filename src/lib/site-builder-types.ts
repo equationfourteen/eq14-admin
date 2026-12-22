@@ -69,6 +69,7 @@ export function isImageField(key: string): boolean {
     lower.endsWith("image") ||
     lower.endsWith("photo") ||
     lower === "logo" ||
-    lower === "poster"
+    lower === "poster" ||
+    lower.includes("video")
   );
 }

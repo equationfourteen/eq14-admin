@@ -843,7 +843,7 @@ function ImageValueEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const stringValue = typeof value === "string" ? value : "";
-  const isVideo = /\.mp4(?:$|\?)/i.test(stringValue) || /video/i.test(label);
+  const isVideo = /\.(mp4|webm|mov|ogv)(?:$|\?)/i.test(stringValue) || /video/i.test(label);
   const showPreview = Boolean(stringValue) && !isVideo;
 
   const handleUpload = async (file: File | undefined) => {
@@ -891,7 +891,7 @@ function ImageValueEditor({
           <input
             type="file"
             hidden
-            accept={isVideo ? "video/mp4" : "image/jpeg,image/png,image/webp,image/gif,image/avif"}
+            accept={isVideo ? "video/mp4,video/webm,video/quicktime,video/ogg" : "image/jpeg,image/png,image/webp,image/gif,image/avif"}
             disabled={!canWrite || busy}
             onChange={(event) => void handleUpload(event.target.files?.[0])}
           />
