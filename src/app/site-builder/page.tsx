@@ -439,12 +439,14 @@ function PreviewInspectorPanel({
                         className={`eq-input w-full ${isSelectedField ? "ring-2 ring-[var(--eq-accent)]" : ""}`}
                       />
                     )}
-                    <ColorizeControl
-                      fieldId={`insp-${key}`}
-                      value={strVal}
-                      disabled={!canWrite}
-                      onChange={(next) => onChangePath(fieldPath, next)}
-                    />
+                    {key !== "href" && (
+                      <ColorizeControl
+                        fieldId={`insp-${key}`}
+                        value={strVal}
+                        disabled={!canWrite}
+                        onChange={(next) => onChangePath(fieldPath, next)}
+                      />
+                    )}
                   </div>
                 );
               })}
@@ -990,12 +992,14 @@ function ValueEditor(props: EditorProps) {
           onChange={(event) => onChange(path, event.target.value)}
         />
       )}
-      <ColorizeControl
-        fieldId={fieldId}
-        value={text}
-        disabled={!canWrite}
-        onChange={(next) => onChange(path, next)}
-      />
+      {label !== "href" && (
+        <ColorizeControl
+          fieldId={fieldId}
+          value={text}
+          disabled={!canWrite}
+          onChange={(next) => onChange(path, next)}
+        />
+      )}
     </div>
   );
 }
