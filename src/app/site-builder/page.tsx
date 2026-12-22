@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
+  Download,
   Eraser,
   ExternalLink,
   Image as ImageIcon,
@@ -584,6 +585,73 @@ function hasColorTokens(text: string): boolean {
 
 function stripColorTokens(text: string): string {
   return text.replace(/\{c:#[0-9a-fA-F]{3,8}\}|\{\/c\}/g, "");
+}
+
+function flattenConfig(
+  value: SiteBuilderValue | undefined,
+  path: Path = [],
+  out: Array<{ path: string; value: string }> = []
+): Array<{ path: string; value: string }> {
+  if (value === null || value === undefined) return out;
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    if (path.length > 0) out.push({ path: path.join("."), value: String(value) });
+    return out;
+  }
+  if (Array.isArray(value)) {
+    value.forEach((item, index) =>
+      flattenConfig(item as SiteBuilderValue, [...path, index], out)
+    );
+    return out;
+  }
+  for (const [key, child] of Object.entries(value)) {
+    flattenConfig(child as SiteBuilderValue, [...path, key], out);
+  }
+  return out;
+}
+
+function csvEscape(raw: string): string {
+  return `"${String(raw).replace(/"/g, '""')}"`;
+}
+
+function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let inQuotes = false;
+  const input = text.replace(/^\uFEFF/, "");
+  for (let i = 0; i < input.length; i += 1) {
+    const ch = input[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (input[i + 1] === '"') {
+          cell += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cell += ch;
+      }
+      continue;
+    }
+    if (ch === '"') inQuotes = true;
+    else if (ch === ",") {
+      row.push(cell);
+      cell = "";
+    } else if (ch === "\n") {
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = "";
+    } else if (ch !== "\r") {
+      cell += ch;
+    }
+  }
+  if (cell.length > 0 || row.length > 0) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return rows;
 }
 
 function ColorizeControl({
@@ -1363,6 +1431,75 @@ export default function SiteBuilderPage() {
     }
   };
 
+  const exportCsv = () => {
+    const entries = flattenConfig(draft as SiteBuilderValue).filter(
+      (entry) => !entry.path.startsWith("rebuildWebhookUrl")
+    );
+    const csv = ["path,value", ...entries.map((entry) => `${csvEscape(entry.path)},${csvEscape(entry.value)}`)].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `eq14-site-content-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    setNotice(`Exported ${entries.length} content fields. Edit in Excel / Google Sheets, then import the CSV back.`);
+  };
+
+  const importCsv = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const rows = parseCsv(await file.text());
+      if (rows.length === 0) {
+        setNotice("CSV is empty.");
+        return;
+      }
+      const header = (rows[0] || []).map((cell) => cell.trim().toLowerCase());
+      const pathIdx = header.indexOf("path");
+      const valueIdx = header.indexOf("value");
+      if (pathIdx < 0 || valueIdx < 0) {
+        setNotice('CSV needs "path" and "value" columns. Use Export CSV first.');
+        return;
+      }
+      let next: SiteBuilderConfig = cloneValue(draft);
+      let applied = 0;
+      let skipped = 0;
+      for (const row of rows.slice(1)) {
+        const rawPath = (row[pathIdx] ?? "").trim();
+        if (!rawPath) continue;
+        const path = rawPath.split(".").map((part) => (/^\d+$/.test(part) ? Number(part) : part));
+        const existing = getAtPath(next, path);
+        const rawValue = row[valueIdx] ?? "";
+        if (typeof existing === "string") {
+          if (existing !== rawValue) {
+            next = setAtPath(next, path, rawValue);
+            applied += 1;
+          }
+        } else if (typeof existing === "number") {
+          const num = Number(rawValue);
+          if (Number.isFinite(num) && num !== existing) {
+            next = setAtPath(next, path, num);
+            applied += 1;
+          }
+        } else if (typeof existing === "boolean") {
+          const bool = rawValue.trim().toLowerCase() === "true";
+          if (bool !== existing) {
+            next = setAtPath(next, path, bool);
+            applied += 1;
+          }
+        } else {
+          skipped += 1;
+        }
+      }
+      setDraft(next);
+      setNotice(
+        `Imported ${applied} changed field(s)${skipped ? `, skipped ${skipped} unknown path(s)` : ""}. Review, then Save & publish.`
+      );
+    } catch {
+      setNotice("Could not read that CSV file.");
+    }
+  };
+
   const copyUrl = async (url: string) => {
     try {
       await navigator.clipboard.writeText(url);
@@ -1382,10 +1519,28 @@ export default function SiteBuilderPage() {
           </h1>
           <p className="mt-1 text-xs opacity-70 sm:text-sm">
             Click any heading, paragraph, link, card, FAQ, or image in the Live Preview to edit or delete it on the side.
+            To edit everything in Excel or Google Sheets, use Export CSV, edit the sheet, then Import CSV and Save.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="eq-chip">{dbStatus}</span>
+          <button type="button" className="eq-btn-secondary px-3 py-2 text-xs" onClick={exportCsv}>
+            <Download className="mr-1.5 inline h-3.5 w-3.5" />
+            Export CSV
+          </button>
+          <label className="eq-btn-secondary inline-flex cursor-pointer items-center px-3 py-2 text-xs">
+            <Upload className="mr-1.5 inline h-3.5 w-3.5" />
+            Import CSV
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              hidden
+              onChange={(event) => {
+                void importCsv(event.target.files?.[0]);
+                event.target.value = "";
+              }}
+            />
+          </label>
           <button
             type="button"
             className="eq-btn-secondary px-3 py-2 text-xs"

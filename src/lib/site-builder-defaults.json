@@ -728,7 +728,65 @@
     "fayolSection": {
       "headingPrefix": "Henri Fayol's",
       "headingHighlight": "14 Principles",
-      "subheading": "Foundational management principles shaping people, structure, and execution"
+      "subheading": "Foundational management principles shaping people, structure, and execution",
+      "principles": [
+        {
+          "step": "01",
+          "title": "Division of Work"
+        },
+        {
+          "step": "02",
+          "title": "Authority and Responsibility"
+        },
+        {
+          "step": "03",
+          "title": "Discipline"
+        },
+        {
+          "step": "04",
+          "title": "Unity of Command"
+        },
+        {
+          "step": "05",
+          "title": "Unity of Direction"
+        },
+        {
+          "step": "06",
+          "title": "Subordination of Individual Interests to the General Interest"
+        },
+        {
+          "step": "07",
+          "title": "Remuneration"
+        },
+        {
+          "step": "08",
+          "title": "Centralization"
+        },
+        {
+          "step": "09",
+          "title": "Scalar Chain"
+        },
+        {
+          "step": "10",
+          "title": "Order"
+        },
+        {
+          "step": "11",
+          "title": "Equity"
+        },
+        {
+          "step": "12",
+          "title": "Stability of Tenure of Personnel"
+        },
+        {
+          "step": "13",
+          "title": "Initiative"
+        },
+        {
+          "step": "14",
+          "title": "Esprit de Corps"
+        }
+      ]
     },
     "trainingSections": {
       "heroBadge": "Division 01 · EQ14 Corporate Training",
