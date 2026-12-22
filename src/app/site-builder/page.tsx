@@ -132,8 +132,12 @@ function setAtPath(root: SiteBuilderConfig, path: Path, value: SiteBuilderValue)
   for (let i = 0; i < path.length - 1; i += 1) {
     const part = path[i];
     const current = node[part];
-    if (current === null || typeof current !== "object") return root;
-    node[part] = cloneValue(current);
+    if (current === null || typeof current !== "object") {
+      if (Array.isArray(node)) return root;
+      node[part] = {};
+    } else {
+      node[part] = cloneValue(current);
+    }
     node = node[part] as Record<string | number, SiteBuilderValue>;
   }
   node[path[path.length - 1]] = value;
@@ -420,25 +424,14 @@ function PreviewInspectorPanel({
                       <span>{key.replace(/([A-Z])/g, " $1")}</span>
                       {isSelectedField && <span className="text-[10px]">Clicked</span>}
                     </label>
-                    {isLong ? (
-                      <textarea
-                        id={`insp-${key}`}
-                        rows={3}
-                        disabled={!canWrite}
-                        value={strVal}
-                        onChange={(e) => onChangePath(fieldPath, e.target.value)}
-                        className={`eq-input w-full ${isSelectedField ? "ring-2 ring-[var(--eq-accent)]" : ""}`}
-                      />
-                    ) : (
-                      <input
-                        id={`insp-${key}`}
-                        type="text"
-                        disabled={!canWrite}
-                        value={strVal}
-                        onChange={(e) => onChangePath(fieldPath, e.target.value)}
-                        className={`eq-input w-full ${isSelectedField ? "ring-2 ring-[var(--eq-accent)]" : ""}`}
-                      />
-                    )}
+                    <StableTextEditor
+                      key={`${key}-${isLong}`}
+                      id={`insp-${key}`}
+                      value={strVal}
+                      disabled={!canWrite}
+                      onChange={(next) => onChangePath(fieldPath, next)}
+                      className={`eq-input w-full ${isSelectedField ? "ring-2 ring-[var(--eq-accent)]" : ""}`}
+                    />
                     {key !== "href" && (
                       <ColorizeControl
                         fieldId={`insp-${key}`}
@@ -457,25 +450,16 @@ function PreviewInspectorPanel({
               {leafKey === "" ? "Value" : leafKey.replace(/([A-Z])/g, " $1")}
             </label>
             {typeof leafValue === "string" ? (
-              leafValue.length > 75 || leafValue.includes("\n") ? (
-                <textarea
-                  id="insp-primary-text"
-                  rows={4}
-                  disabled={!canWrite}
-                  value={leafValue}
-                  onChange={(e) => onChangePath(parsedPath, e.target.value)}
-                  className="eq-input w-full ring-2 ring-[var(--eq-accent)]"
-                />
-              ) : (
-                <input
-                  id="insp-primary-text"
-                  type="text"
-                  disabled={!canWrite}
-                  value={leafValue}
-                  onChange={(e) => onChangePath(parsedPath, e.target.value)}
-                  className="eq-input w-full ring-2 ring-[var(--eq-accent)]"
-                />
-              )
+              <StableTextEditor
+                key={selection.path}
+                id="insp-primary-text"
+                value={leafValue}
+                disabled={!canWrite}
+                onChange={(next) => onChangePath(parsedPath, next)}
+                className="eq-input w-full ring-2 ring-[var(--eq-accent)]"
+                rows={4}
+                multilineThreshold={75}
+              />
             ) : (
               <div className="rounded-lg border border-dashed border-[var(--eq-border)] p-3 text-xs opacity-70">
                 <p>Item was removed or modified. Select another element or edit it in the section form.</p>
@@ -667,6 +651,50 @@ function ColorizeControl({
       </button>
       <span className="text-[10px] opacity-50">select a word to color only it</span>
     </div>
+  );
+}
+
+function StableTextEditor({
+  id,
+  value,
+  disabled,
+  onChange,
+  className,
+  rows = 3,
+  multilineThreshold = 90,
+}: {
+  id: string;
+  value: string;
+  disabled?: boolean;
+  onChange: (next: string) => void;
+  className?: string;
+  rows?: number;
+  multilineThreshold?: number;
+}) {
+  const [multiline] = useState(
+    () => value.length > multilineThreshold || value.includes("\n")
+  );
+  if (multiline) {
+    return (
+      <textarea
+        id={id}
+        rows={rows}
+        disabled={disabled}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className={className}
+      />
+    );
+  }
+  return (
+    <input
+      id={id}
+      type="text"
+      disabled={disabled}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      className={className}
+    />
   );
 }
 
@@ -882,7 +910,7 @@ function ValueEditor(props: EditorProps) {
               onChange={(event) =>
                 onChange(
                   path,
-                  event.target.value.split("\n").map((line) => line.trim())
+                  event.target.value.split("\n")
                 )
               }
             />
@@ -891,7 +919,7 @@ function ValueEditor(props: EditorProps) {
               value={value.join("\n")}
               disabled={!canWrite}
               onChange={(next) =>
-                onChange(path, next.split("\n").map((line) => line.trim()))
+                onChange(path, next.split("\n"))
               }
             />
           </>
@@ -1038,7 +1066,12 @@ function ValueEditor(props: EditorProps) {
     );
   }
   const text = typeof value === "string" ? value : "";
-  const multiline = text.length > 90 || /\n/.test(text) || /copy|description|answer|summary|statement/i.test(label);
+  // Decide the control type once per field mount so typing cannot swap
+  // <input> for <textarea> and drop focus mid-edit.
+  const [multilineByValue] = useState(
+    () => text.length > 90 || text.includes("\n")
+  );
+  const multiline = multilineByValue || /copy|description|answer|summary|statement/i.test(label);
   return (
     <div className="space-y-1.5">
       <label className="eq-label" htmlFor={fieldId}>
@@ -1119,6 +1152,27 @@ export default function SiteBuilderPage() {
   const [previewEditMode, setPreviewEditMode] = useState(true);
   const [selectedTarget, setSelectedTarget] = useState<PreviewSelection | null>(null);
   const [lastEdit, setLastEdit] = useState<{ path: string; previousValue: SiteBuilderValue } | null>(null);
+  const [textOrigins, setTextOrigins] = useState<Record<string, string>>(() => {
+    if (typeof window === "undefined") return {};
+    try {
+      return JSON.parse(window.localStorage.getItem("eq14-sb-text-origins") || "{}") as Record<string, string>;
+    } catch {
+      return {};
+    }
+  });
+  const rememberTextOrigin = (path: string, originalText: string) => {
+    if (!path || !originalText) return;
+    setTextOrigins((prev) => {
+      if (prev[path] === originalText) return prev;
+      const next = { ...prev, [path]: originalText };
+      try {
+        window.localStorage.setItem("eq14-sb-text-origins", JSON.stringify(next));
+      } catch {
+        // Storage may be unavailable; keep the in-memory map.
+      }
+      return next;
+    });
+  };
   const [previewPath, setPreviewPath] = useState("/");
   const [previewNonce, setPreviewNonce] = useState(0);
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -1163,12 +1217,13 @@ export default function SiteBuilderPage() {
         baselineDefaults: siteBuilderDefaults,
         publishedBaseline: siteBuilder,
         lastEdit,
+        textOrigins,
         editMode: previewEditMode,
         selectedPath: selectedTarget?.path ?? "",
       },
       targetOrigin
     );
-  }, [previewEditMode, draft, selectedTarget, lastEdit, siteBuilder]);
+  }, [previewEditMode, draft, selectedTarget, lastEdit, textOrigins, siteBuilder]);
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
@@ -1176,7 +1231,7 @@ export default function SiteBuilderPage() {
       if (previewOrigin && !sameSiteOrigin(event.origin, previewOrigin)) return;
       actualPreviewOriginRef.current = event.origin;
       const data = event.data as
-        | { type?: string; path?: string; contextPath?: string; section?: string; label?: string; kind?: string }
+        | { type?: string; path?: string; contextPath?: string; section?: string; label?: string; kind?: string; originalText?: string }
         | null;
       if (!data?.type) return;
 
@@ -1188,6 +1243,7 @@ export default function SiteBuilderPage() {
             baselineDefaults: siteBuilderDefaults,
             publishedBaseline: siteBuilder,
             lastEdit,
+            textOrigins,
             editMode: previewEditMode,
             selectedPath: selectedTarget?.path ?? "",
           },
@@ -1197,6 +1253,7 @@ export default function SiteBuilderPage() {
       }
 
       if (data.type === "EQ14_SB_SELECT" && data.path) {
+        if (data.originalText) rememberTextOrigin(data.path, data.originalText);
         const nextSelection: PreviewSelection = {
           path: data.path,
           contextPath: data.contextPath || "",
@@ -1214,7 +1271,7 @@ export default function SiteBuilderPage() {
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [previewOrigin, draft, previewEditMode, selectedTarget, lastEdit, siteBuilder]);
+  }, [previewOrigin, draft, previewEditMode, selectedTarget, lastEdit, textOrigins, siteBuilder]);
 
   const sectionKeys = useMemo(() => {
     const keys = Object.keys(draft).filter((key) => key !== "rebuildWebhookUrl");
@@ -1225,23 +1282,39 @@ export default function SiteBuilderPage() {
     });
   }, [draft]);
 
+  // Keep sections visible while editing: match against the live draft OR the
+  // last published snapshot, so changing a value does not remove it from search.
   const visibleSections = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return sectionKeys.filter((key) => !q || sectionMatches(draft[key] ?? "", q));
-  }, [draft, query, sectionKeys]);
+    if (!q) return sectionKeys;
+    const published = siteBuilder as SiteBuilderConfig;
+    return sectionKeys.filter(
+      (key) => sectionMatches(draft[key] ?? "", q) || sectionMatches(published?.[key] ?? "", q)
+    );
+  }, [draft, siteBuilder, query, sectionKeys]);
 
   const searchResults = useMemo(() => {
     const q = query.trim();
     if (!q) return [] as { section: string; path: string; value: string }[];
+    const published = siteBuilder as SiteBuilderConfig;
     const out: { section: string; path: string; value: string }[] = [];
+    const seen = new Set<string>();
     for (const key of sectionKeys) {
       for (const m of collectMatches(draft[key] ?? "", q, [key])) {
+        if (seen.has(m.path)) continue;
+        seen.add(m.path);
+        out.push({ section: key, path: m.path, value: m.value });
+        if (out.length >= 40) return out;
+      }
+      for (const m of collectMatches(published?.[key] ?? "", q, [key])) {
+        if (seen.has(m.path)) continue;
+        seen.add(m.path);
         out.push({ section: key, path: m.path, value: m.value });
         if (out.length >= 40) return out;
       }
     }
     return out;
-  }, [draft, query, sectionKeys]);
+  }, [draft, siteBuilder, query, sectionKeys]);
 
   const currentSection = visibleSections.includes(activeSection)
     ? activeSection
@@ -1626,6 +1699,7 @@ export default function SiteBuilderPage() {
                   </div>
                 ) : (
                   <ValueEditor
+                    key={currentSection}
                     path={[currentSection]}
                     label={currentSection}
                     value={draft[currentSection] ?? ""}
