@@ -45,15 +45,26 @@ const IMAGE_DEFAULTS: Record<string, string> = {
 
 const SECTION_PRIORITY = [
   "images",
+  "ui",
   "heroContent",
   "siteConfig",
   "primaryNavigation",
   "footerColumns",
   "faqContent",
   "corporateTrainingData",
-  "corporateCanvasData",
   "corporateTrainingExtendedData",
+  "corporateCanvasData",
   "corporateCanvasEventsData",
+];
+
+const PREVIEW_ROUTES = [
+  { label: "Home", path: "/" },
+  { label: "Corporate Training", path: "/corporate-training" },
+  { label: "Corporate Canvas", path: "/corporate-canvas" },
+  { label: "Contact", path: "/contact" },
+  { label: "Docs", path: "/docs" },
+  { label: "Privacy", path: "/privacy" },
+  { label: "Cookies", path: "/cookies" },
 ];
 
 function cloneValue<T>(value: T): T {
@@ -128,6 +139,65 @@ function sectionMatches(value: SiteBuilderValue, query: string): boolean {
   return String(value).toLowerCase().includes(query);
 }
 
+function collectMatches(value: SiteBuilderValue, query: string, path: Path = [], out: { path: string; value: string }[] = []): { path: string; value: string }[] {
+  if (!query) return out;
+  const q = query.toLowerCase();
+  if (typeof value === "string") { if (value.toLowerCase().includes(q)) out.push({ path: path.join("."), value: value.slice(0, 120) }); return out; }
+  if (typeof value === "number" || typeof value === "boolean") { if (String(value).toLowerCase().includes(q)) out.push({ path: path.join("."), value: String(value) }); return out; }
+  if (Array.isArray(value)) { value.forEach((item, i) => collectMatches(item, query, [...path, i], out)); return out; }
+  if (value && typeof value === "object") {
+    for (const [k, child] of Object.entries(value)) {
+      const childPath = [...path, k];
+      const v = typeof child === "string" ? child.slice(0, 120) : ("[" + (Array.isArray(child) ? "list" : typeof child) + "]");
+      if (k.toLowerCase().includes(q)) out.push({ path: childPath.join("."), value: v });
+      collectMatches(child as SiteBuilderValue, query, childPath, out);
+    }
+  }
+  return out;
+}
+
+function collectTextEdits(
+  base: SiteBuilderValue | undefined,
+  next: SiteBuilderValue | undefined,
+  out: Array<[string, string]> = []
+): Array<[string, string]> {
+  if (typeof base === "string" && typeof next === "string" && base !== next && base.length > 3 && next.trim()) {
+    out.push([base, next]);
+    return out;
+  }
+  if (base && next && typeof base === "object" && typeof next === "object" && !Array.isArray(base) && !Array.isArray(next)) {
+    for (const [key, child] of Object.entries(next as Record<string, SiteBuilderValue>)) {
+      collectTextEdits((base as Record<string, SiteBuilderValue>)[key], child, out);
+    }
+  }
+  return out;
+}
+
+function applyDraftPreview(frame: HTMLIFrameElement, edits: Array<[string, string]>) {
+  if (!edits.length) return;
+  try {
+    const doc = frame.contentDocument;
+    if (!doc?.body) return;
+    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+    const nodes: Text[] = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode as Text);
+    for (const node of nodes) {
+      const text = node.textContent || "";
+      for (const [from, to] of edits) {
+        if (text === from) {
+          node.textContent = to;
+          break;
+        }
+        if (text.includes(from)) {
+          node.textContent = text.split(from).join(to);
+        }
+      }
+    }
+  } catch {
+    // Cross-origin preview: the published site renders as-is.
+  }
+}
+
 interface EditorProps {
   path: Path;
   label: string;
@@ -136,6 +206,8 @@ interface EditorProps {
   onChange: (path: Path, value: SiteBuilderValue) => void;
   onNotice: (message: string) => void;
   depth?: number;
+  revealPath?: string;
+  focusToken?: number;
 }
 
 function ImageValueEditor({
@@ -145,7 +217,9 @@ function ImageValueEditor({
   canWrite,
   onChange,
   onNotice,
-}: Omit<EditorProps, "depth">) {
+  fieldId,
+  highlight = "",
+}: Omit<EditorProps, "depth"> & { fieldId?: string; highlight?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const stringValue = typeof value === "string" ? value : "";
@@ -204,7 +278,8 @@ function ImageValueEditor({
         </label>
       </div>
       <input
-        className="eq-input w-full"
+        id={fieldId}
+        className={`eq-input w-full${highlight}`}
         value={stringValue}
         disabled={!canWrite}
         placeholder="/images/… or /api/public/media/…"
@@ -220,14 +295,30 @@ function ImageValueEditor({
 }
 
 function ValueEditor(props: EditorProps) {
-  const { path, label, value, canWrite, onChange, onNotice, depth = 0 } = props;
+  const { path, label, value, canWrite, onChange, onNotice, depth = 0, revealPath, focusToken } = props;
   const [expanded, setExpanded] = useState(depth < 2);
+  const currentPath = pathLabel(path);
+  const isOnRevealPath = Boolean(revealPath && (revealPath === currentPath || revealPath.startsWith(`${currentPath}.`)));
+  const isFocusedField = revealPath === currentPath;
+
+  useEffect(() => {
+    if (isOnRevealPath) setExpanded(true);
+  }, [isOnRevealPath, focusToken]);
+
+  useEffect(() => {
+    if (!isFocusedField || !focusToken) return;
+    const fieldId = `sb-${currentPath.replace(/[^a-zA-Z0-9]/g, "-")}`;
+    const el = document.getElementById(fieldId);
+    if (!el) return;
+    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    el.focus({ preventScroll: true });
+  }, [isFocusedField, focusToken, currentPath]);
 
   if (isImageField(label) || path[path.length - 1] === "images") {
     return (
       <div className="space-y-1.5">
         <span className="eq-label">{label}</span>
-        <ImageValueEditor {...props} />
+        <ImageValueEditor {...props} fieldId={`sb-${currentPath.replace(/[^a-zA-Z0-9]/g, "-")}`} highlight={isFocusedField ? " ring-2 ring-[#FFCA20]" : ""} />
       </div>
     );
   }
@@ -319,6 +410,8 @@ function ValueEditor(props: EditorProps) {
                   onChange={onChange}
                   onNotice={onNotice}
                   depth={depth + 1}
+                  revealPath={revealPath}
+                  focusToken={focusToken}
                 />
               </div>
             ))}
@@ -352,6 +445,8 @@ function ValueEditor(props: EditorProps) {
                   onChange={onChange}
                   onNotice={onNotice}
                   depth={depth + 1}
+                  revealPath={revealPath}
+                  focusToken={focusToken}
                 />
               </div>
             ))}
@@ -361,7 +456,8 @@ function ValueEditor(props: EditorProps) {
     );
   }
 
-  const fieldId = `sb-${pathLabel(path).replace(/[^a-zA-Z0-9]/g, "-")}`;
+  const fieldId = `sb-${currentPath.replace(/[^a-zA-Z0-9]/g, "-")}`;
+  const highlight = isFocusedField ? " ring-2 ring-[#FFCA20]" : "";
   if (typeof value === "boolean") {
     return (
       <label className="flex items-center gap-2 text-sm">
@@ -384,7 +480,7 @@ function ValueEditor(props: EditorProps) {
         </label>
         <input
           id={fieldId}
-          className="eq-input w-full"
+          className={`eq-input w-full${highlight}`}
           type="number"
           value={value}
           disabled={!canWrite}
@@ -403,7 +499,7 @@ function ValueEditor(props: EditorProps) {
       {multiline ? (
         <textarea
           id={fieldId}
-          className="eq-input min-h-20 w-full"
+          className={`eq-input min-h-20 w-full${highlight}`}
           value={text}
           disabled={!canWrite}
           onChange={(event) => onChange(path, event.target.value)}
@@ -411,7 +507,7 @@ function ValueEditor(props: EditorProps) {
       ) : (
         <input
           id={fieldId}
-          className="eq-input w-full"
+          className={`eq-input w-full${highlight}`}
           value={text}
           disabled={!canWrite}
           onChange={(event) => onChange(path, event.target.value)}
@@ -431,12 +527,21 @@ export default function SiteBuilderPage() {
   const [snapshot, setSnapshot] = useState(siteBuilder);
   const [activeSection, setActiveSection] = useState("images");
   const [query, setQuery] = useState("");
+  const [focusPath, setFocusPath] = useState<{ path: string; token: number } | null>(null);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [mediaFiles, setMediaFiles] = useState<
     Array<{ id: string; name: string; mimeType: string; proxyUrl?: string }>
   >([]);
   const [targetSlot, setTargetSlot] = useState("logo");
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewPath, setPreviewPath] = useState("/");
+  const [previewNonce, setPreviewNonce] = useState(0);
+  const previewBase = (process.env.NEXT_PUBLIC_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
+  const previewEdits = useMemo(
+    () => collectTextEdits(siteBuilder as SiteBuilderConfig, draft),
+    [siteBuilder, draft]
+  );
 
   useEffect(() => {
     if (snapshot !== siteBuilder) {
@@ -471,6 +576,19 @@ export default function SiteBuilderPage() {
   const visibleSections = useMemo(() => {
     const q = query.trim().toLowerCase();
     return sectionKeys.filter((key) => !q || sectionMatches(draft[key] ?? "", q));
+  }, [draft, query, sectionKeys]);
+
+  const searchResults = useMemo(() => {
+    const q = query.trim();
+    if (!q) return [] as { section: string; path: string; value: string }[];
+    const out: { section: string; path: string; value: string }[] = [];
+    for (const key of sectionKeys) {
+      for (const m of collectMatches(draft[key] ?? "", q, [key])) {
+        out.push({ section: key, path: m.path, value: m.value });
+        if (out.length >= 40) return out;
+      }
+    }
+    return out;
   }, [draft, query, sectionKeys]);
 
   const currentSection = visibleSections.includes(activeSection)
@@ -529,6 +647,9 @@ export default function SiteBuilderPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="eq-chip">{dbStatus}</span>
+          <button type="button" className="eq-btn-secondary px-3 py-2 text-xs" onClick={() => setPreviewOpen((v)=>!v)}>
+            {previewOpen ? "Hide preview" : "Live preview"}
+          </button>
           <button
             type="button"
             className="eq-btn-secondary px-3 py-2 text-xs"
@@ -563,6 +684,49 @@ export default function SiteBuilderPage() {
         <div className="eq-card border-amber-500/30 bg-amber-500/10 p-4 text-sm">
           You have read-only access. Ask a Super Admin for <code>content:write</code> to publish changes.
         </div>
+      )}
+
+      {previewOpen && (
+        <section className="eq-card space-y-3 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="eq-label opacity-60">Frontend preview</p>
+              <p className="text-xs opacity-60">
+                Unsaved text edits are applied live where the preview is same-origin; save &amp; publish to update production.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="eq-btn-secondary px-3 py-1.5 text-xs"
+              onClick={() => setPreviewNonce((n) => n + 1)}
+            >
+              <RefreshCw className="mr-1 inline h-3.5 w-3.5" /> Refresh
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {PREVIEW_ROUTES.map((route) => (
+              <button
+                key={route.path}
+                type="button"
+                className={`rounded-lg px-2.5 py-1.5 text-xs transition ${
+                  previewPath === route.path
+                    ? "bg-[var(--eq-accent)] text-white"
+                    : "bg-[var(--eq-surface-muted)] hover:opacity-80"
+                }`}
+                onClick={() => setPreviewPath(route.path)}
+              >
+                {route.label}
+              </button>
+            ))}
+          </div>
+          <iframe
+            key={`${previewPath}-${previewNonce}`}
+            title="Public site preview"
+            src={`${previewBase}${previewPath}`}
+            onLoad={(event) => applyDraftPreview(event.currentTarget, previewEdits)}
+            className="h-[540px] w-full rounded-xl border border-[var(--eq-border)] bg-white"
+          />
+        </section>
       )}
 
       <section className="eq-card space-y-2 p-4">
@@ -600,9 +764,29 @@ export default function SiteBuilderPage() {
           <input
             className="eq-input w-full"
             value={query}
-            placeholder="Search all content…"
+            placeholder="Search all content (text, labels, URLs...)"
             onChange={(event) => setQuery(event.target.value)}
           />
+          {query.trim() && (
+            <div className="max-h-48 overflow-auto rounded-lg border border-[var(--eq-border)] bg-[var(--eq-surface-muted)] p-1">
+              <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide opacity-60">{searchResults.length} matches</p>
+              {searchResults.map((r, i) => (
+                <button
+                  key={r.path + i}
+                  type="button"
+                  className="block w-full rounded px-2 py-1.5 text-left hover:bg-white/60"
+                  onClick={() => {
+                    setActiveSection(r.section);
+                    setFocusPath({ path: r.path, token: Date.now() });
+                  }}
+                >
+                  <span className="block truncate text-[11px] font-medium">{r.path}</span>
+                  <span className="block truncate text-[10px] opacity-60">{r.value}</span>
+                </button>
+              ))}
+              {searchResults.length === 0 && <p className="px-2 py-2 text-[11px] opacity-60">No matches.</p>}
+            </div>
+          )}
           <nav className="flex flex-col gap-1">
             {visibleSections.map((key) => (
               <button
@@ -760,6 +944,8 @@ export default function SiteBuilderPage() {
               onChange={handleChange}
               onNotice={setNotice}
               depth={0}
+              revealPath={focusPath?.path}
+              focusToken={focusPath?.token}
             />
           )}
         </main>
