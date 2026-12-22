@@ -30,6 +30,7 @@ import {
 import {
   adminActions,
   resolveMediaUrl,
+  resolveSiteMediaUrl,
   useAdminState,
   usePermission,
 } from "@/lib/adminStore";
@@ -388,7 +389,7 @@ function PreviewInspectorPanel({
                         title={file.name}
                       >
                         <img
-                          src={resolveMediaUrl(url)}
+                          src={resolveSiteMediaUrl(url)}
                           alt={file.name}
                           className="h-14 w-full object-cover"
                         />
@@ -865,14 +866,14 @@ function ImageValueEditor({
       <div className="flex flex-wrap items-center gap-2">
         {showPreview && (
           <img
-            src={resolveMediaUrl(stringValue)}
+            src={resolveSiteMediaUrl(stringValue)}
             alt={label}
             className="h-16 w-24 rounded-lg border border-[var(--eq-border)] object-cover"
           />
         )}
         {isVideo && stringValue && (
           <video
-            src={resolveMediaUrl(stringValue)}
+            src={resolveSiteMediaUrl(stringValue)}
             muted
             playsInline
             className="h-16 w-24 rounded-lg border border-[var(--eq-border)] object-cover"
@@ -1198,7 +1199,7 @@ function sameSiteOrigin(actualOrigin: string, configuredOrigin: string): boolean
 }
 
 export default function SiteBuilderPage() {
-  const { siteBuilder, dbStatus } = useAdminState();
+  const { siteBuilder, seoConfig, dbStatus } = useAdminState();
   const canWrite = usePermission("content:write");
   const canReadSettings = usePermission("settings:read");
   const [draft, setDraft] = useState<SiteBuilderConfig>(() =>
@@ -1403,6 +1404,16 @@ export default function SiteBuilderPage() {
         setNotice(result.error || "Save failed.");
         return;
       }
+      const webhook =
+        (typeof draft.rebuildWebhookUrl === "string" && draft.rebuildWebhookUrl.trim()) ||
+        seoConfig?.geo?.rebuildWebhookUrl?.trim() ||
+        "";
+      if (!webhook) {
+        setNotice(
+          "Published to Google Sheets. No rebuild webhook is configured, so the live site is unchanged - add a deploy hook URL in SEO / GEO settings."
+        );
+        return;
+      }
       const rebuild = await adminActions.triggerSiteBuilderRebuild();
       setNotice(
         rebuild.ok
@@ -1415,6 +1426,14 @@ export default function SiteBuilderPage() {
   };
 
   const handleRebuild = async () => {
+    const webhook =
+      (typeof draft.rebuildWebhookUrl === "string" && draft.rebuildWebhookUrl.trim()) ||
+      seoConfig?.geo?.rebuildWebhookUrl?.trim() ||
+      "";
+    if (!webhook) {
+      setNotice("No rebuild webhook configured. Add a deploy hook URL in SEO / GEO settings first.");
+      return;
+    }
     setBusy(true);
     setNotice("");
     try {
@@ -1817,7 +1836,7 @@ export default function SiteBuilderPage() {
                                   className="flex items-center gap-2 rounded-lg border border-[var(--eq-border)] p-1.5"
                                 >
                                   <img
-                                    src={resolveMediaUrl(url)}
+                                    src={resolveSiteMediaUrl(url)}
                                     alt={file.name}
                                     className="h-9 w-9 shrink-0 rounded object-cover"
                                   />

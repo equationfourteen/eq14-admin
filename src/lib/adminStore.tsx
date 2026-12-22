@@ -45,6 +45,28 @@ export function resolveMediaUrl(url: string): string {
   return value;
 }
 
+function getPublicSiteBaseUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_PUBLIC_SITE_URL?.trim();
+  if (configured) return configured.replace(/\/+$/, "");
+  if (
+    typeof window !== "undefined" &&
+    /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)
+  ) {
+    return "http://localhost:3000";
+  }
+  return "https://www.equation14.com";
+}
+
+/** Resolves public-site assets (/images/..., /logo.webp) against the frontend origin. */
+export function resolveSiteMediaUrl(url: string): string {
+  const value = String(url || "").trim();
+  if (!value) return "";
+  if (value.startsWith("/") && !value.startsWith("/api/")) {
+    return `${getPublicSiteBaseUrl()}${value}`;
+  }
+  return resolveMediaUrl(value);
+}
+
 export type DbStatus = "idle" | "connecting" | "connected" | "error";
 
 export interface AdminState {
