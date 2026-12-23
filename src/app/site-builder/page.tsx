@@ -103,6 +103,22 @@ function pruneAndMerge(
   return cloneValue(saved);
 }
 
+function normalizeImageSlides(value: SiteBuilderValue | undefined): string[] {
+  if (Array.isArray(value)) {
+    const items = value.map((item) => (typeof item === "string" ? item : ""));
+    return items.length > 0 ? items : [""];
+  }
+  return [typeof value === "string" ? value : ""];
+}
+
+function appendImageSlide(current: SiteBuilderValue | undefined, nextUrl: string): SiteBuilderValue {
+  const existing = (Array.isArray(current) ? current : [typeof current === "string" ? current : ""])
+    .map((item) => (typeof item === "string" ? item.trim() : ""))
+    .filter(Boolean);
+  if (existing.length === 0) return nextUrl;
+  return [...existing, nextUrl];
+}
+
 function buildInitialConfig(saved: SiteBuilderConfig): SiteBuilderConfig {
   const defaults = siteBuilderDefaults as unknown as SiteBuilderConfig;
   const base = pruneAndMerge(defaults, saved) as SiteBuilderConfig;
@@ -110,7 +126,14 @@ function buildInitialConfig(saved: SiteBuilderConfig): SiteBuilderConfig {
     saved?.images && typeof saved.images === "object" && !Array.isArray(saved.images)
       ? (saved.images as Record<string, SiteBuilderValue>)
       : {};
-  base.images = pruneAndMerge(IMAGE_DEFAULTS, savedImages);
+  const mergedImages = pruneAndMerge(IMAGE_DEFAULTS, savedImages) as Record<string, SiteBuilderValue>;
+  for (const [key, fallback] of Object.entries(IMAGE_DEFAULTS)) {
+    const entry = mergedImages[key];
+    if (Array.isArray(entry) && entry.filter((v) => typeof v === "string" && v.trim()).length === 0) {
+      mergedImages[key] = fallback;
+    }
+  }
+  base.images = mergedImages;
   base.rebuildWebhookUrl =
     typeof saved?.rebuildWebhookUrl === "string" ? saved.rebuildWebhookUrl : "";
   return base;
@@ -279,6 +302,7 @@ function PreviewInspectorPanel({
   onNotice,
   onSelectPath,
 }: PreviewInspectorProps) {
+  const [driveClickMode, setDriveClickMode] = useState<"append" | "replace">("append");
   if (!selection) {
     return (
       <div className="flex h-full flex-col justify-between rounded-xl border border-dashed border-[var(--eq-border)] bg-[var(--eq-surface-muted)] p-4">
@@ -376,7 +400,35 @@ function PreviewInspectorPanel({
             )}
             {canReadSettings && mediaFiles.length > 0 && canWrite && (
               <div className="space-y-2 border-t border-[var(--eq-border)] pt-3">
-                <p className="eq-label opacity-70">Pick from Google Drive</p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="eq-label opacity-70">Pick from Google Drive</p>
+                  {imageSlot !== "heroVideo" && (
+                    <div className="inline-flex rounded-md border border-[var(--eq-border)] p-0.5 text-[10px]">
+                      <button
+                        type="button"
+                        onClick={() => setDriveClickMode("append")}
+                        className={`rounded px-1.5 py-0.5 font-medium ${
+                          driveClickMode === "append"
+                            ? "bg-[var(--eq-accent)] text-white"
+                            : "opacity-70 hover:opacity-100"
+                        }`}
+                      >
+                        + Add slide
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDriveClickMode("replace")}
+                        className={`rounded px-1.5 py-0.5 font-medium ${
+                          driveClickMode === "replace"
+                            ? "bg-[var(--eq-accent)] text-white"
+                            : "opacity-70 hover:opacity-100"
+                        }`}
+                      >
+                        Replace
+                      </button>
+                    </div>
+                  )}
+                </div>
                 <div className="grid max-h-40 grid-cols-3 gap-1.5 overflow-y-auto">
                   {mediaFiles.slice(0, 12).map((file) => {
                     const url = `/api/public/media/${file.id}`;
@@ -385,11 +437,16 @@ function PreviewInspectorPanel({
                         key={file.id}
                         type="button"
                         onClick={() => {
-                          onChangePath(parsedPath, url);
-                          onNotice(`Updated ${imageSlot || "image"} in preview.`);
+                          if (imageSlot !== "heroVideo" && driveClickMode === "append") {
+                            onChangePath(parsedPath, appendImageSlide(leafValue, url));
+                            onNotice(`Added slide to ${imageSlot || "image"} gallery.`);
+                          } else {
+                            onChangePath(parsedPath, url);
+                            onNotice(`Updated ${imageSlot || "image"} in preview.`);
+                          }
                         }}
                         className="group relative overflow-hidden rounded-lg border border-[var(--eq-border)] hover:border-[var(--eq-accent)]"
-                        title={file.name}
+                        title={`${driveClickMode === "append" && imageSlot !== "heroVideo" ? "Add slide: " : "Replace with: "}${file.name}`}
                       >
                         <img
                           src={resolveSiteMediaUrl(url)}
@@ -844,11 +901,24 @@ function ImageValueEditor({
 }: Omit<EditorProps, "depth"> & { fieldId?: string; highlight?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const stringValue = typeof value === "string" ? value : "";
-  const isVideo = /\.(mp4|webm|mov|ogv)(?:$|\?)/i.test(stringValue) || /video/i.test(label);
-  const showPreview = Boolean(stringValue) && !isVideo;
+  const slides = normalizeImageSlides(value);
+  const firstValue = slides[0] ?? "";
+  const isVideo = /\.(mp4|webm|mov|ogv)(?:$|\?)/i.test(firstValue) || /video/i.test(label);
+  const activeCount = slides.filter((s) => s.trim()).length;
 
-  const handleUpload = async (file: File | undefined) => {
+  const commitSlides = (nextSlides: string[]) => {
+    if (nextSlides.length === 0) {
+      onChange(path, "");
+      return;
+    }
+    if (nextSlides.length === 1) {
+      onChange(path, nextSlides[0]);
+      return;
+    }
+    onChange(path, nextSlides);
+  };
+
+  const handleUploadSingle = async (file: File | undefined, targetIndex = 0) => {
     if (!file) return;
     setBusy(true);
     setError("");
@@ -859,57 +929,239 @@ function ImageValueEditor({
         onNotice(result.error || "Upload failed");
         return;
       }
-      onChange(path, result.mediaUrl);
+      if (isVideo) {
+        onChange(path, result.mediaUrl);
+        return;
+      }
+      const next = [...slides];
+      next[targetIndex] = result.mediaUrl;
+      commitSlides(next);
     } finally {
       setBusy(false);
     }
   };
 
-  return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        {showPreview && (
-          <img
-            src={resolveSiteMediaUrl(stringValue)}
-            alt={label}
-            className="h-16 w-24 rounded-lg border border-[var(--eq-border)] object-cover"
-          />
-        )}
-        {isVideo && stringValue && (
-          <video
-            src={resolveSiteMediaUrl(stringValue)}
-            muted
-            playsInline
-            className="h-16 w-24 rounded-lg border border-[var(--eq-border)] object-cover"
-          />
-        )}
-        <label
-          className={`eq-btn-secondary inline-flex cursor-pointer items-center gap-2 px-3 py-2 text-xs ${
-            !canWrite ? "pointer-events-none opacity-50" : ""
-          }`}
-        >
-          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
-          Upload {isVideo ? "video" : "image"}
-          <input
-            type="file"
-            hidden
-            accept={isVideo ? "video/mp4,video/webm,video/quicktime,video/ogg" : "image/jpeg,image/png,image/webp,image/gif,image/avif"}
-            disabled={!canWrite || busy}
-            onChange={(event) => void handleUpload(event.target.files?.[0])}
-          />
-        </label>
+  const handleUploadMultiple = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    setBusy(true);
+    setError("");
+    try {
+      const uploadedUrls: string[] = [];
+      for (const file of Array.from(fileList)) {
+        const result = await adminActions.uploadSiteBuilderMedia(file);
+        if (!result.ok || !result.mediaUrl) {
+          setError(result.error || `Upload failed for ${file.name}`);
+          onNotice(result.error || `Upload failed for ${file.name}`);
+          continue;
+        }
+        uploadedUrls.push(result.mediaUrl);
+      }
+      if (uploadedUrls.length > 0) {
+        const base = slides.map((s) => s.trim()).filter(Boolean);
+        commitSlides([...base, ...uploadedUrls]);
+        onNotice(
+          uploadedUrls.length === 1
+            ? "Added 1 photo slide."
+            : `Added ${uploadedUrls.length} photo slides.`
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (isVideo) {
+    return (
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {firstValue && (
+            <video
+              src={resolveSiteMediaUrl(firstValue)}
+              muted
+              playsInline
+              className="h-16 w-24 rounded-lg border border-[var(--eq-border)] object-cover"
+            />
+          )}
+          <label
+            className={`eq-btn-secondary inline-flex cursor-pointer items-center gap-2 px-3 py-2 text-xs ${
+              !canWrite ? "pointer-events-none opacity-50" : ""
+            }`}
+          >
+            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+            Upload video
+            <input
+              type="file"
+              hidden
+              accept="video/mp4,video/webm,video/quicktime,video/ogg"
+              disabled={!canWrite || busy}
+              onChange={(event) => void handleUploadSingle(event.target.files?.[0], 0)}
+            />
+          </label>
+        </div>
+        <input
+          id={fieldId}
+          className={`eq-input w-full${highlight}`}
+          value={firstValue}
+          disabled={!canWrite}
+          placeholder="/hero.mp4 or /api/public/media/…"
+          onChange={(event) => onChange(path, event.target.value)}
+        />
+        {error && <p className="text-xs text-red-500">{error}</p>}
       </div>
-      <input
-        id={fieldId}
-        className={`eq-input w-full${highlight}`}
-        value={stringValue}
-        disabled={!canWrite}
-        placeholder="/images/… or /api/public/media/…"
-        onChange={(event) => onChange(path, event.target.value)}
-      />
+    );
+  }
+
+  return (
+    <div className="space-y-2.5">
+      {activeCount > 1 && (
+        <div className="flex items-center justify-between rounded-lg border border-[var(--eq-accent)]/30 bg-[var(--eq-accent-soft)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--eq-accent)]">
+          <span>Auto-slides every 2.6s</span>
+          <span>{activeCount} photos</span>
+        </div>
+      )}
+
+      <div className="space-y-2">
+        {slides.map((slideUrl, index) => (
+          <div
+            key={index}
+            className="space-y-2 rounded-lg border border-[var(--eq-border)] bg-[var(--eq-surface-muted)] p-2"
+          >
+            <div className="flex items-center gap-2">
+              {slideUrl.trim() ? (
+                <img
+                  src={resolveSiteMediaUrl(slideUrl.trim())}
+                  alt={`${label} slide ${index + 1}`}
+                  className="h-12 w-16 shrink-0 rounded border border-[var(--eq-border)] object-cover"
+                />
+              ) : (
+                <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded border border-dashed border-[var(--eq-border)] opacity-50">
+                  <ImageIcon className="h-4 w-4" />
+                </div>
+              )}
+
+              <div className="min-w-0 flex-1">
+                <div className="mb-1 flex items-center justify-between gap-1">
+                  <span className="text-[10px] font-semibold opacity-70">
+                    {slides.length > 1 ? `Slide #${index + 1}` : "Image"}
+                  </span>
+                  {canWrite && (
+                    <div className="flex items-center gap-1">
+                      <label
+                        className={`eq-btn-secondary inline-flex cursor-pointer items-center gap-1 px-2 py-1 text-[10px] ${
+                          busy ? "pointer-events-none opacity-50" : ""
+                        }`}
+                        title="Replace this slide image"
+                      >
+                        <Upload className="h-3 w-3" />
+                        Replace
+                        <input
+                          type="file"
+                          hidden
+                          accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                          disabled={!canWrite || busy}
+                          onChange={(event) => {
+                            void handleUploadSingle(event.target.files?.[0], index);
+                            event.target.value = "";
+                          }}
+                        />
+                      </label>
+                      {slides.length > 1 && (
+                        <>
+                          <button
+                            type="button"
+                            className="eq-btn-secondary p-1"
+                            title="Move up"
+                            disabled={index === 0}
+                            onClick={() => {
+                              const next = [...slides];
+                              [next[index - 1], next[index]] = [next[index], next[index - 1]];
+                              commitSlides(next);
+                            }}
+                          >
+                            <ChevronUp className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            className="eq-btn-secondary p-1"
+                            title="Move down"
+                            disabled={index === slides.length - 1}
+                            onClick={() => {
+                              const next = [...slides];
+                              [next[index], next[index + 1]] = [next[index + 1], next[index]];
+                              commitSlides(next);
+                            }}
+                          >
+                            <ChevronDown className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            className="eq-btn-secondary p-1 text-red-500"
+                            title="Remove slide"
+                            onClick={() => {
+                              const next = slides.filter((_, idx) => idx !== index);
+                              commitSlides(next);
+                            }}
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+                <input
+                  id={index === 0 ? fieldId : undefined}
+                  className={`eq-input w-full text-xs${index === 0 ? highlight : ""}`}
+                  value={slideUrl}
+                  disabled={!canWrite}
+                  placeholder="/images/… or /api/public/media/…"
+                  onChange={(event) => {
+                    const next = [...slides];
+                    next[index] = event.target.value;
+                    commitSlides(next);
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {canWrite && (
+        <div className="flex flex-wrap items-center gap-2">
+          <label
+            className={`eq-btn-secondary inline-flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs ${
+              busy ? "pointer-events-none opacity-50" : ""
+            }`}
+          >
+            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+            Upload photo(s)
+            <input
+              type="file"
+              hidden
+              multiple
+              accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+              disabled={!canWrite || busy}
+              onChange={(event) => {
+                void handleUploadMultiple(event.target.files);
+                event.target.value = "";
+              }}
+            />
+          </label>
+          <button
+            type="button"
+            className="eq-btn-secondary inline-flex items-center gap-1 px-3 py-1.5 text-xs"
+            onClick={() => commitSlides([...slides, ""])}
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Add slide URL
+          </button>
+        </div>
+      )}
+
       <div className="flex items-center gap-2 text-[11px] opacity-70">
         <ImageIcon className="h-3.5 w-3.5" />
-        Paste any public URL, local path, or Drive proxy URL.
+        Add 2+ photos to turn this slot into a 2.6s auto-sliding gallery.
       </div>
       {error && <p className="text-xs text-red-500">{error}</p>}
     </div>
@@ -943,10 +1195,16 @@ function ValueEditor(props: EditorProps) {
     el.focus({ preventScroll: true });
   }, [isFocusedField, focusToken, currentPath]);
 
+  const mediaArrayField =
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every((item) => typeof item === "string" && (item === "" || looksLikeMediaUrl(item)));
   const mediaField =
     isImageField(label) ||
     path[path.length - 1] === "images" ||
+    (path[0] === "images" && path.length === 2) ||
     looksLikeMediaUrl(value) ||
+    mediaArrayField ||
     Boolean(mediaHint);
   if (mediaField) {
     return (
@@ -1866,6 +2124,20 @@ export default function SiteBuilderPage() {
                                   <p className="min-w-0 flex-1 truncate text-[11px] font-medium">
                                     {file.name}
                                   </p>
+                                  {targetSlot !== "heroVideo" && (
+                                    <button
+                                      type="button"
+                                      className="eq-btn-secondary px-2 py-1 text-[10px]"
+                                      disabled={!canWrite}
+                                      onClick={() => {
+                                        const currentVal = (draft.images as Record<string, SiteBuilderValue>)?.[targetSlot];
+                                        handleChange(["images", targetSlot], appendImageSlide(currentVal, url));
+                                        setNotice(`Added slide to ${targetSlot}. Save to publish.`);
+                                      }}
+                                    >
+                                      + Slide
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
                                     className="eq-btn-secondary px-2 py-1 text-[10px]"

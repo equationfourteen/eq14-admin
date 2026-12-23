@@ -59,6 +59,7 @@ export const IMAGE_FIELD_KEYS = new Set([
   "poster",
   "thumbnail",
   "avatarUrl",
+  ...SITE_IMAGE_SLOTS.map((slot) => slot.key),
 ]);
 
 export function isImageField(key: string): boolean {
