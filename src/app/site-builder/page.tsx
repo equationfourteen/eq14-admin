@@ -29,6 +29,11 @@ import {
   type SiteBuilderValue,
 } from "@/lib/site-builder-types";
 import {
+  SECTION_GUIDE,
+  describeFieldKey,
+  describePath,
+} from "@/lib/site-builder-guide";
+import {
   adminActions,
   resolveMediaUrl,
   resolveSiteMediaUrl,
@@ -103,20 +108,58 @@ function pruneAndMerge(
   return cloneValue(saved);
 }
 
-function normalizeImageSlides(value: SiteBuilderValue | undefined): string[] {
-  if (Array.isArray(value)) {
-    const items = value.map((item) => (typeof item === "string" ? item : ""));
-    return items.length > 0 ? items : [""];
+interface EditableSlide {
+  url: string;
+  title: string;
+  tag: string;
+}
+
+function toEditableSlide(item: SiteBuilderValue | undefined): EditableSlide {
+  if (typeof item === "string") return { url: item, title: "", tag: "" };
+  if (item && typeof item === "object" && !Array.isArray(item)) {
+    const obj = item as Record<string, SiteBuilderValue>;
+    return {
+      url: typeof obj.url === "string" ? obj.url : "",
+      title: typeof obj.title === "string" ? obj.title : "",
+      tag: typeof obj.tag === "string" ? obj.tag : "",
+    };
   }
-  return [typeof value === "string" ? value : ""];
+  return { url: "", title: "", tag: "" };
+}
+
+function normalizeImageSlides(value: SiteBuilderValue | undefined): EditableSlide[] {
+  if (Array.isArray(value)) {
+    const items = value.map(toEditableSlide);
+    return items.length > 0 ? items : [{ url: "", title: "", tag: "" }];
+  }
+  return [toEditableSlide(value)];
+}
+
+function serializeSlide(slide: EditableSlide): SiteBuilderValue {
+  const title = slide.title.trim();
+  const tag = slide.tag.trim();
+  if (!title && !tag) return slide.url;
+  const out: Record<string, string> = { url: slide.url };
+  if (title) out.title = slide.title;
+  if (tag) out.tag = slide.tag;
+  return out;
+}
+
+function isMediaEntry(item: SiteBuilderValue): boolean {
+  if (typeof item === "string") return item === "" || looksLikeMediaUrl(item);
+  if (item && typeof item === "object" && !Array.isArray(item)) {
+    const url = (item as Record<string, SiteBuilderValue>).url;
+    return typeof url === "string" && (url === "" || looksLikeMediaUrl(url));
+  }
+  return false;
 }
 
 function appendImageSlide(current: SiteBuilderValue | undefined, nextUrl: string): SiteBuilderValue {
-  const existing = (Array.isArray(current) ? current : [typeof current === "string" ? current : ""])
-    .map((item) => (typeof item === "string" ? item.trim() : ""))
-    .filter(Boolean);
+  const existing = (Array.isArray(current) ? current : [current])
+    .map(toEditableSlide)
+    .filter((slide) => slide.url.trim() !== "");
   if (existing.length === 0) return nextUrl;
-  return [...existing, nextUrl];
+  return [...existing.map(serializeSlide), nextUrl];
 }
 
 function buildInitialConfig(saved: SiteBuilderConfig): SiteBuilderConfig {
@@ -129,7 +172,10 @@ function buildInitialConfig(saved: SiteBuilderConfig): SiteBuilderConfig {
   const mergedImages = pruneAndMerge(IMAGE_DEFAULTS, savedImages) as Record<string, SiteBuilderValue>;
   for (const [key, fallback] of Object.entries(IMAGE_DEFAULTS)) {
     const entry = mergedImages[key];
-    if (Array.isArray(entry) && entry.filter((v) => typeof v === "string" && v.trim()).length === 0) {
+    if (
+      Array.isArray(entry) &&
+      entry.filter((item) => toEditableSlide(item).url.trim() !== "").length === 0
+    ) {
       mergedImages[key] = fallback;
     }
   }
@@ -349,25 +395,41 @@ function PreviewInspectorPanel({
     Array.isArray(hostArray) && arrayHostPath !== null && arrayItemIndex !== null;
 
   const leafKey = String(parsedPath[parsedPath.length - 1] ?? "");
+  const pathGuide = describePath(parsedPath, draft);
+  const contextGuide = parsedContext.length > 0 ? describePath(parsedContext, draft) : null;
 
   return (
     <div className="flex h-full flex-col justify-between rounded-xl border border-[var(--eq-border)] bg-[var(--eq-surface)] p-4">
       <div className="space-y-4 overflow-y-auto pr-1">
         <div className="flex items-start justify-between gap-2 border-b border-[var(--eq-border)] pb-3">
-          <div className="min-w-0">
-            <span className="inline-block rounded bg-[var(--eq-accent-soft)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--eq-accent)]">
-              {selection.kind === "link"
-                ? "Link / CTA"
-                : selection.kind === "faq"
-                  ? "FAQ Item"
-                  : selection.kind === "image"
-                    ? "Image / Video"
-                    : hasArrayControls
-                      ? "List Item"
-                      : "Text Field"}
-            </span>
-            <h3 className="mt-1.5 truncate text-sm font-semibold">{selection.label}</h3>
-            <p className="truncate font-mono text-[10px] opacity-60">{selection.path}</p>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-block rounded bg-[var(--eq-accent-soft)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--eq-accent)]">
+                {selection.kind === "link"
+                  ? "Link / CTA"
+                  : selection.kind === "faq"
+                    ? "FAQ Item"
+                    : selection.kind === "image"
+                      ? "Image / Photo Gallery"
+                      : hasArrayControls
+                        ? "List Item"
+                        : "Text Field"}
+              </span>
+              <span className="inline-block rounded border border-[var(--eq-border)] bg-[var(--eq-surface-muted)] px-2 py-0.5 text-[10px] font-medium">
+                {pathGuide.page}
+              </span>
+            </div>
+            <h3 className="mt-1.5 text-sm font-semibold leading-snug">
+              {contextGuide ? contextGuide.sectionTitle : pathGuide.sectionTitle}
+            </h3>
+            <p className="mt-0.5 text-[11px] font-medium opacity-75">
+              {pathGuide.partTitle}
+            </p>
+            {pathGuide.description && (
+              <p className="mt-2 rounded-lg border border-[var(--eq-border)] bg-[var(--eq-surface-muted)] px-2.5 py-2 text-[11px] leading-relaxed opacity-85">
+                {pathGuide.description}
+              </p>
+            )}
           </div>
           <button
             type="button"
@@ -477,15 +539,19 @@ function PreviewInspectorPanel({
                 const strVal = String(val ?? "");
                 const isSelectedField = key === leafKey;
                 const isLong = strVal.length > 72 || strVal.includes("\n") || key === "answer" || key === "description" || key === "summary";
+                const fieldMeta = describeFieldKey(key);
                 return (
                   <div key={key} className="space-y-1">
                     <label
                       htmlFor={`insp-${key}`}
-                      className={`eq-label flex items-center justify-between ${isSelectedField ? "text-[var(--eq-accent)]" : "opacity-75"}`}
+                      className={`eq-label flex items-center justify-between ${isSelectedField ? "text-[var(--eq-accent)]" : "opacity-80"}`}
                     >
-                      <span>{key.replace(/([A-Z])/g, " $1")}</span>
-                      {isSelectedField && <span className="text-[10px]">Clicked</span>}
+                      <span>{fieldMeta.title}</span>
+                      {isSelectedField && <span className="text-[10px]">Selected on page</span>}
                     </label>
+                    {fieldMeta.hint && (
+                      <p className="text-[10px] leading-snug opacity-65">{fieldMeta.hint}</p>
+                    )}
                     <StableTextEditor
                       key={`${key}-${isLong}`}
                       id={`insp-${key}`}
@@ -509,7 +575,7 @@ function PreviewInspectorPanel({
         ) : (
           <div className="space-y-2">
             <label htmlFor="insp-primary-text" className="eq-label text-[var(--eq-accent)]">
-              {leafKey === "" ? "Value" : leafKey.replace(/([A-Z])/g, " $1")}
+              {pathGuide.fieldTitle}
             </label>
             {typeof leafValue === "string" ? (
               <StableTextEditor
@@ -541,6 +607,16 @@ function PreviewInspectorPanel({
                 disabled={!canWrite}
                 onChange={(next) => onChangePath(parsedPath, next)}
               />
+            )}
+            {(selection.path === "ui.canvasSections.retreatCaption" ||
+              selection.path === "ui.canvasSections.retreatTag") && (
+              <button
+                type="button"
+                className="eq-btn-secondary w-full px-3 py-1.5 text-xs"
+                onClick={() => onSelectPath("images.canvasRetreat", "")}
+              >
+                Manage per-image slide names &amp; gallery →
+              </button>
             )}
           </div>
         )}
@@ -622,7 +698,7 @@ function PreviewInspectorPanel({
           onClick={() => onJumpToSection(selection.section, selection.path)}
         >
           <ExternalLink className="h-3 w-3" />
-          Open in form below
+          Open in All Content tab
         </button>
         <button
           type="button"
@@ -902,20 +978,22 @@ function ImageValueEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const slides = normalizeImageSlides(value);
-  const firstValue = slides[0] ?? "";
+  const firstValue = slides[0]?.url ?? "";
   const isVideo = /\.(mp4|webm|mov|ogv)(?:$|\?)/i.test(firstValue) || /video/i.test(label);
-  const activeCount = slides.filter((s) => s.trim()).length;
+  const supportsSlideCaption =
+    !isVideo && !["logo", "logoSmall", "ogDefault", "heroPoster"].includes(label);
+  const activeCount = slides.filter((s) => s.url.trim()).length;
 
-  const commitSlides = (nextSlides: string[]) => {
+  const commitSlides = (nextSlides: EditableSlide[]) => {
     if (nextSlides.length === 0) {
       onChange(path, "");
       return;
     }
     if (nextSlides.length === 1) {
-      onChange(path, nextSlides[0]);
+      onChange(path, serializeSlide(nextSlides[0]));
       return;
     }
-    onChange(path, nextSlides);
+    onChange(path, nextSlides.map(serializeSlide));
   };
 
   const handleUploadSingle = async (file: File | undefined, targetIndex = 0) => {
@@ -934,7 +1012,7 @@ function ImageValueEditor({
         return;
       }
       const next = [...slides];
-      next[targetIndex] = result.mediaUrl;
+      next[targetIndex] = { ...next[targetIndex], url: result.mediaUrl };
       commitSlides(next);
     } finally {
       setBusy(false);
@@ -946,7 +1024,7 @@ function ImageValueEditor({
     setBusy(true);
     setError("");
     try {
-      const uploadedUrls: string[] = [];
+      const uploadedSlides: EditableSlide[] = [];
       for (const file of Array.from(fileList)) {
         const result = await adminActions.uploadSiteBuilderMedia(file);
         if (!result.ok || !result.mediaUrl) {
@@ -954,15 +1032,15 @@ function ImageValueEditor({
           onNotice(result.error || `Upload failed for ${file.name}`);
           continue;
         }
-        uploadedUrls.push(result.mediaUrl);
+        uploadedSlides.push({ url: result.mediaUrl, title: "", tag: "" });
       }
-      if (uploadedUrls.length > 0) {
-        const base = slides.map((s) => s.trim()).filter(Boolean);
-        commitSlides([...base, ...uploadedUrls]);
+      if (uploadedSlides.length > 0) {
+        const base = slides.filter((s) => s.url.trim());
+        commitSlides([...base, ...uploadedSlides]);
         onNotice(
-          uploadedUrls.length === 1
+          uploadedSlides.length === 1
             ? "Added 1 photo slide."
-            : `Added ${uploadedUrls.length} photo slides.`
+            : `Added ${uploadedSlides.length} photo slides.`
         );
       }
     } finally {
@@ -1021,16 +1099,16 @@ function ImageValueEditor({
       )}
 
       <div className="space-y-2">
-        {slides.map((slideUrl, index) => (
+        {slides.map((slide, index) => (
           <div
             key={index}
-            className="space-y-2 rounded-lg border border-[var(--eq-border)] bg-[var(--eq-surface-muted)] p-2"
+            className="space-y-2 rounded-lg border border-[var(--eq-border)] bg-[var(--eq-surface-muted)] p-2.5"
           >
-            <div className="flex items-center gap-2">
-              {slideUrl.trim() ? (
+            <div className="flex items-start gap-2">
+              {slide.url.trim() ? (
                 <img
-                  src={resolveSiteMediaUrl(slideUrl.trim())}
-                  alt={`${label} slide ${index + 1}`}
+                  src={resolveSiteMediaUrl(slide.url.trim())}
+                  alt={slide.title || `${label} slide ${index + 1}`}
                   className="h-12 w-16 shrink-0 rounded border border-[var(--eq-border)] object-cover"
                 />
               ) : (
@@ -1039,9 +1117,9 @@ function ImageValueEditor({
                 </div>
               )}
 
-              <div className="min-w-0 flex-1">
-                <div className="mb-1 flex items-center justify-between gap-1">
-                  <span className="text-[10px] font-semibold opacity-70">
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[10px] font-semibold opacity-75">
                     {slides.length > 1 ? `Slide #${index + 1}` : "Image"}
                   </span>
                   {canWrite && (
@@ -1112,17 +1190,54 @@ function ImageValueEditor({
                 <input
                   id={index === 0 ? fieldId : undefined}
                   className={`eq-input w-full text-xs${index === 0 ? highlight : ""}`}
-                  value={slideUrl}
+                  value={slide.url}
                   disabled={!canWrite}
                   placeholder="/images/… or /api/public/media/…"
                   onChange={(event) => {
                     const next = [...slides];
-                    next[index] = event.target.value;
+                    next[index] = { ...next[index], url: event.target.value };
                     commitSlides(next);
                   }}
                 />
               </div>
             </div>
+
+            {supportsSlideCaption && (
+              <div className="space-y-1.5 border-t border-[var(--eq-border)]/70 pt-2">
+                <div>
+                  <label className="mb-0.5 block text-[10px] font-medium opacity-75">
+                    Image Name (shown below image card)
+                  </label>
+                  <input
+                    className="eq-input w-full text-xs"
+                    value={slide.title}
+                    disabled={!canWrite}
+                    placeholder="Enter name for this image (e.g. Jungle Safari Retreat)"
+                    onChange={(event) => {
+                      const next = [...slides];
+                      next[index] = { ...next[index], title: event.target.value };
+                      commitSlides(next);
+                    }}
+                  />
+                </div>
+                <div>
+                  <label className="mb-0.5 block text-[10px] font-medium opacity-65">
+                    Right Tag / Subtitle (optional)
+                  </label>
+                  <input
+                    className="eq-input w-full text-xs"
+                    value={slide.tag}
+                    disabled={!canWrite}
+                    placeholder="Optional right-side label (e.g. Curated environments)"
+                    onChange={(event) => {
+                      const next = [...slides];
+                      next[index] = { ...next[index], tag: event.target.value };
+                      commitSlides(next);
+                    }}
+                  />
+                </div>
+              </div>
+            )}
           </div>
         ))}
       </div>
@@ -1151,7 +1266,7 @@ function ImageValueEditor({
           <button
             type="button"
             className="eq-btn-secondary inline-flex items-center gap-1 px-3 py-1.5 text-xs"
-            onClick={() => commitSlides([...slides, ""])}
+            onClick={() => commitSlides([...slides, { url: "", title: "", tag: "" }])}
           >
             <Plus className="h-3.5 w-3.5" />
             Add slide URL
@@ -1161,7 +1276,7 @@ function ImageValueEditor({
 
       <div className="flex items-center gap-2 text-[11px] opacity-70">
         <ImageIcon className="h-3.5 w-3.5" />
-        Add 2+ photos to turn this slot into a 2.6s auto-sliding gallery.
+        Add 2+ photos to auto-slide every 2.6s; each image updates its name below automatically.
       </div>
       {error && <p className="text-xs text-red-500">{error}</p>}
     </div>
@@ -1170,6 +1285,13 @@ function ImageValueEditor({
 
 function ValueEditor(props: EditorProps) {
   const { path, label, value, canWrite, onChange, onNotice, depth = 0, revealPath, focusToken, mediaHint } = props;
+  const fieldGuide = describePath(path);
+  const keyMeta = describeFieldKey(label);
+  const displayLabel = depth === 0 ? (SECTION_GUIDE[label]?.title ?? keyMeta.title) : keyMeta.title;
+  const displayHint =
+    fieldGuide.description && depth <= 2
+      ? fieldGuide.description
+      : keyMeta.hint;
   const [expanded, setExpanded] = useState(depth < 2);
   const [prevRevealKey, setPrevRevealKey] = useState("");
   const [multilineByValue] = useState(
@@ -1198,18 +1320,22 @@ function ValueEditor(props: EditorProps) {
   const mediaArrayField =
     Array.isArray(value) &&
     value.length > 0 &&
-    value.every((item) => typeof item === "string" && (item === "" || looksLikeMediaUrl(item)));
+    value.every((item) => isMediaEntry(item));
+  const mediaObjectField =
+    Boolean(value && typeof value === "object" && !Array.isArray(value) && isMediaEntry(value));
   const mediaField =
     isImageField(label) ||
     path[path.length - 1] === "images" ||
     (path[0] === "images" && path.length === 2) ||
     looksLikeMediaUrl(value) ||
+    mediaObjectField ||
     mediaArrayField ||
     Boolean(mediaHint);
   if (mediaField) {
     return (
       <div className="space-y-1.5">
-        <span className="eq-label">{label}</span>
+        <span className="eq-label">{displayLabel}</span>
+        {displayHint && <p className="text-[11px] opacity-65">{displayHint}</p>}
         <ImageValueEditor {...props} fieldId={`sb-${currentPath.replace(/[^a-zA-Z0-9]/g, "-")}`} highlight={isFocusedField ? " ring-2 ring-[#FFCA20]" : ""} />
       </div>
     );
@@ -1221,10 +1347,13 @@ function ValueEditor(props: EditorProps) {
       allStrings && value.length > 0 && value.every((item) => looksLikeMediaUrl(item));
     return (
       <div className="space-y-2">
-        <div className="flex items-center justify-between gap-3">
-          <span className="eq-label">
-            {label} <span className="opacity-60">({value.length})</span>
-          </span>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <span className="eq-label">
+              {displayLabel} <span className="opacity-60">({value.length})</span>
+            </span>
+            {displayHint && <p className="mt-0.5 text-[11px] opacity-65">{displayHint}</p>}
+          </div>
           {canWrite && (
             <button
               type="button"
@@ -1266,13 +1395,27 @@ function ValueEditor(props: EditorProps) {
           </>
         ) : (
           <div className="space-y-3">
-            {value.map((item, index) => (
-              <div
-                key={index}
-                className="rounded-xl border border-[var(--eq-border)] bg-[var(--eq-surface-muted)] p-3"
-              >
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold opacity-70">#{index + 1}</span>
+            {value.map((item, index) => {
+              const itemSummary =
+                item && typeof item === "object" && !Array.isArray(item)
+                  ? String(
+                      (item as Record<string, SiteBuilderValue>).title ??
+                        (item as Record<string, SiteBuilderValue>).label ??
+                        (item as Record<string, SiteBuilderValue>).step ??
+                        (item as Record<string, SiteBuilderValue>).question ??
+                        ""
+                    ).trim()
+                  : "";
+              return (
+                <div
+                  key={index}
+                  className="rounded-xl border border-[var(--eq-border)] bg-[var(--eq-surface-muted)] p-3"
+                >
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="truncate text-xs font-semibold opacity-80">
+                      #{index + 1}
+                      {itemSummary ? ` · ${itemSummary.slice(0, 42)}${itemSummary.length > 42 ? "…" : ""}` : ""}
+                    </span>
                   {canWrite && (
                     <div className="flex items-center gap-1">
                       <button
@@ -1314,7 +1457,7 @@ function ValueEditor(props: EditorProps) {
                 </div>
                 <ValueEditor
                   path={[...path, index]}
-                  label={`${label} item ${index + 1}`}
+                  label={`${displayLabel} item ${index + 1}`}
                   value={item}
                   canWrite={canWrite}
                   onChange={onChange}
@@ -1325,7 +1468,8 @@ function ValueEditor(props: EditorProps) {
                   mediaHint={allMedia}
                 />
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -1338,11 +1482,16 @@ function ValueEditor(props: EditorProps) {
       <div className="space-y-2">
         <button
           type="button"
-          className="flex w-full items-center justify-between rounded-lg bg-[var(--eq-surface-muted)] px-3 py-2 text-left"
+          className="flex w-full items-center justify-between gap-2 rounded-lg bg-[var(--eq-surface-muted)] px-3 py-2 text-left"
           onClick={() => setExpanded((prev) => !prev)}
         >
-          <span className="eq-label">{label}</span>
-          <span className="text-xs opacity-60">{expanded ? "Hide" : `Show ${entries.length} fields`}</span>
+          <div className="min-w-0">
+            <span className="eq-label block">{displayLabel}</span>
+            {displayHint && (
+              <span className="mt-0.5 block truncate text-[11px] opacity-65">{displayHint}</span>
+            )}
+          </div>
+          <span className="shrink-0 text-xs opacity-60">{expanded ? "Hide" : `Show ${entries.length} fields`}</span>
         </button>
         {expanded && (
           <div className="grid gap-3 border-l-2 border-[var(--eq-border)] pl-3 md:grid-cols-2">
@@ -1386,7 +1535,7 @@ function ValueEditor(props: EditorProps) {
           disabled={!canWrite}
           onChange={(event) => onChange(path, event.target.checked)}
         />
-        <span className="eq-label">{label}</span>
+        <span className="eq-label">{displayLabel}</span>
       </label>
     );
   }
@@ -1394,8 +1543,9 @@ function ValueEditor(props: EditorProps) {
     return (
       <div className="space-y-1.5">
         <label className="eq-label" htmlFor={fieldId}>
-          {label}
+          {displayLabel}
         </label>
+        {displayHint && <p className="text-[11px] opacity-65">{displayHint}</p>}
         <input
           id={fieldId}
           className={`eq-input w-full${highlight}`}
@@ -1412,8 +1562,9 @@ function ValueEditor(props: EditorProps) {
   return (
     <div className="space-y-1.5">
       <label className="eq-label" htmlFor={fieldId}>
-        {label}
+        {displayLabel}
       </label>
+      {displayHint && <p className="text-[11px] opacity-65">{displayHint}</p>}
       {multiline ? (
         <textarea
           id={fieldId}
@@ -2018,20 +2169,27 @@ export default function SiteBuilderPage() {
                     <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide opacity-60">
                       {searchResults.length} matches
                     </p>
-                    {searchResults.map((r, i) => (
-                      <button
-                        key={r.path + i}
-                        type="button"
-                        className="block w-full rounded px-2 py-1.5 text-left hover:bg-white/60"
-                        onClick={() => {
-                          setActiveSection(r.section);
-                          setFocusPath({ path: r.path, token: Date.now() });
-                        }}
-                      >
-                        <span className="block truncate text-[11px] font-medium">{r.path}</span>
-                        <span className="block truncate text-[10px] opacity-60">{stripColorTokens(r.value)}</span>
-                      </button>
-                    ))}
+                    {searchResults.map((r, i) => {
+                      const guide = describePath(parsePathStr(r.path), draft);
+                      return (
+                        <button
+                          key={r.path + i}
+                          type="button"
+                          className="block w-full rounded px-2 py-1.5 text-left hover:bg-white/60"
+                          onClick={() => {
+                            setActiveSection(r.section);
+                            setFocusPath({ path: r.path, token: Date.now() });
+                          }}
+                        >
+                          <span className="block truncate text-[11px] font-medium">
+                            {guide.page} · {guide.sectionTitle}
+                          </span>
+                          <span className="block truncate text-[10px] opacity-75">
+                            {guide.partTitle} — {stripColorTokens(r.value)}
+                          </span>
+                        </button>
+                      );
+                    })}
                     {searchResults.length === 0 && (
                       <p className="px-2 py-2 text-[11px] opacity-60">No matches.</p>
                     )}
@@ -2040,16 +2198,33 @@ export default function SiteBuilderPage() {
 
                 <select
                   aria-label="Choose section to edit"
-                  className="eq-input w-full capitalize"
+                  className="eq-input w-full"
                   value={currentSection}
                   onChange={(event) => setActiveSection(event.target.value)}
                 >
-                  {visibleSections.map((key) => (
-                    <option key={key} value={key}>
-                      {key.replace(/([A-Z])/g, " $1")}
-                    </option>
-                  ))}
+                  {visibleSections.map((key) => {
+                    const meta = SECTION_GUIDE[key];
+                    return (
+                      <option key={key} value={key}>
+                        {meta ? `${meta.title} (${meta.page})` : key.replace(/([A-Z])/g, " $1")}
+                      </option>
+                    );
+                  })}
                 </select>
+
+                {SECTION_GUIDE[currentSection] && (
+                  <div className="rounded-xl border border-[var(--eq-border)] bg-[var(--eq-surface-muted)] p-3 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold">{SECTION_GUIDE[currentSection].title}</span>
+                      <span className="rounded border border-[var(--eq-border)] bg-[var(--eq-surface)] px-2 py-0.5 text-[10px] font-medium">
+                        {SECTION_GUIDE[currentSection].page}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] leading-relaxed opacity-75">
+                      {SECTION_GUIDE[currentSection].description}
+                    </p>
+                  </div>
+                )}
 
                 {currentSection === "images" ? (
                   <div className="space-y-3">

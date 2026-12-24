@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import {
   AlertCircle,
@@ -44,7 +44,18 @@ const CAPABILITIES = [
   },
 ];
 
+const emptySubscribe = () => () => {};
+
+function useIsHydrated(): boolean {
+  return useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+}
+
 export function AdminAuthGate({ onSignIn, exiting = false }: AdminAuthGateProps) {
+  const hydrated = useIsHydrated();
   const [email, setEmail] = useState("admin@equation14.com");
   const [passcode, setPasscode] = useState("");
   const [showPasscode, setShowPasscode] = useState(false);
@@ -281,6 +292,19 @@ export function AdminAuthGate({ onSignIn, exiting = false }: AdminAuthGateProps)
                 </span>
               </div>
 
+              {!hydrated ? (
+                <div className="mt-6 space-y-5" aria-hidden="true">
+                  <div>
+                    <div className="h-4 w-24 rounded bg-slate-200/80" />
+                    <div className="mt-1.5 h-12 w-full rounded-xl border border-slate-200 bg-slate-50/70" />
+                  </div>
+                  <div>
+                    <div className="h-4 w-20 rounded bg-slate-200/80" />
+                    <div className="mt-1.5 h-12 w-full rounded-xl border border-slate-200 bg-slate-50/70" />
+                  </div>
+                  <div className="h-12 w-full rounded-xl bg-[#0F172A]/85" />
+                </div>
+              ) : (
               <form onSubmit={handleSubmit} className="mt-6 space-y-5">
                 <div>
                   <label
@@ -373,6 +397,7 @@ export function AdminAuthGate({ onSignIn, exiting = false }: AdminAuthGateProps)
                   <ArrowRight className="h-4 w-4 text-[#FFCA20]" aria-hidden="true" />
                 </button>
               </form>
+              )}
             </div>
           </div>
         </section>

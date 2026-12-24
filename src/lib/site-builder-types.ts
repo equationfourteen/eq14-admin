@@ -16,38 +16,38 @@ export interface SiteImageSlot {
 }
 
 export const SITE_IMAGE_SLOTS: SiteImageSlot[] = [
-  { key: "logo", label: "Primary logo", hint: "Header and footer brand mark" },
-  { key: "logoSmall", label: "Compact logo", hint: "Small/mobile brand mark" },
+  { key: "logo", label: "Primary logo", hint: "All Pages · Header & Footer main brand logo" },
+  { key: "logoSmall", label: "Compact logo", hint: "Mobile Screens · Compact header logo variant" },
   {
     key: "heroVideo",
-    label: "Hero video",
-    hint: "Homepage background video",
+    label: "Home Hero Background Video",
+    hint: "Home Page (/) · Top full-screen looping background video",
     acceptVideo: true,
   },
-  { key: "heroPoster", label: "Hero poster", hint: "Shown while the video loads" },
-  { key: "canvasHero", label: "Canvas hero image", hint: "Corporate Canvas hero visual" },
-  { key: "canvasCard", label: "Canvas card image", hint: "Canvas division card visual" },
+  { key: "heroPoster", label: "Home Hero Video Poster", hint: "Home Page (/) · Fallback image shown while hero video loads" },
+  { key: "canvasHero", label: "Corporate Canvas Hero Background", hint: "Corporate Canvas (/corporate-canvas) · Full-screen top banner background" },
+  { key: "canvasCard", label: "Home · Corporate Canvas Card Photo", hint: "Home Page (/) · Services Vertical right-side card image" },
   {
     key: "canvasRetreat",
-    label: "Canvas retreat image",
-    hint: "Retreat spotlight visual",
+    label: "Destination Retreats Spotlight Gallery",
+    hint: "Corporate Canvas (/corporate-canvas) · Destination Retreats & Executive Offsites card (supports multi-photo auto-slide)",
   },
   {
     key: "trainingWorkshop",
-    label: "Training workshop image",
-    hint: "Training section visuals",
+    label: "Corporate Training Showcase & Card Photo",
+    hint: "Home Page (/) Division Card & Corporate Training (/corporate-training) Hero Showcase (supports multi-photo auto-slide)",
   },
   {
     key: "contactTrainingImage",
-    label: "Contact training image",
-    hint: "Contact page aside visual for training inquiries",
+    label: "Contact · Corporate Training Poster",
+    hint: "Contact Page (/contact) · Left visual beside Training Requirement inquiry form",
   },
   {
     key: "contactEventImage",
-    label: "Contact event image",
-    hint: "Contact page aside visual for event inquiries",
+    label: "Contact · Corporate Event Poster",
+    hint: "Contact Page (/contact) · Left visual beside Event Planning inquiry form",
   },
-  { key: "ogDefault", label: "Default OG image", hint: "Social sharing fallback" },
+  { key: "ogDefault", label: "Social Share Thumbnail (OG Image)", hint: "SEO / Social Links · Preview image when website URL is shared" },
 ];
 
 export const IMAGE_FIELD_KEYS = new Set([
