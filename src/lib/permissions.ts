@@ -44,6 +44,13 @@ export const PERMISSION_MODULES: PermissionModuleDef[] = [
     writePerm: "faculty:write",
   },
   {
+    id: "crm",
+    label: "CRM (External Leads)",
+    description: "Add & manage external leads (name, company, number, email, notes) with IAM team audit",
+    readPerm: "crm:read",
+    writePerm: "crm:write",
+  },
+  {
     id: "visitors",
     label: "Visitor Logs",
     description: "Live IP, device, page-view timeline & lead correlation",
@@ -179,6 +186,7 @@ export const ROUTE_PERMISSIONS: Record<string, PermissionKey> = {
   "/messages": "messages:read",
   "/events": "events:read",
   "/faculty": "faculty:read",
+  "/crm": "crm:read",
   "/visitors": "visitors:read",
   "/docs": "docs:read",
   "/content": "content:read",

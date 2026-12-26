@@ -11,6 +11,8 @@ import type {
   AdminSettings,
   AdminUserRecord,
   AuditEntry,
+  CrmLeadRecord,
+  CrmStatus,
   DailyActivityPoint,
   DocsItem,
   EventInquiryRecord,
@@ -84,6 +86,7 @@ export interface AdminState {
   generalInquiries: GeneralInquiryRecord[];
   eventInquiries: EventInquiryRecord[];
   resourceApplications: ResourcePersonRecord[];
+  crmLeads: CrmLeadRecord[];
   docs: DocsItem[];
   siteContent: SiteContent;
   siteBuilder: Record<string, unknown>;
@@ -105,6 +108,7 @@ const EMPTY_STATE: AdminState = {
   generalInquiries: [],
   eventInquiries: [],
   resourceApplications: [],
+  crmLeads: [],
   docs: [],
   siteContent: DEFAULT_SITE_CONTENT,
   siteBuilder: {},
@@ -430,6 +434,102 @@ export const adminActions = {
     void syncMutation(`/api/admin/faculty/${encodeURIComponent(id)}`, {
       method: "DELETE",
     });
+  },
+
+  async createCrmLead(payload: {
+    fullName: string;
+    company?: string;
+    phone?: string;
+    email?: string;
+    source?: string;
+    status?: CrmStatus;
+    notes?: string;
+  }): Promise<{ ok: boolean; lead?: CrmLeadRecord; error?: string }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/crm`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify(payload),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        lead?: CrmLeadRecord;
+        error?: string;
+      };
+      if (!res.ok || !json.ok || !json.lead) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      await adminActions.refresh();
+      return { ok: true, lead: json.lead };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async updateCrmLead(
+    id: string,
+    patch: {
+      fullName?: string;
+      company?: string;
+      phone?: string;
+      email?: string;
+      source?: string;
+      status?: CrmStatus;
+      notes?: string;
+      appendNote?: string;
+    }
+  ): Promise<{ ok: boolean; lead?: CrmLeadRecord; error?: string }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/crm/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: authHeaders(),
+        body: JSON.stringify(patch),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        lead?: CrmLeadRecord;
+        error?: string;
+      };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      await adminActions.refresh();
+      return { ok: true, lead: json.lead };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async deleteCrmLead(id: string): Promise<{ ok: boolean; error?: string }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/crm/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        headers: authHeaders(),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+      };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      await adminActions.refresh();
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
   },
 
   async addDocsItem(

@@ -8,6 +8,7 @@ import {
   BookOpen,
   Briefcase,
   CalendarDays,
+  Contact2,
   Globe,
   KeyRound,
   LayoutDashboard,
@@ -28,6 +29,7 @@ const ROUTES = [
   { label: "Contact Messages", href: "/messages", icon: MessageSquare },
   { label: "Event Requests", href: "/events", icon: CalendarDays },
   { label: "Resource Network", href: "/faculty", icon: Users },
+  { label: "CRM (External Leads)", href: "/crm", icon: Contact2 },
   { label: "Visitor Logs", href: "/visitors", icon: Activity },
   { label: "Docs & Publications", href: "/docs", icon: BookOpen },
   { label: "Site Content CMS", href: "/content", icon: Globe },
@@ -136,6 +138,15 @@ export function HeaderSearchBar({ autoFocus = false, onRequestClose }: HeaderSea
             title: `${i.fullName} · ${i.expertise}`,
             subtitle: `Faculty · ${i.id} · ${i.status}`,
             href: "/faculty",
+          }))
+        : []),
+      ...(can("/crm")
+        ? state.crmLeads.map((c) => ({
+            key: `crm:${c.id}`,
+            kind: "record" as const,
+            title: `${c.fullName}${c.company ? ` · ${c.company}` : ""}`,
+            subtitle: `CRM · ${c.id} · ${c.status}${c.createdByName ? ` · by ${c.createdByName}` : ""}`,
+            href: "/crm",
           }))
         : []),
       ...(can("/visitors")

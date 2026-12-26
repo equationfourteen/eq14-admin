@@ -2,7 +2,36 @@ export type InquiryStatus = "New" | "In Review" | "Proposal Sent" | "Confirmed" 
 export type GeneralInquiryStatus = "New" | "Replied" | "Archived";
 export type EventStatus = "New" | "Scoping" | "Venue Hold" | "Confirmed" | "Archived";
 export type FacultyStatus = "Pending Review" | "Shortlisted" | "Interviewed" | "Onboarded" | "Declined";
+export type CrmStatus = "New" | "Contacted" | "Qualified" | "Proposal Sent" | "Converted" | "Lost";
 export type DocsCategory = "Article" | "Blog" | "News" | "Achievement" | "Update";
+
+export interface CrmNoteEntry {
+  id: string;
+  authorName: string;
+  authorEmail: string;
+  action: string;
+  note: string;
+  createdAt: string;
+}
+
+export interface CrmLeadRecord {
+  id: string;
+  fullName: string;
+  company: string;
+  phone: string;
+  email: string;
+  source: string;
+  status: CrmStatus;
+  notes: string;
+  noteHistory: CrmNoteEntry[];
+  createdById: string;
+  createdByName: string;
+  createdByEmail: string;
+  updatedByName: string;
+  updatedByEmail: string;
+  createdAt: string;
+  updatedAt: string;
+}
 export type DocsStatus = "Published" | "Draft" | "Archived";
 
 export interface GeneralInquiryRecord {
@@ -187,6 +216,8 @@ export type PermissionKey =
   | "events:write"
   | "faculty:read"
   | "faculty:write"
+  | "crm:read"
+  | "crm:write"
   | "visitors:read"
   | "visitors:write"
   | "docs:read"
