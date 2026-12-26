@@ -3698,6 +3698,11 @@ export default function DocsManagementPage() {
                           onClick={() =>
                             void adminActions.updateDocsItem(item.id, { featured: !item.featured })
                           }
+                          title={
+                            item.featured
+                              ? "Remove highlight (Starred)"
+                              : "Highlight / Star this doc"
+                          }
                           aria-label={item.featured ? "Remove from featured" : "Pin as featured"}
                           className={cn(
                             "inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border",
