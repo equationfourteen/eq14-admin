@@ -3207,6 +3207,13 @@ export default function SeoAeoGeoPage() {
                                   onClick={() => {
                                     const base = selectedPage.description.trim().replace(/[.\s]+$/, "");
                                     const nextDesc = `${base} — ${kw.keyword}.`;
+                                    if (nextDesc.length > 1950) {
+                                      setStatusBanner({
+                                        tone: "info",
+                                        text: `${selectedPage.label} Meta Description is already near maximum length (1950 chars). Trim older text before adding more.`,
+                                      });
+                                      return;
+                                    }
                                     updatePage(selectedPage.path, (p) => ({
                                       ...p,
                                       description: nextDesc,
