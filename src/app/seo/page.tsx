@@ -230,6 +230,8 @@ interface UnifiedTagMonitorRow {
   verdict: TagVerdict;
   reason: string;
   configuredOnPage: boolean;
+  inTitle: boolean;
+  inDesc: boolean;
 }
 
 function verdictBadgeMeta(verdict: TagVerdict) {
@@ -881,6 +883,8 @@ export default function SeoAeoGeoPage() {
           verdict,
           reason,
           configuredOnPage: true,
+          inTitle: page.title.toLowerCase().includes(kw.keyword.trim().toLowerCase()),
+          inDesc: page.description.toLowerCase().includes(kw.keyword.trim().toLowerCase()),
         });
       }
     }
@@ -917,6 +921,8 @@ export default function SeoAeoGeoPage() {
             ? `Discovered via Search Console (${clicks} clicks, ${impressions} impr) — consider adding directly to page tags.`
             : `Seen in Search Console (${impressions} impr, 0 clicks).`,
         configuredOnPage: false,
+        inTitle: false,
+        inDesc: false,
       });
     }
 
@@ -2088,18 +2094,19 @@ export default function SeoAeoGeoPage() {
         <div className="adm-card rounded-2xl border p-4">
           <p className="adm-text-subtle text-xs font-medium">Tags &amp; Keywords</p>
           <p className="font-mono-num mt-1 text-2xl font-bold">
-            <span className="text-emerald-600 dark:text-emerald-400">{allStats.workingCount}</span>
+            <span className="text-emerald-600 dark:text-emerald-400">
+              {allStats.workingCount + allStats.trackingCount}
+            </span>
             <span className="adm-text-muted mx-1 text-base font-normal">/</span>
             <span className="text-lg">{allStats.totalTags}</span>
+            <span className="ml-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+              Active
+            </span>
           </p>
           <p className="adm-text-muted mt-0.5 text-[11px]">
-            {allStats.weakCount > 0 ? (
-              <span className="font-semibold text-amber-700 dark:text-amber-300">
-                {allStats.weakCount} weak to replace
-              </span>
-            ) : (
-              `${allStats.trackingCount} active tracking`
-            )}
+            {allStats.workingCount} GSC clicks · {allStats.trackingCount} tracking
+            {allStats.weakCount > 0 ? ` · ${allStats.weakCount} weak` : ""}
+            {allStats.pausedCount > 0 ? ` · ${allStats.pausedCount} paused` : ""}
           </p>
         </div>
 
@@ -2514,14 +2521,31 @@ export default function SeoAeoGeoPage() {
                             {row.position !== null ? `#${row.position}` : "—"}
                           </td>
                           <td className="px-3.5 py-3 align-top">
-                            <span
-                              className={cn(
-                                "inline-block rounded-full border px-2 py-0.5 text-[10.5px] font-bold",
-                                badge.cls
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={cn(
+                                  "inline-block rounded-full border px-2 py-0.5 text-[10.5px] font-bold",
+                                  badge.cls
+                                )}
+                              >
+                                {badge.label}
+                              </span>
+                              {row.configuredOnPage && row.inTitle && (
+                                <span className="rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                  In Title ✓
+                                </span>
                               )}
-                            >
-                              {badge.label}
-                            </span>
+                              {row.configuredOnPage && row.inDesc && (
+                                <span className="rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                  In Desc ✓
+                                </span>
+                              )}
+                              {row.configuredOnPage && !row.inTitle && !row.inDesc && row.verdict !== "paused" && (
+                                <span className="rounded-full bg-amber-500/12 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+                                  Meta Only
+                                </span>
+                              )}
+                            </div>
                             <p className="adm-text-subtle mt-1 max-w-xs leading-snug text-[11px]">
                               {row.reason}
                             </p>
@@ -2568,6 +2592,54 @@ export default function SeoAeoGeoPage() {
                                   >
                                     <span>Manage</span>
                                   </button>
+                                )}
+                                {row.configuredOnPage && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const nextSt: SeoKeywordStatus =
+                                          row.status === "paused" ? "active" : "paused";
+                                        updatePage(
+                                          row.pagePath,
+                                          (p) => ({
+                                            ...p,
+                                            keywords: p.keywords.map((item) =>
+                                              item.keyword.trim().toLowerCase() ===
+                                              row.keyword.trim().toLowerCase()
+                                                ? { ...item, status: nextSt }
+                                                : item
+                                            ),
+                                          }),
+                                          `${nextSt === "paused" ? "Paused" : "Activated"} "${row.keyword}" on ${row.pageLabel}.`
+                                        );
+                                      }}
+                                      className="adm-surface-muted inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[11px] font-semibold hover:border-[var(--eq-accent)]"
+                                    >
+                                      <span>{row.status === "paused" ? "Activate" : "Pause"}</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      aria-label={`Remove ${row.keyword} from ${row.pageLabel}`}
+                                      onClick={() =>
+                                        updatePage(
+                                          row.pagePath,
+                                          (p) => ({
+                                            ...p,
+                                            keywords: p.keywords.filter(
+                                              (item) =>
+                                                item.keyword.trim().toLowerCase() !==
+                                                row.keyword.trim().toLowerCase()
+                                            ),
+                                          }),
+                                          `Removed "${row.keyword}" from ${row.pageLabel}.`
+                                        )
+                                      }
+                                      className="adm-surface-muted inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border text-rose-600 hover:bg-rose-500/10"
+                                    >
+                                      <Trash2 className="h-3 w-3" aria-hidden="true" />
+                                    </button>
+                                  </>
                                 )}
                               </div>
                             </td>
