@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -55,6 +55,42 @@ type TrendsViewFilter = "all" | "new" | "targeted";
 type FaqKey = "home" | "training" | "canvas";
 
 const PUBLIC_SITE_ORIGIN = "https://www.equation14.com";
+const SEO_PENDING_DRAFT_KEY = "eq14_seo_pending_draft_v1";
+const SEO_ACTIVE_TAB_KEY = "eq14_seo_active_tab_v1";
+const SEO_SELECTED_PATH_KEY = "eq14_seo_selected_path_v1";
+
+function readPendingDraftBackup(): SeoConfig | null {
+  try {
+    const raw = window.localStorage.getItem(SEO_PENDING_DRAFT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { draft?: SeoConfig };
+    if (parsed?.draft && Array.isArray(parsed.draft.pages) && parsed.draft.pages.length > 0) {
+      return parsed.draft;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writePendingDraftBackup(config: SeoConfig): void {
+  try {
+    window.localStorage.setItem(
+      SEO_PENDING_DRAFT_KEY,
+      JSON.stringify({ savedAt: Date.now(), draft: config })
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function clearPendingDraftBackup(): void {
+  try {
+    window.localStorage.removeItem(SEO_PENDING_DRAFT_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 const DEFAULT_TREND_SEEDS = [
   "corporate training india",
@@ -392,7 +428,6 @@ export default function SeoAeoGeoPage() {
   const canWrite = usePermission("seo:write");
 
   const [draft, setDraft] = useState<SeoConfig>(seoConfig);
-  const [syncedSnapshot, setSyncedSnapshot] = useState<SeoConfig>(seoConfig);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("analysis");
   const [selectedPath, setSelectedPath] = useState<string>("/");
   const [kwFilter, setKwFilter] = useState<KeywordFilter>("all");
@@ -450,46 +485,86 @@ export default function SeoAeoGeoPage() {
   } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const draftRef = useRef<SeoConfig>(draft);
+  const seoConfigRef = useRef<SeoConfig>(seoConfig);
+  const saveQueueRef = useRef<Promise<boolean>>(Promise.resolve(true));
+  const autoSaveTimerRef = useRef<number | null>(null);
+  const hasHydratedWorkspaceRef = useRef(false);
 
   const isDirty = useMemo(
     () => JSON.stringify(draft) !== JSON.stringify(seoConfig),
     [draft, seoConfig]
   );
+  const isDirtyRef = useRef(isDirty);
 
-  if (seoConfig !== syncedSnapshot) {
-    setSyncedSnapshot(seoConfig);
-    if (!isDirty) {
-      setDraft(seoConfig);
-      setGscSiteUrl(
-        seoConfig.gscConfig?.siteUrl ||
-          seoInsights?.integrationHealth?.gscSiteUrl ||
-          "sc-domain:equation14.com"
-      );
-      setGa4PropertyId(seoConfig.ga4Config?.propertyId || "");
-    }
-  }
+  useEffect(() => {
+    draftRef.current = draft;
+    isDirtyRef.current = isDirty;
+  }, [draft, isDirty]);
 
-  const [syncedHealthSnapshot, setSyncedHealthSnapshot] = useState(
-    seoInsights?.integrationHealth
+  useEffect(() => {
+    seoConfigRef.current = seoConfig;
+  }, [seoConfig]);
+
+  const persistSeoSerialized = useCallback(
+    (
+      nextConfig: SeoConfig,
+      options?: {
+        successBanner?: string;
+        quickKey?: string;
+        trendSuccessText?: string;
+      }
+    ): Promise<boolean> => {
+      if (autoSaveTimerRef.current !== null) {
+        window.clearTimeout(autoSaveTimerRef.current);
+        autoSaveTimerRef.current = null;
+      }
+      writePendingDraftBackup(nextConfig);
+
+      const run = saveQueueRef.current.then(async () => {
+        if (!canWrite) return false;
+        setSaving(true);
+        if (options?.quickKey) setSavingTrendKey(options.quickKey);
+        const result = await adminActions.saveSeoConfig(nextConfig);
+        setSaving(false);
+        if (options?.quickKey) setSavingTrendKey(null);
+
+        if (!result.ok) {
+          const errMsg = result.error || "Failed to save SEO settings.";
+          setStatusBanner({
+            tone: "error",
+            text: `Changes kept safely in browser draft, but Google Sheets save failed: ${errMsg}`,
+          });
+          if (options?.trendSuccessText) {
+            setTrendFeedback({
+              tone: "error",
+              text: `Updated in draft, but publish failed: ${errMsg}`,
+            });
+          }
+          return false;
+        }
+
+        const savedCfg = result.seoConfig ?? nextConfig;
+        // Clear backup and replace draft only if user hasn't made newer edits while saving.
+        if (JSON.stringify(draftRef.current) === JSON.stringify(nextConfig)) {
+          clearPendingDraftBackup();
+          setDraft(savedCfg);
+        }
+        if (options?.successBanner) {
+          setStatusBanner({ tone: "success", text: options.successBanner });
+        }
+        if (options?.trendSuccessText) {
+          setTrendFeedback({ tone: "success", text: options.trendSuccessText });
+        }
+        void adminActions.fetchSeoInsights();
+        return true;
+      });
+
+      saveQueueRef.current = run.catch(() => false);
+      return run;
+    },
+    [canWrite]
   );
-  if (
-    seoInsights?.integrationHealth &&
-    seoInsights.integrationHealth !== syncedHealthSnapshot
-  ) {
-    setSyncedHealthSnapshot(seoInsights.integrationHealth);
-    if (!ga4PropertyId && seoInsights.integrationHealth.ga4PropertyId) {
-      setGa4PropertyId(seoInsights.integrationHealth.ga4PropertyId);
-    }
-    if (
-      seoInsights.integrationHealth.gscSiteUrl &&
-      (!gscSiteUrl ||
-        gscSiteUrl === `${PUBLIC_SITE_ORIGIN}/` ||
-        gscSiteUrl === "https://equation14.com/" ||
-        gscSiteUrl === "equation14.com")
-    ) {
-      setGscSiteUrl(seoInsights.integrationHealth.gscSiteUrl);
-    }
-  }
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -503,9 +578,59 @@ export default function SeoAeoGeoPage() {
 
   useEffect(() => {
     let active = true;
+
+    // Restore tab & selected page after client hydration without causing SSR mismatch.
+    const restoreUiTimer = window.setTimeout(() => {
+      if (!active) return;
+      try {
+        const savedTab = window.sessionStorage.getItem(SEO_ACTIVE_TAB_KEY);
+        if (
+          savedTab === "analysis" ||
+          savedTab === "seo" ||
+          savedTab === "rankings" ||
+          savedTab === "aeo" ||
+          savedTab === "geo"
+        ) {
+          setActiveTab(savedTab);
+        }
+        const savedPath = window.sessionStorage.getItem(SEO_SELECTED_PATH_KEY);
+        if (savedPath) {
+          setSelectedPath(savedPath);
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }, 0);
+
     async function loadWorkspace() {
+      const pendingBackup = readPendingDraftBackup();
       await adminActions.refresh(true);
       await adminActions.fetchSeoInsights();
+
+      if (active) {
+        const latestServer = seoConfigRef.current;
+        hasHydratedWorkspaceRef.current = true;
+        if (
+          pendingBackup &&
+          JSON.stringify(pendingBackup) !== JSON.stringify(latestServer)
+        ) {
+          const restored: SeoConfig = {
+            ...pendingBackup,
+            ga4Config: latestServer.ga4Config ?? pendingBackup.ga4Config,
+            gscConfig: latestServer.gscConfig ?? pendingBackup.gscConfig,
+          };
+          setDraft(restored);
+          if (canWrite) {
+            void persistSeoSerialized(restored, {
+              successBanner: "Restored your latest edits and synced them live to Google Sheets.",
+            });
+          }
+        } else {
+          clearPendingDraftBackup();
+          setDraft(latestServer);
+        }
+      }
+
       const trendsRes = await adminActions.fetchMarketTrends(DEFAULT_TREND_SEEDS, "in");
       if (active && trendsRes.ok) {
         setTrendsResult({
@@ -517,8 +642,76 @@ export default function SeoAeoGeoPage() {
     void loadWorkspace();
     return () => {
       active = false;
+      window.clearTimeout(restoreUiTimer);
     };
-  }, []);
+  }, [canWrite, persistSeoSerialized]);
+
+  // Persist activeTab and selectedPath per browser tab so F5 keeps user on the same screen.
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(SEO_ACTIVE_TAB_KEY, activeTab);
+      window.sessionStorage.setItem(SEO_SELECTED_PATH_KEY, selectedPath);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [activeTab, selectedPath]);
+
+  // Sync backend updates (e.g. GA4/GSC sync) into draft without wiping active edits.
+  useEffect(() => {
+    const syncTimer = window.setTimeout(() => {
+      setGscSiteUrl((prev) => {
+        const nextUrl =
+          seoConfig.gscConfig?.siteUrl || seoInsights?.integrationHealth?.gscSiteUrl || "";
+        if (
+          nextUrl &&
+          (!prev ||
+            prev === `${PUBLIC_SITE_ORIGIN}/` ||
+            prev === "https://equation14.com/" ||
+            prev === "equation14.com")
+        ) {
+          return nextUrl;
+        }
+        return seoConfig.gscConfig?.siteUrl || prev || "sc-domain:equation14.com";
+      });
+      setGa4PropertyId((prev) => {
+        const nextId =
+          seoConfig.ga4Config?.propertyId || seoInsights?.integrationHealth?.ga4PropertyId || "";
+        return nextId || prev;
+      });
+
+      if (!hasHydratedWorkspaceRef.current) return;
+      if (!isDirtyRef.current) {
+        setDraft(seoConfig);
+      } else {
+        setDraft((prev) => ({
+          ...prev,
+          ga4Config: seoConfig.ga4Config ?? prev.ga4Config,
+          gscConfig: seoConfig.gscConfig ?? prev.gscConfig,
+        }));
+      }
+    }, 0);
+    return () => window.clearTimeout(syncTimer);
+  }, [seoConfig, seoInsights]);
+
+  // Automatically back up and debounced-save any draft change across all 5 tabs.
+  useEffect(() => {
+    if (!hasHydratedWorkspaceRef.current || !canWrite) return;
+    if (!isDirty) {
+      clearPendingDraftBackup();
+      return;
+    }
+    writePendingDraftBackup(draft);
+    autoSaveTimerRef.current = window.setTimeout(() => {
+      autoSaveTimerRef.current = null;
+      void persistSeoSerialized(draftRef.current);
+    }, 1200);
+    return () => {
+      if (autoSaveTimerRef.current !== null) {
+        window.clearTimeout(autoSaveTimerRef.current);
+        autoSaveTimerRef.current = null;
+      }
+    };
+  }, [draft, isDirty, canWrite, persistSeoSerialized]);
 
   const selectedPage =
     draft.pages.find((p) => p.path === selectedPath) ?? draft.pages[0];
@@ -811,30 +1004,24 @@ export default function SeoAeoGeoPage() {
     };
   }, [tagMonitorRows, draft, pageAudits, seoInsights, trendsResult]);
 
-  const handlePublish = async (nextConfig: SeoConfig = draft) => {
+  const handlePublish = async (nextConfig: SeoConfig = draftRef.current) => {
     if (!canWrite) {
       setStatusBanner({ tone: "error", text: "Read-only permission: seo:write required to save." });
       return;
     }
-    setSaving(true);
     setStatusBanner(null);
-    const result = await adminActions.saveSeoConfig(nextConfig);
-    setSaving(false);
-    if (!result.ok) {
-      setStatusBanner({ tone: "error", text: result.error || "Failed to save SEO config." });
-      return;
-    }
-    if (result.seoConfig) {
-      setDraft(result.seoConfig);
-      setSyncedSnapshot(result.seoConfig);
-    }
-    setStatusBanner({
-      tone: "success",
-      text: "Saved to Google Sheets. Website metadata, FAQs, sitemap.xml, robots.txt, and llms.txt are updated live.",
+    await persistSeoSerialized(nextConfig, {
+      successBanner:
+        "Saved to Google Sheets. Website metadata, FAQs, sitemap.xml, robots.txt, and llms.txt are updated live.",
     });
   };
 
   const handleDiscard = () => {
+    if (autoSaveTimerRef.current !== null) {
+      window.clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
+    clearPendingDraftBackup();
     setDraft(seoConfig);
     setSwapTargetKw(null);
     setStatusBanner({ tone: "info", text: "Discarded unsaved edits and restored latest saved settings." });
@@ -843,6 +1030,9 @@ export default function SeoAeoGeoPage() {
   const handleRefreshAll = async () => {
     setRefreshingInsights(true);
     setStatusBanner(null);
+    if (canWrite && isDirtyRef.current) {
+      await persistSeoSerialized(draftRef.current);
+    }
     await adminActions.refresh(true);
     const res = await adminActions.fetchSeoInsights();
     setRefreshingInsights(false);
@@ -857,6 +1047,11 @@ export default function SeoAeoGeoPage() {
     setSyncingAll(true);
     setStatusBanner(null);
     const notes: string[] = [];
+
+    if (canWrite && isDirtyRef.current) {
+      const savedPending = await persistSeoSerialized(draftRef.current);
+      notes.push(savedPending ? "pending edits saved" : "local draft preserved");
+    }
 
     await adminActions.refresh(true);
 
@@ -908,12 +1103,21 @@ export default function SeoAeoGeoPage() {
     });
   };
 
-  const updatePage = (path: string, updater: (prev: typeof selectedPage) => typeof selectedPage) => {
+  const updatePage = (
+    path: string,
+    updater: (prev: typeof selectedPage) => typeof selectedPage,
+    immediateMessage?: string
+  ) => {
     const targetNorm = normalizePathKey(path);
-    setDraft((prev) => ({
-      ...prev,
-      pages: prev.pages.map((p) => (normalizePathKey(p.path) === targetNorm ? updater(p) : p)),
-    }));
+    const base = draftRef.current;
+    const nextConfig: SeoConfig = {
+      ...base,
+      pages: base.pages.map((p) => (normalizePathKey(p.path) === targetNorm ? updater(p) : p)),
+    };
+    setDraft(nextConfig);
+    if (immediateMessage && canWrite) {
+      void persistSeoSerialized(nextConfig, { successBanner: immediateMessage });
+    }
   };
 
   const persistQuickSeoConfig = async (
@@ -922,37 +1126,27 @@ export default function SeoAeoGeoPage() {
     optimisticMessage: string
   ) => {
     setDraft(nextConfig);
-    setTrendFeedback({ tone: "success", text: `${optimisticMessage} Saving to Google Sheets...` });
-    setStatusBanner({ tone: "success", text: `${optimisticMessage} Saving...` });
+    setTrendFeedback({ tone: "info", text: `${optimisticMessage} Saving to Google Sheets...` });
+    setStatusBanner({ tone: "info", text: `${optimisticMessage} Saving...` });
     if (!canWrite) return;
-    setSavingTrendKey(actionKey);
-    const result = await adminActions.saveSeoConfig(nextConfig);
-    setSavingTrendKey(null);
-    if (!result.ok) {
-      const errText = `Updated in draft, but publish failed: ${result.error || "Unknown error"}`;
-      setTrendFeedback({ tone: "error", text: errText });
-      setStatusBanner({ tone: "error", text: errText });
-      return;
-    }
-    if (result.seoConfig) {
-      setDraft(result.seoConfig);
-      setSyncedSnapshot(result.seoConfig);
-    }
-    const savedMsg = `${optimisticMessage} Saved live to Google Sheets.`;
-    setTrendFeedback({ tone: "success", text: savedMsg });
-    setStatusBanner({ tone: "success", text: savedMsg });
+    await persistSeoSerialized(nextConfig, {
+      quickKey: actionKey,
+      successBanner: `${optimisticMessage} Saved live to Google Sheets.`,
+      trendSuccessText: `${optimisticMessage} Saved live to Google Sheets.`,
+    });
   };
 
   const handleAddKeyword = (
     targetPath: string,
     rawKeyword: string,
     source: SeoKeywordEntry["source"] = "manual",
-    autoSave = false
+    autoSave = true
   ) => {
     const clean = rawKeyword.trim();
     if (!clean) return;
+    const base = draftRef.current;
     const targetNorm = normalizePathKey(targetPath);
-    const targetPage = draft.pages.find((p) => normalizePathKey(p.path) === targetNorm);
+    const targetPage = base.pages.find((p) => normalizePathKey(p.path) === targetNorm);
     if (!targetPage) {
       setTrendFeedback({ tone: "error", text: `Target page (${targetPath}) was not found.` });
       return;
@@ -974,8 +1168,8 @@ export default function SeoAeoGeoPage() {
       updatedAt: new Date().toISOString(),
     };
     const nextConfig: SeoConfig = {
-      ...draft,
-      pages: draft.pages.map((p) =>
+      ...base,
+      pages: base.pages.map((p) =>
         normalizePathKey(p.path) === targetNorm
           ? { ...p, keywords: [entry, ...p.keywords] }
           : p
@@ -992,7 +1186,7 @@ export default function SeoAeoGeoPage() {
     setDraft(nextConfig);
     setStatusBanner({
       tone: "success",
-      text: `Added "${clean}" to ${targetPage.label}. Click Save & Publish when ready.`,
+      text: `Added "${clean}" to ${targetPage.label}. Auto-saving...`,
     });
   };
 
@@ -1000,12 +1194,13 @@ export default function SeoAeoGeoPage() {
     targetPath: string,
     oldKeyword: string,
     replacementKeyword: string,
-    autoSave = false
+    autoSave = true
   ) => {
     const clean = replacementKeyword.trim();
     if (!clean) return;
+    const base = draftRef.current;
     const targetNorm = normalizePathKey(targetPath);
-    const targetPage = draft.pages.find((p) => normalizePathKey(p.path) === targetNorm);
+    const targetPage = base.pages.find((p) => normalizePathKey(p.path) === targetNorm);
     if (!targetPage) return;
 
     const cleanLower = clean.toLowerCase();
@@ -1027,8 +1222,8 @@ export default function SeoAeoGeoPage() {
       );
 
     const nextConfig: SeoConfig = {
-      ...draft,
-      pages: draft.pages.map((p) =>
+      ...base,
+      pages: base.pages.map((p) =>
         normalizePathKey(p.path) === targetNorm ? { ...p, keywords: nextKeywords } : p
       ),
     };
@@ -1044,7 +1239,7 @@ export default function SeoAeoGeoPage() {
     setDraft(nextConfig);
     setStatusBanner({
       tone: "success",
-      text: `${msg} Click Save & Publish to push live.`,
+      text: `${msg} Auto-saving...`,
     });
   };
 
@@ -1172,11 +1367,12 @@ export default function SeoAeoGeoPage() {
       setStatusBanner({ tone: "error", text: res.error || "Image upload failed." });
       return;
     }
-    updatePage(selectedPage.path, (page) => ({ ...page, ogImage: res.mediaUrl as string }));
-    setStatusBanner({
-      tone: "info",
-      text: `Uploaded social preview image for ${selectedPage.path}. Click Save & Publish to apply.`,
-    });
+    const nextUrl = res.mediaUrl as string;
+    updatePage(
+      selectedPage.path,
+      (page) => ({ ...page, ogImage: nextUrl }),
+      `Uploaded and saved social preview image for ${selectedPage.path}.`
+    );
   };
 
   const handleTriggerRebuild = async () => {
@@ -1805,10 +2001,14 @@ export default function SeoAeoGeoPage() {
         </div>
       </div>
 
-      {/* Unsaved Changes Reminder */}
+      {/* Auto-Save / Pending Changes Indicator */}
       {isDirty && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/35 bg-amber-500/12 px-4 py-3 text-xs font-semibold text-amber-800 dark:text-amber-300">
-          <span>You have unsaved tag/metadata edits. Click &ldquo;Save &amp; Publish&rdquo; to push them live to your website.</span>
+          <span>
+            {saving
+              ? "Saving changes live to Google Sheets..."
+              : "Changes backed up locally — auto-saving to Google Sheets (or click Save Now)."}
+          </span>
           {canWrite && (
             <button
               type="button"
@@ -3015,9 +3215,14 @@ export default function SeoAeoGeoPage() {
                     <input
                       type="checkbox"
                       checked={selectedPage.indexable}
-                      onChange={(e) =>
-                        updatePage(selectedPage.path, (p) => ({ ...p, indexable: e.target.checked }))
-                      }
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        updatePage(
+                          selectedPage.path,
+                          (p) => ({ ...p, indexable: checked }),
+                          `${selectedPage.label} indexing set to ${checked ? "Visible on Google" : "Hidden (noindex)"}.`
+                        );
+                      }}
                     />
                     <span>Show in Google</span>
                   </label>
@@ -3025,21 +3230,31 @@ export default function SeoAeoGeoPage() {
                     <input
                       type="checkbox"
                       checked={selectedPage.follow}
-                      onChange={(e) =>
-                        updatePage(selectedPage.path, (p) => ({ ...p, follow: e.target.checked }))
-                      }
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        updatePage(
+                          selectedPage.path,
+                          (p) => ({ ...p, follow: checked }),
+                          `${selectedPage.label} link-follow set to ${checked ? "Follow" : "No-follow"}.`
+                        );
+                      }}
                     />
                     <span>Follow Page Links</span>
                   </label>
                   <select
                     aria-label="Sitemap priority"
                     value={selectedPage.priority}
-                    onChange={(e) =>
-                      updatePage(selectedPage.path, (p) => ({
-                        ...p,
-                        priority: Number(e.target.value),
-                      }))
-                    }
+                    onChange={(e) => {
+                      const priority = Number(e.target.value);
+                      updatePage(
+                        selectedPage.path,
+                        (p) => ({
+                          ...p,
+                          priority,
+                        }),
+                        `Updated sitemap priority for ${selectedPage.label}.`
+                      );
+                    }}
                     className="adm-surface-muted h-10 w-full rounded-xl border px-3 text-xs font-semibold"
                   >
                     {[1.0, 0.9, 0.8, 0.7, 0.5, 0.3].map((val) => (
@@ -3051,12 +3266,17 @@ export default function SeoAeoGeoPage() {
                   <select
                     aria-label="Update frequency"
                     value={selectedPage.changeFrequency}
-                    onChange={(e) =>
-                      updatePage(selectedPage.path, (p) => ({
-                        ...p,
-                        changeFrequency: e.target.value as typeof p.changeFrequency,
-                      }))
-                    }
+                    onChange={(e) => {
+                      const freq = e.target.value as SeoPageConfig["changeFrequency"];
+                      updatePage(
+                        selectedPage.path,
+                        (p) => ({
+                          ...p,
+                          changeFrequency: freq,
+                        }),
+                        `Updated crawl frequency (${freq}) for ${selectedPage.label}.`
+                      );
+                    }}
                     className="adm-surface-muted h-10 w-full rounded-xl border px-3 text-xs font-semibold"
                   >
                     {["daily", "weekly", "monthly", "yearly"].map((freq) => (
@@ -3214,15 +3434,16 @@ export default function SeoAeoGeoPage() {
                                       });
                                       return;
                                     }
-                                    updatePage(selectedPage.path, (p) => ({
-                                      ...p,
-                                      description: nextDesc,
-                                    }));
-                                    setStatusBanner({
-                                      tone: "info",
-                                      text: `Added "${kw.keyword}" into ${selectedPage.label} Meta Description. Click Save & Publish to apply.`,
-                                    });
+                                    updatePage(
+                                      selectedPage.path,
+                                      (p) => ({
+                                        ...p,
+                                        description: nextDesc,
+                                      }),
+                                      `Added "${kw.keyword}" into ${selectedPage.label} Meta Description & saved live.`
+                                    );
                                   }}
+                                  title="Appends this keyword to the Meta Description box above and saves"
                                   className="adm-card inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-xs font-medium hover:border-[var(--eq-accent)]"
                                 >
                                   <Plus className="h-3 w-3 text-[var(--eq-accent)]" aria-hidden="true" />
@@ -3234,12 +3455,16 @@ export default function SeoAeoGeoPage() {
                                 value={kw.status}
                                 onChange={(e) => {
                                   const nextSt = e.target.value as SeoKeywordStatus;
-                                  updatePage(selectedPage.path, (p) => ({
-                                    ...p,
-                                    keywords: p.keywords.map((item) =>
-                                      item.keyword === kw.keyword ? { ...item, status: nextSt } : item
-                                    ),
-                                  }));
+                                  updatePage(
+                                    selectedPage.path,
+                                    (p) => ({
+                                      ...p,
+                                      keywords: p.keywords.map((item) =>
+                                        item.keyword === kw.keyword ? { ...item, status: nextSt } : item
+                                      ),
+                                    }),
+                                    `Updated "${kw.keyword}" status to ${nextSt}.`
+                                  );
                                 }}
                                 className="adm-card h-8 rounded-lg border px-2 text-xs font-medium"
                               >
@@ -3265,10 +3490,14 @@ export default function SeoAeoGeoPage() {
                                 type="button"
                                 aria-label={`Delete ${kw.keyword}`}
                                 onClick={() =>
-                                  updatePage(selectedPage.path, (p) => ({
-                                    ...p,
-                                    keywords: p.keywords.filter((item) => item.keyword !== kw.keyword),
-                                  }))
+                                  updatePage(
+                                    selectedPage.path,
+                                    (p) => ({
+                                      ...p,
+                                      keywords: p.keywords.filter((item) => item.keyword !== kw.keyword),
+                                    }),
+                                    `Removed "${kw.keyword}" from ${selectedPage.label}.`
+                                  )
                                 }
                                 className="adm-card inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border text-rose-600 hover:bg-rose-500/10"
                               >
@@ -4137,17 +4366,25 @@ export default function SeoAeoGeoPage() {
 
               {(() => {
                 const col = draft.aeo.faqs[activeFaqKey];
-                const updateCol = (updater: (c: typeof col) => typeof col) => {
-                  setDraft((prev) => ({
-                    ...prev,
+                const updateCol = (
+                  updater: (c: typeof col) => typeof col,
+                  immediateMessage?: string
+                ) => {
+                  const base = draftRef.current;
+                  const nextConfig: SeoConfig = {
+                    ...base,
                     aeo: {
-                      ...prev.aeo,
+                      ...base.aeo,
                       faqs: {
-                        ...prev.aeo.faqs,
-                        [activeFaqKey]: updater(prev.aeo.faqs[activeFaqKey]),
+                        ...base.aeo.faqs,
+                        [activeFaqKey]: updater(base.aeo.faqs[activeFaqKey]),
                       },
                     },
-                  }));
+                  };
+                  setDraft(nextConfig);
+                  if (immediateMessage && canWrite) {
+                    void persistSeoSerialized(nextConfig, { successBanner: immediateMessage });
+                  }
                 };
 
                 return (
@@ -4188,10 +4425,13 @@ export default function SeoAeoGeoPage() {
                             <button
                               type="button"
                               onClick={() =>
-                                updateCol((c) => ({
-                                  ...c,
-                                  items: c.items.filter((_, i) => i !== idx),
-                                }))
+                                updateCol(
+                                  (c) => ({
+                                    ...c,
+                                    items: c.items.filter((_, i) => i !== idx),
+                                  }),
+                                  `Removed FAQ question #${idx + 1} & saved live.`
+                                )
                               }
                               className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-rose-600 hover:underline"
                             >
@@ -4232,16 +4472,19 @@ export default function SeoAeoGeoPage() {
                     <button
                       type="button"
                       onClick={() =>
-                        updateCol((c) => ({
-                          ...c,
-                          items: [
-                            ...c.items,
-                            {
-                              question: "New question about EQ14?",
-                              answer: "Clear factual answer directly aligned with EQ14 pages.",
-                            },
-                          ],
-                        }))
+                        updateCol(
+                          (c) => ({
+                            ...c,
+                            items: [
+                              ...c.items,
+                              {
+                                question: "New question about EQ14?",
+                                answer: "Clear factual answer directly aligned with EQ14 pages.",
+                              },
+                            ],
+                          }),
+                          "Added new FAQ question & saved live."
+                        )
                       }
                       className="adm-surface-muted inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold hover:border-[var(--eq-accent)]"
                     >
@@ -4302,12 +4545,17 @@ export default function SeoAeoGeoPage() {
                 {canWrite && (
                   <button
                     type="button"
-                    onClick={() =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        geo: { ...prev.geo, llmsTxt: DEFAULT_LLMS_TXT },
-                      }))
-                    }
+                    onClick={() => {
+                      const base = draftRef.current;
+                      const nextConfig: SeoConfig = {
+                        ...base,
+                        geo: { ...base.geo, llmsTxt: DEFAULT_LLMS_TXT },
+                      };
+                      setDraft(nextConfig);
+                      void persistSeoSerialized(nextConfig, {
+                        successBanner: "Reset /llms.txt to default template & saved live.",
+                      });
+                    }}
                     className="adm-surface-muted inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold"
                   >
                     Reset Default
@@ -4349,17 +4597,24 @@ export default function SeoAeoGeoPage() {
                     <span className="font-mono text-xs font-semibold">{bot.userAgent}</span>
                     <button
                       type="button"
-                      onClick={() =>
-                        setDraft((prev) => ({
-                          ...prev,
+                      disabled={!canWrite}
+                      onClick={() => {
+                        const base = draftRef.current;
+                        const nextAllow = !bot.allow;
+                        const nextConfig: SeoConfig = {
+                          ...base,
                           geo: {
-                            ...prev.geo,
-                            aiCrawlers: prev.geo.aiCrawlers.map((b) =>
-                              b.userAgent === bot.userAgent ? { ...b, allow: !b.allow } : b
+                            ...base.geo,
+                            aiCrawlers: base.geo.aiCrawlers.map((b) =>
+                              b.userAgent === bot.userAgent ? { ...b, allow: nextAllow } : b
                             ),
                           },
-                        }))
-                      }
+                        };
+                        setDraft(nextConfig);
+                        void persistSeoSerialized(nextConfig, {
+                          successBanner: `${bot.userAgent} ${nextAllow ? "allowed" : "blocked"} in /robots.txt & saved live.`,
+                        });
+                      }}
                       className={cn(
                         "inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg px-2.5 text-xs font-semibold",
                         bot.allow
@@ -4393,24 +4648,31 @@ export default function SeoAeoGeoPage() {
                 />
                 <button
                   type="button"
+                  disabled={!canWrite}
                   onClick={() => {
                     const name = newCrawlerName.trim();
                     if (!name) return;
+                    const base = draftRef.current;
                     if (
-                      draft.geo.aiCrawlers.some(
+                      base.geo.aiCrawlers.some(
                         (b) => b.userAgent.toLowerCase() === name.toLowerCase()
                       )
                     ) {
+                      setStatusBanner({ tone: "info", text: `${name} is already listed in robots.txt.` });
                       return;
                     }
-                    setDraft((prev) => ({
-                      ...prev,
+                    const nextConfig: SeoConfig = {
+                      ...base,
                       geo: {
-                        ...prev.geo,
-                        aiCrawlers: [...prev.geo.aiCrawlers, { userAgent: name, allow: true }],
+                        ...base.geo,
+                        aiCrawlers: [...base.geo.aiCrawlers, { userAgent: name, allow: true }],
                       },
-                    }));
+                    };
+                    setDraft(nextConfig);
                     setNewCrawlerName("");
+                    void persistSeoSerialized(nextConfig, {
+                      successBanner: `Added AI bot "${name}" to /robots.txt & saved live.`,
+                    });
                   }}
                   className="adm-btn-primary h-9 cursor-pointer rounded-xl px-3 text-xs font-semibold"
                 >

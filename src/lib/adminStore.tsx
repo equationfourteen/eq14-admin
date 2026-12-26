@@ -648,11 +648,6 @@ export const adminActions = {
   },
 
   async saveSeoConfig(nextSeoConfig: SeoConfig): Promise<{ ok: boolean; error?: string; seoConfig?: SeoConfig }> {
-    const state = readState();
-    writeState({
-      ...state,
-      seoConfig: nextSeoConfig,
-    });
     try {
       const res = await fetch(`${getApiBaseUrl()}/api/admin/seo`, {
         method: "PUT",
