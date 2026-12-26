@@ -328,9 +328,14 @@ export const adminActions = {
 
   deleteTrainingInquiry(id: string) {
     const state = readState();
+    const idx = state.trainingInquiries.findIndex((i) => i.id === id);
+    const nextList =
+      idx >= 0
+        ? state.trainingInquiries.filter((_, itemIdx) => itemIdx !== idx)
+        : state.trainingInquiries;
     writeState({
       ...state,
-      trainingInquiries: state.trainingInquiries.filter((i) => i.id !== id),
+      trainingInquiries: nextList,
     });
     void syncMutation(`/api/admin/inquiries/${encodeURIComponent(id)}`, {
       method: "DELETE",
@@ -353,9 +358,14 @@ export const adminActions = {
 
   deleteGeneralInquiry(id: string) {
     const state = readState();
+    const idx = state.generalInquiries.findIndex((i) => i.id === id);
+    const nextList =
+      idx >= 0
+        ? state.generalInquiries.filter((_, itemIdx) => itemIdx !== idx)
+        : state.generalInquiries;
     writeState({
       ...state,
-      generalInquiries: state.generalInquiries.filter((i) => i.id !== id),
+      generalInquiries: nextList,
     });
     void syncMutation(`/api/admin/messages/${encodeURIComponent(id)}`, {
       method: "DELETE",
@@ -378,9 +388,14 @@ export const adminActions = {
 
   deleteEventInquiry(id: string) {
     const state = readState();
+    const idx = state.eventInquiries.findIndex((i) => i.id === id);
+    const nextList =
+      idx >= 0
+        ? state.eventInquiries.filter((_, itemIdx) => itemIdx !== idx)
+        : state.eventInquiries;
     writeState({
       ...state,
-      eventInquiries: state.eventInquiries.filter((i) => i.id !== id),
+      eventInquiries: nextList,
     });
     void syncMutation(`/api/admin/events/${encodeURIComponent(id)}`, {
       method: "DELETE",
@@ -403,9 +418,14 @@ export const adminActions = {
 
   deleteFacultyApplication(id: string) {
     const state = readState();
+    const idx = state.resourceApplications.findIndex((i) => i.id === id);
+    const nextList =
+      idx >= 0
+        ? state.resourceApplications.filter((_, itemIdx) => itemIdx !== idx)
+        : state.resourceApplications;
     writeState({
       ...state,
-      resourceApplications: state.resourceApplications.filter((i) => i.id !== id),
+      resourceApplications: nextList,
     });
     void syncMutation(`/api/admin/faculty/${encodeURIComponent(id)}`, {
       method: "DELETE",
