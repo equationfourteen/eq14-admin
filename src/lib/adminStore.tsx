@@ -470,6 +470,60 @@ export const adminActions = {
     }
   },
 
+  async importCrmLeads(payload: {
+    rows: Array<{
+      fullName: string;
+      company?: string;
+      phone?: string;
+      email?: string;
+      source?: string;
+      status?: CrmStatus;
+      notes?: string;
+    }>;
+    skipDuplicateEmails?: boolean;
+    fileName?: string;
+  }): Promise<{
+    ok: boolean;
+    importedCount?: number;
+    skippedCount?: number;
+    skipped?: Array<{ rowNumber: number; fullName: string; email: string; reason: string }>;
+    leads?: CrmLeadRecord[];
+    error?: string;
+  }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/crm/import`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify(payload),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        importedCount?: number;
+        skippedCount?: number;
+        skipped?: Array<{ rowNumber: number; fullName: string; email: string; reason: string }>;
+        leads?: CrmLeadRecord[];
+        error?: string;
+      };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Import failed (HTTP ${res.status})` };
+      }
+      await adminActions.refresh();
+      return {
+        ok: true,
+        importedCount: json.importedCount ?? 0,
+        skippedCount: json.skippedCount ?? 0,
+        skipped: json.skipped ?? [],
+        leads: json.leads ?? [],
+      };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
   async updateCrmLead(
     id: string,
     patch: {

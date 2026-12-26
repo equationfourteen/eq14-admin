@@ -17,6 +17,7 @@ import {
   Search,
   ShieldCheck,
   Trash2,
+  Upload,
   UserCheck,
   Users,
 } from "lucide-react";
@@ -24,6 +25,7 @@ import { adminActions, useAdminState, usePermission } from "@/lib/adminStore";
 import { ALL_PERMISSION_KEYS, ROLE_POLICY_META } from "@/lib/permissions";
 import { cn, downloadCsv, formatShortDate } from "@/lib/utils";
 import type { CrmLeadRecord, CrmStatus, PermissionKey } from "@/types/admin";
+import { CrmImportDrawer } from "@/components/crm/CrmImportDrawer";
 import { DetailDrawer } from "@/components/ui/DetailDrawer";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -84,6 +86,7 @@ export default function CrmPage() {
   const [statusFilter, setStatusFilter] = useState<string>("All");
   const [actorFilter, setActorFilter] = useState<string>("All");
 
+  const [importOpen, setImportOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newCompany, setNewCompany] = useState("");
@@ -110,6 +113,14 @@ export default function CrmPage() {
 
   const selected: CrmLeadRecord | null =
     crmLeads.find((l) => l.id === selectedId) ?? null;
+
+  const existingLeadEmails = useMemo(() => {
+    const set = new Set<string>();
+    for (const l of crmLeads) {
+      if (l.email) set.add(l.email.trim().toLowerCase());
+    }
+    return set;
+  }, [crmLeads]);
 
   const contributors = useMemo(() => {
     const map = new Map<string, { email: string; name: string }>();
@@ -501,14 +512,24 @@ export default function CrmPage() {
             </Link>
           )}
           {canWrite && (
-            <button
-              type="button"
-              onClick={() => setCreateOpen(true)}
-              className="adm-btn-primary inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl px-4 text-xs font-semibold"
-            >
-              <Plus className="h-4 w-4 text-[var(--eq-gold)]" aria-hidden="true" />
-              <span>Add External Lead</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setImportOpen(true)}
+                className="adm-surface-muted inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition-colors hover:border-[var(--eq-accent)]"
+              >
+                <Upload className="h-3.5 w-3.5 text-[var(--eq-accent)]" aria-hidden="true" />
+                <span>Import Excel / CSV</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCreateOpen(true)}
+                className="adm-btn-primary inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl px-4 text-xs font-semibold"
+              >
+                <Plus className="h-4 w-4 text-[var(--eq-gold)]" aria-hidden="true" />
+                <span>Add External Lead</span>
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -1358,6 +1379,21 @@ export default function CrmPage() {
           </div>
         )}
       </DetailDrawer>
+
+      <CrmImportDrawer
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        existingEmails={existingLeadEmails}
+        onImported={({ importedCount, skippedCount, fileName }) => {
+          setImportOpen(false);
+          setBanner({
+            tone: "success",
+            text: `Imported ${importedCount} CRM lead${importedCount === 1 ? "" : "s"} from ${fileName}${
+              skippedCount > 0 ? ` (${skippedCount} duplicate${skippedCount === 1 ? "" : "s"} skipped)` : ""
+            }.`,
+          });
+        }}
+      />
     </div>
   );
 }
