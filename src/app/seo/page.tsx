@@ -987,8 +987,18 @@ export default function SeoAeoGeoPage() {
       (allowedBots > 0 && hasLlms ? 5 : 0);
     const overallScore = Math.min(100, Math.round(avgPageScore * 0.8 + readinessBonus));
 
+    const activeKeywordSet = new Set<string>();
+    for (const p of draft.pages) {
+      for (const kw of p.keywords) {
+        if (kw.status !== "paused") {
+          activeKeywordSet.add(kw.keyword.trim().toLowerCase());
+        }
+      }
+    }
     const newTrendCount =
-      trendsResult?.suggestions.filter((s) => !s.alreadyTargeted).length ?? 0;
+      trendsResult?.suggestions.filter(
+        (s) => !activeKeywordSet.has(s.keyword.trim().toLowerCase())
+      ).length ?? 0;
 
     return {
       routes: draft.pages.length,
@@ -2113,11 +2123,30 @@ export default function SeoAeoGeoPage() {
         <div className="adm-card rounded-2xl border p-4">
           <p className="adm-text-subtle text-xs font-medium">Trending Market</p>
           <p className="font-mono-num mt-1 text-2xl font-bold">
-            {allStats.newTrendCount}
-            <span className="adm-text-muted ml-1 text-xs font-normal">new</span>
+            {allStats.totalTrendCount === 0 ? (
+              <>
+                0<span className="adm-text-muted ml-1 text-xs font-normal">loaded</span>
+              </>
+            ) : allStats.newTrendCount > 0 ? (
+              <>
+                {allStats.newTrendCount}
+                <span className="adm-text-muted ml-1 text-xs font-normal">new</span>
+              </>
+            ) : (
+              <>
+                {allStats.totalTrendCount}
+                <span className="ml-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                  targeted
+                </span>
+              </>
+            )}
           </p>
           <p className="adm-text-muted mt-0.5 text-[11px]">
-            {allStats.totalTrendCount} live Google trends loaded
+            {allStats.totalTrendCount === 0
+              ? "Click Sync All Live to scan"
+              : allStats.newTrendCount > 0
+                ? `${allStats.totalTrendCount} live Google trends loaded`
+                : `All ${allStats.totalTrendCount} trends already added`}
           </p>
         </div>
 
