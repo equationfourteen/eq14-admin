@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { BarChart3, Table2 } from "lucide-react";
 import type { AdminState } from "@/lib/adminStore";
-import { createEmptyWeek } from "@/lib/defaults";
+import { createEmptyWeek, toIstDateKey } from "@/lib/defaults";
 import { cn } from "@/lib/utils";
 
 type SeriesKey = "training" | "events" | "faculty";
@@ -23,9 +23,43 @@ interface OverviewChartsProps {
 }
 
 export function OverviewCharts({ state, canRead }: OverviewChartsProps) {
-  const days = state.weeklyVelocity.length > 0 ? state.weeklyVelocity : createEmptyWeek();
+  const days = useMemo(() => {
+    const base =
+      state.weeklyVelocity.length > 0
+        ? state.weeklyVelocity.map((d) => ({ ...d, training: 0, events: 0, faculty: 0 }))
+        : createEmptyWeek();
+    const byDate = new Map(base.map((b) => [b.dateKey, b]));
+
+    if (canRead.training) {
+      for (const item of state.trainingInquiries) {
+        const b = byDate.get(toIstDateKey(item.createdAt));
+        if (b) b.training += 1;
+      }
+    }
+    if (canRead.events) {
+      for (const item of state.eventInquiries) {
+        const b = byDate.get(toIstDateKey(item.createdAt));
+        if (b) b.events += 1;
+      }
+    }
+    if (canRead.faculty) {
+      for (const item of state.resourceApplications) {
+        const b = byDate.get(toIstDateKey(item.createdAt));
+        if (b) b.faculty += 1;
+      }
+    }
+    return base;
+  }, [
+    state.weeklyVelocity,
+    state.trainingInquiries,
+    state.eventInquiries,
+    state.resourceApplications,
+    canRead.training,
+    canRead.events,
+    canRead.faculty,
+  ]);
   const [viewMode, setViewMode] = useState<"chart" | "table">("chart");
-  const [inspectedIdx, setInspectedIdx] = useState<number>(days.length - 1);
+  const [inspectedIdx, setInspectedIdx] = useState<number>(Math.max(days.length - 1, 0));
 
   const allSeries: SeriesDef[] = [
     {
@@ -54,6 +88,7 @@ export function OverviewCharts({ state, canRead }: OverviewChartsProps) {
     },
   ];
   const series = allSeries.filter((item) => canRead[item.key]);
+  if (series.length === 0) return null;
 
   const dayTotal = (day: (typeof days)[number]) =>
     series.reduce((sum, item) => sum + Number(day[item.key] || 0), 0);
@@ -157,25 +192,29 @@ export function OverviewCharts({ state, canRead }: OverviewChartsProps) {
                       isSelected ? "bg-slate-500/5" : "hover:bg-slate-500/5"
                     )}
                   >
-                    <span className="font-mono-num adm-text-muted text-[11px]">{total}</span>
-                    {total > 0 ? (
-                      <div
-                        className="flex w-full max-w-[34px] flex-col overflow-hidden rounded-t-[4px]"
-                        style={{ height: `${heightPct}%` }}
-                      >
-                        {series.map((item) =>
-                          day[item.key] > 0 ? (
-                            <div
-                              key={item.key}
-                              className={item.color}
-                              style={{ height: `${(day[item.key] / total) * 100}%` }}
-                            />
-                          ) : null
-                        )}
-                      </div>
-                    ) : (
-                      <div className="h-1 w-full max-w-[34px] rounded-full bg-[var(--eq-border)]" />
-                    )}
+                    <span className="font-mono-num adm-text-muted shrink-0 text-[11px] leading-none">
+                      {total}
+                    </span>
+                    <div className="flex min-h-0 w-full flex-1 items-end justify-center">
+                      {total > 0 ? (
+                        <div
+                          className="flex w-full max-w-[34px] flex-col overflow-hidden rounded-t-[4px]"
+                          style={{ height: `${heightPct}%` }}
+                        >
+                          {series.map((item) =>
+                            day[item.key] > 0 ? (
+                              <div
+                                key={item.key}
+                                className={item.color}
+                                style={{ height: `${(day[item.key] / total) * 100}%` }}
+                              />
+                            ) : null
+                          )}
+                        </div>
+                      ) : (
+                        <div className="h-1 w-full max-w-[34px] rounded-full bg-[var(--eq-border)]" />
+                      )}
+                    </div>
                   </button>
                 );
               })}

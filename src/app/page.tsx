@@ -143,7 +143,11 @@ export default function AdminOverviewPage() {
         }))
       : []),
   ]
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+    .sort((a, b) => {
+      const tb = Date.parse(b.date);
+      const ta = Date.parse(a.date);
+      return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
+    })
     .slice(0, 6);
 
   return (
@@ -200,7 +204,7 @@ export default function AdminOverviewPage() {
         />
       )}
 
-      <ContactMessagesChart messages={state.generalInquiries} />
+      {canReadMessages && <ContactMessagesChart messages={generalInquiries} />}
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
         <section className="adm-card rounded-2xl border p-5 sm:p-6 xl:col-span-7">
@@ -227,9 +231,9 @@ export default function AdminOverviewPage() {
             </p>
           ) : (
             <div className="mt-4 divide-y divide-[var(--eq-border)]">
-              {recentFeed.map((item) => (
+              {recentFeed.map((item, idx) => (
                 <Link
-                  key={item.id}
+                  key={`${item.type}-${item.id}-${idx}`}
                   href={item.href}
                   className="flex flex-col gap-2 py-3 transition-colors hover:bg-slate-500/5 sm:flex-row sm:items-center sm:justify-between sm:rounded-lg sm:px-2"
                 >
@@ -278,8 +282,8 @@ export default function AdminOverviewPage() {
               </p>
             ) : (
               <ol className="mt-4 space-y-4">
-                {state.auditLog.slice(0, 6).map((entry) => (
-                  <li key={entry.id} className="flex items-start gap-3">
+                {state.auditLog.slice(0, 6).map((entry, idx) => (
+                  <li key={`${entry.id}-${idx}`} className="flex items-start gap-3">
                     <span
                       className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--eq-accent)]"
                       aria-hidden="true"

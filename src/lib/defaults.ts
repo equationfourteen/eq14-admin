@@ -44,19 +44,32 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
   },
 };
 
+const IST_DATE_FMT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Kolkata",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+const IST_WEEKDAY_FMT = new Intl.DateTimeFormat("en-US", {
+  timeZone: "Asia/Kolkata",
+  weekday: "short",
+});
+
+export function toIstDateKey(raw: string | Date): string {
+  const date = raw instanceof Date ? raw : new Date(raw);
+  if (Number.isNaN(date.getTime())) return "";
+  return IST_DATE_FMT.format(date);
+}
+
 export function createEmptyWeek(): DailyActivityPoint[] {
   const points: DailyActivityPoint[] = [];
-  const today = new Date();
+  const nowMs = Date.now();
   for (let offset = 6; offset >= 0; offset -= 1) {
-    const d = new Date(today);
-    d.setDate(today.getDate() - offset);
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, "0");
-    const dd = String(d.getDate()).padStart(2, "0");
-    const dateKey = `${yyyy}-${mm}-${dd}`;
+    const d = new Date(nowMs - offset * 24 * 60 * 60 * 1000);
     points.push({
-      dateKey,
-      label: d.toLocaleDateString("en-US", { weekday: "short" }),
+      dateKey: IST_DATE_FMT.format(d),
+      label: IST_WEEKDAY_FMT.format(d),
       training: 0,
       events: 0,
       faculty: 0,

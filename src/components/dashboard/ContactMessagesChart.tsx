@@ -4,7 +4,7 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { usePermission } from "@/lib/adminStore";
-import { createEmptyWeek } from "@/lib/defaults";
+import { createEmptyWeek, toIstDateKey } from "@/lib/defaults";
 import type { GeneralInquiryRecord } from "@/types/admin";
 import { cn } from "@/lib/utils";
 
@@ -45,15 +45,6 @@ const STATUS_META: Array<{
   },
 ];
 
-function dateKeyOf(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  const yyyy = date.getFullYear();
-  const mm = String(date.getMonth() + 1).padStart(2, "0");
-  const dd = String(date.getDate()).padStart(2, "0");
-  return `${yyyy}-${mm}-${dd}`;
-}
-
 function statusKeyOf(status: GeneralInquiryRecord["status"]): StatusKey {
   if (status === "Replied") return "replied";
   if (status === "Archived") return "archived";
@@ -76,7 +67,7 @@ export function ContactMessagesChart({ messages }: { messages: GeneralInquiryRec
     const byDate = new Map(buckets.map((bucket) => [bucket.dateKey, bucket]));
 
     for (const message of messages) {
-      const bucket = byDate.get(dateKeyOf(message.createdAt));
+      const bucket = byDate.get(toIstDateKey(message.createdAt));
       if (!bucket) continue;
       bucket[statusKeyOf(message.status)] += 1;
       bucket.total += 1;
@@ -151,25 +142,29 @@ export function ContactMessagesChart({ messages }: { messages: GeneralInquiryRec
                     isSelected ? "bg-slate-500/5" : "hover:bg-slate-500/5"
                   )}
                 >
-                  <span className="font-mono-num adm-text-muted text-[11px]">{day.total}</span>
-                  {day.total > 0 ? (
-                    <div
-                      className="flex w-full max-w-[34px] flex-col overflow-hidden rounded-t-[4px]"
-                      style={{ height: `${heightPct}%` }}
-                    >
-                      {STATUS_META.map((meta) =>
-                        day[meta.key] > 0 ? (
-                          <div
-                            key={meta.key}
-                            className={meta.color}
-                            style={{ height: `${(day[meta.key] / day.total) * 100}%` }}
-                          />
-                        ) : null
-                      )}
-                    </div>
-                  ) : (
-                    <div className="h-1 w-full max-w-[34px] rounded-full bg-[var(--eq-border)]" />
-                  )}
+                  <span className="font-mono-num adm-text-muted shrink-0 text-[11px] leading-none">
+                    {day.total}
+                  </span>
+                  <div className="flex min-h-0 w-full flex-1 items-end justify-center">
+                    {day.total > 0 ? (
+                      <div
+                        className="flex w-full max-w-[34px] flex-col overflow-hidden rounded-t-[4px]"
+                        style={{ height: `${heightPct}%` }}
+                      >
+                        {STATUS_META.map((meta) =>
+                          day[meta.key] > 0 ? (
+                            <div
+                              key={meta.key}
+                              className={meta.color}
+                              style={{ height: `${(day[meta.key] / day.total) * 100}%` }}
+                            />
+                          ) : null
+                        )}
+                      </div>
+                    ) : (
+                      <div className="h-1 w-full max-w-[34px] rounded-full bg-[var(--eq-border)]" />
+                    )}
+                  </div>
                 </button>
               );
             })}
