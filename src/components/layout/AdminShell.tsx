@@ -21,6 +21,8 @@ import {
   MessageSquare,
   Moon,
   Palette,
+  PanelLeftClose,
+  PanelLeftOpen,
   RefreshCw,
   SearchCheck,
   Shield,
@@ -177,6 +179,23 @@ function setStoredFadeSec(sec: number) {
   window.dispatchEvent(new Event(THEME_EVENT));
 }
 
+function readStoredSidebarCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem("eq14-admin-sidebar-collapsed") === "true";
+  } catch {
+    return false;
+  }
+}
+
+function setStoredSidebarCollapsed(collapsed: boolean) {
+  try {
+    window.localStorage.setItem("eq14-admin-sidebar-collapsed", collapsed ? "true" : "false");
+  } catch {
+    // Ignore storage write errors
+  }
+  window.dispatchEvent(new Event(THEME_EVENT));
+}
+
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const cleanPath = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
@@ -195,6 +214,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   );
   const holdSec = useSyncExternalStore(subscribeThemeStore, readStoredHoldSec, () => 10);
   const fadeSec = useSyncExternalStore(subscribeThemeStore, readStoredFadeSec, () => 5);
+  const sidebarCollapsed = useSyncExternalStore(
+    subscribeThemeStore,
+    readStoredSidebarCollapsed,
+    () => false
+  );
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const [exitingGate, setExitingGate] = useState(false);
   const themeMenuRef = useRef<HTMLDivElement>(null);
@@ -533,7 +557,14 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       {exitingGate && <AdminAuthGate exiting onSignIn={handleLoginSuccess} />}
       {/* Unified Top Header */}
       <header className="adm-header sticky top-0 z-30 flex h-18 shrink-0 items-center border-b">
-        <div className="hidden h-full w-68 shrink-0 items-center justify-start border-r border-[var(--eq-border)] px-5 lg:flex">
+        <div
+          className={cn(
+            "hidden h-full shrink-0 items-center justify-between overflow-hidden transition-[width,padding,opacity] duration-200 ease-out lg:flex",
+            sidebarCollapsed
+              ? "w-0 border-r-0 px-0 opacity-0 pointer-events-none"
+              : "w-68 border-r border-[var(--eq-border)] pr-3 pl-5 opacity-100"
+          )}
+        >
           <Link
             href="/"
             aria-label="EQ14 Admin Operations Home"
@@ -547,11 +578,21 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               sizes="240px"
               priority
               className={cn(
-                "h-16 w-auto object-contain transition-[filter] duration-150",
+                "h-14 w-auto object-contain transition-[filter] duration-150",
                 activeTheme.isDarkSurface && "brightness-0 invert"
               )}
             />
           </Link>
+          <button
+            type="button"
+            aria-label="Hide sidebar"
+            title="Hide sidebar"
+            aria-expanded={!sidebarCollapsed}
+            onClick={() => setStoredSidebarCollapsed(true)}
+            className="adm-surface-muted inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border transition-colors hover:border-[var(--eq-accent)]"
+          >
+            <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+          </button>
         </div>
 
         <div className="flex min-w-0 flex-1 items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
@@ -564,6 +605,34 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
+            {sidebarCollapsed && (
+              <div className="hidden items-center gap-2.5 lg:flex">
+                <button
+                  type="button"
+                  aria-label="Open sidebar"
+                  title="Open sidebar"
+                  aria-expanded={!sidebarCollapsed}
+                  onClick={() => setStoredSidebarCollapsed(false)}
+                  className="adm-surface-muted inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border transition-colors hover:border-[var(--eq-accent)]"
+                >
+                  <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <Link href="/" className="shrink-0" aria-label="EQ14 Home">
+                  <Image
+                    src="/logo.png"
+                    alt="EQ14"
+                    width={1536}
+                    height={1024}
+                    sizes="140px"
+                    priority
+                    className={cn(
+                      "h-10 w-auto object-contain",
+                      activeTheme.isDarkSurface && "brightness-0 invert"
+                    )}
+                  />
+                </Link>
+              </div>
+            )}
             <Link href="/" className="shrink-0 lg:hidden" aria-label="EQ14 Home">
               <Image
                 src="/logo.png"
@@ -1007,10 +1076,20 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
       {/* Body Split: Independent Midnight Sidebar + Independent Scroll Workspace */}
       <div className="flex min-h-0 flex-1">
-        {/* Midnight Command Rail */}
-        <aside className="adm-rail hidden w-68 shrink-0 flex-col border-r lg:flex lg:h-full lg:overflow-hidden">
-          {renderSidebarLinks()}
-          {renderSidebarFooter()}
+        {/* Midnight Command Rail (Collapsible on Desktop like ChatGPT) */}
+        <aside
+          aria-hidden={sidebarCollapsed}
+          className={cn(
+            "adm-rail hidden shrink-0 flex-col overflow-hidden transition-[width,opacity] duration-200 ease-out lg:flex lg:h-full",
+            sidebarCollapsed
+              ? "w-0 border-r-0 opacity-0 pointer-events-none"
+              : "w-68 border-r opacity-100"
+          )}
+        >
+          <div className="flex h-full w-68 shrink-0 flex-col overflow-hidden">
+            {renderSidebarLinks()}
+            {renderSidebarFooter()}
+          </div>
         </aside>
 
         {/* Mobile Slide-Over Drawer */}

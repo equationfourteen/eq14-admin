@@ -1940,7 +1940,7 @@ export default function SeoAeoGeoPage() {
             </button>
 
             {excelMenuOpen && (
-              <div className="adm-card absolute right-0 z-40 mt-2 w-72 rounded-2xl border p-2 shadow-xl">
+              <div className="adm-card absolute left-0 z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border p-2 shadow-xl">
                 <button
                   type="button"
                   onClick={() => handleExportExcel("all")}
