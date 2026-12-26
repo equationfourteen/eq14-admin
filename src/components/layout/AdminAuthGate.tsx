@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState, useSyncExternalStore } from "react";
+import React, { useEffect, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import {
   AlertCircle,
   ArrowRight,
+  Clock,
   Database,
   Eye,
   EyeOff,
@@ -54,6 +55,15 @@ function useIsHydrated(): boolean {
   );
 }
 
+const LOCKOUT_STORAGE_KEY = "eq14_admin_login_lockout";
+
+function formatCountdown(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
 export function AdminAuthGate({ onSignIn, exiting = false }: AdminAuthGateProps) {
   const hydrated = useIsHydrated();
   const [email, setEmail] = useState("admin@equation14.com");
@@ -61,9 +71,70 @@ export function AdminAuthGate({ onSignIn, exiting = false }: AdminAuthGateProps)
   const [showPasscode, setShowPasscode] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [remainingAttempts, setRemainingAttempts] = useState<number | null>(null);
+  const [lockedUntilMs, setLockedUntilMs] = useState<number | null>(null);
+  const [secondsLeft, setSecondsLeft] = useState(0);
+
+  // Keep lockout countdown & sessionStorage sync inside timer callbacks (satisfies React Compiler/ESLint rules).
+  useEffect(() => {
+    const syncCountdown = () => {
+      let targetUntil = lockedUntilMs;
+      if (!targetUntil) {
+        try {
+          const raw = window.sessionStorage.getItem(LOCKOUT_STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw) as { lockedUntilMs?: number };
+            if (typeof parsed.lockedUntilMs === "number" && parsed.lockedUntilMs > Date.now()) {
+              targetUntil = parsed.lockedUntilMs;
+              setLockedUntilMs(targetUntil);
+            } else {
+              window.sessionStorage.removeItem(LOCKOUT_STORAGE_KEY);
+            }
+          }
+        } catch {
+          // Ignore storage errors in restricted contexts
+        }
+      }
+
+      if (!targetUntil) {
+        setSecondsLeft((prev) => (prev === 0 ? prev : 0));
+        return;
+      }
+
+      const remaining = Math.ceil((targetUntil - Date.now()) / 1000);
+      if (remaining <= 0) {
+        setLockedUntilMs(null);
+        setSecondsLeft(0);
+        setRemainingAttempts(null);
+        setError("");
+        try {
+          window.sessionStorage.removeItem(LOCKOUT_STORAGE_KEY);
+        } catch {
+          // Ignore
+        }
+        return;
+      }
+
+      setSecondsLeft(remaining);
+    };
+
+    const initialTimer = window.setTimeout(syncCountdown, 0);
+    if (!lockedUntilMs) {
+      return () => window.clearTimeout(initialTimer);
+    }
+    const interval = window.setInterval(syncCountdown, 1000);
+    return () => {
+      window.clearTimeout(initialTimer);
+      window.clearInterval(interval);
+    };
+  }, [lockedUntilMs]);
+
+  const isLocked = secondsLeft > 0;
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (isLocked) return;
+
     if (!email.trim() || !passcode.trim()) {
       setError("Please enter your work email and password.");
       return;
@@ -82,13 +153,58 @@ export function AdminAuthGate({ onSignIn, exiting = false }: AdminAuthGateProps)
         ok?: boolean;
         token?: string;
         error?: string;
+        code?: string;
+        retryAfterSeconds?: number;
+        lockedUntil?: string;
+        remainingAttempts?: number;
       };
 
+      if (res.status === 429 || json.code === "RATE_LIMITED") {
+        const headerRetry = Number(res.headers.get("Retry-After") || 0);
+        const retrySecs =
+          typeof json.retryAfterSeconds === "number" && json.retryAfterSeconds > 0
+            ? json.retryAfterSeconds
+            : headerRetry > 0
+              ? headerRetry
+              : 900;
+        const parsedUntil = json.lockedUntil ? Date.parse(json.lockedUntil) : NaN;
+        const untilMs = Number.isFinite(parsedUntil)
+          ? parsedUntil
+          : Date.now() + retrySecs * 1000;
+
+        setLockedUntilMs(untilMs);
+        setSecondsLeft(Math.max(1, Math.ceil((untilMs - Date.now()) / 1000)));
+        setRemainingAttempts(0);
+        setError(
+          json.error ||
+            "Too many failed login attempts. Please wait for the cooldown before trying again."
+        );
+        try {
+          window.sessionStorage.setItem(
+            LOCKOUT_STORAGE_KEY,
+            JSON.stringify({ lockedUntilMs: untilMs })
+          );
+        } catch {
+          // Ignore
+        }
+        return;
+      }
+
       if (!res.ok || !json.ok || !json.token) {
+        if (typeof json.remainingAttempts === "number") {
+          setRemainingAttempts(json.remainingAttempts);
+        }
         setError(json.error || "Invalid credentials. Verify your email or password.");
         return;
       }
 
+      setRemainingAttempts(null);
+      setLockedUntilMs(null);
+      try {
+        window.sessionStorage.removeItem(LOCKOUT_STORAGE_KEY);
+      } catch {
+        // Ignore
+      }
       onSignIn(json.token);
     } catch {
       setError("Unable to reach the backend API. Ensure the Express server is running.");
@@ -378,22 +494,50 @@ export function AdminAuthGate({ onSignIn, exiting = false }: AdminAuthGateProps)
                   </div>
                 </div>
 
-                {error && (
+                {isLocked ? (
                   <div
                     role="alert"
-                    className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700"
+                    className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs font-semibold text-amber-900"
                   >
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>{error}</span>
+                    <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+                    <div className="space-y-1">
+                      <p>{error || "Login temporarily rate-limited due to repeated attempts."}</p>
+                      <p className="font-mono text-[11px] text-amber-700">
+                        Try again in {formatCountdown(secondsLeft)}
+                      </p>
+                    </div>
                   </div>
+                ) : (
+                  error && (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700"
+                    >
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                      <div className="space-y-0.5">
+                        <p>{error}</p>
+                        {typeof remainingAttempts === "number" && remainingAttempts > 0 && remainingAttempts <= 3 && (
+                          <p className="text-[11px] font-medium text-rose-600">
+                            {remainingAttempts} {remainingAttempts === 1 ? "attempt" : "attempts"} remaining before temporary lockout.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  )
                 )}
 
                 <button
                   type="submit"
-                  disabled={submitting}
+                  disabled={submitting || isLocked}
                   className="inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#0F172A] px-5 text-sm font-semibold text-white shadow-[0_10px_25px_-8px_rgba(15,23,42,0.5)] transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#1E293B] active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  <span>{submitting ? "Logging in..." : "Login"}</span>
+                  <span>
+                    {isLocked
+                      ? `Locked (${formatCountdown(secondsLeft)})`
+                      : submitting
+                        ? "Logging in..."
+                        : "Login"}
+                  </span>
                   <ArrowRight className="h-4 w-4 text-[#FFCA20]" aria-hidden="true" />
                 </button>
               </form>
