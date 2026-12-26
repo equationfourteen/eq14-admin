@@ -81,14 +81,14 @@ export function AdminAuthGate({ onSignIn, exiting = false }: AdminAuthGateProps)
       let targetUntil = lockedUntilMs;
       if (!targetUntil) {
         try {
-          const raw = window.sessionStorage.getItem(LOCKOUT_STORAGE_KEY);
+          const raw = window.localStorage.getItem(LOCKOUT_STORAGE_KEY);
           if (raw) {
             const parsed = JSON.parse(raw) as { lockedUntilMs?: number };
             if (typeof parsed.lockedUntilMs === "number" && parsed.lockedUntilMs > Date.now()) {
               targetUntil = parsed.lockedUntilMs;
               setLockedUntilMs(targetUntil);
             } else {
-              window.sessionStorage.removeItem(LOCKOUT_STORAGE_KEY);
+              window.localStorage.removeItem(LOCKOUT_STORAGE_KEY);
             }
           }
         } catch {
@@ -108,7 +108,7 @@ export function AdminAuthGate({ onSignIn, exiting = false }: AdminAuthGateProps)
         setRemainingAttempts(null);
         setError("");
         try {
-          window.sessionStorage.removeItem(LOCKOUT_STORAGE_KEY);
+          window.localStorage.removeItem(LOCKOUT_STORAGE_KEY);
         } catch {
           // Ignore
         }
@@ -180,7 +180,7 @@ export function AdminAuthGate({ onSignIn, exiting = false }: AdminAuthGateProps)
             "Too many failed login attempts. Please wait for the cooldown before trying again."
         );
         try {
-          window.sessionStorage.setItem(
+          window.localStorage.setItem(
             LOCKOUT_STORAGE_KEY,
             JSON.stringify({ lockedUntilMs: untilMs })
           );
@@ -201,7 +201,7 @@ export function AdminAuthGate({ onSignIn, exiting = false }: AdminAuthGateProps)
       setRemainingAttempts(null);
       setLockedUntilMs(null);
       try {
-        window.sessionStorage.removeItem(LOCKOUT_STORAGE_KEY);
+        window.localStorage.removeItem(LOCKOUT_STORAGE_KEY);
       } catch {
         // Ignore
       }
@@ -516,9 +516,9 @@ export function AdminAuthGate({ onSignIn, exiting = false }: AdminAuthGateProps)
                       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                       <div className="space-y-0.5">
                         <p>{error}</p>
-                        {typeof remainingAttempts === "number" && remainingAttempts > 0 && remainingAttempts <= 3 && (
+                        {typeof remainingAttempts === "number" && remainingAttempts > 0 && (
                           <p className="text-[11px] font-medium text-rose-600">
-                            {remainingAttempts} {remainingAttempts === 1 ? "attempt" : "attempts"} remaining before temporary lockout.
+                            {remainingAttempts} {remainingAttempts === 1 ? "attempt" : "attempts"} remaining before 15-minute lockout.
                           </p>
                         )}
                       </div>
@@ -540,6 +540,11 @@ export function AdminAuthGate({ onSignIn, exiting = false }: AdminAuthGateProps)
                   </span>
                   <ArrowRight className="h-4 w-4 text-[#FFCA20]" aria-hidden="true" />
                 </button>
+
+                <p className="flex items-center justify-center gap-1.5 text-center text-[11px] font-medium text-slate-500">
+                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                  <span>Protected by login rate limiting (max 5 failed attempts / 15 min)</span>
+                </p>
               </form>
               )}
             </div>
