@@ -435,19 +435,84 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       })
     : "";
 
-  const renderSidebarLinks = (onNavigate?: () => void) => (
-    <nav aria-label="Admin navigation" className="no-scrollbar flex-1 space-y-5 overflow-y-auto px-3 py-4">
-      {groups.map((groupName) => (
-        <div key={groupName}>
-          <p className="adm-rail-group px-3 text-[10px] font-bold tracking-[0.16em] uppercase">
-            {groupName}
-          </p>
-          <div className="mt-1.5 space-y-1">
+  const renderSidebarLinks = (onNavigate?: () => void, compact = false) => (
+    <nav
+      aria-label="Admin navigation"
+      className={cn(
+        "no-scrollbar flex-1 overflow-y-auto py-4",
+        compact ? "space-y-2.5 px-2" : "space-y-5 px-3"
+      )}
+    >
+      {groups.map((groupName, groupIdx) => (
+        <div
+          key={groupName}
+          className={cn(
+            compact && groupIdx > 0 && "border-t border-[var(--eq-rail-border)] pt-2.5"
+          )}
+        >
+          {!compact && (
+            <p className="adm-rail-group px-3 text-[10px] font-bold tracking-[0.16em] uppercase">
+              {groupName}
+            </p>
+          )}
+          <div className={cn(compact ? "space-y-1.5" : "mt-1.5 space-y-1")}>
             {navItems
               .filter((item) => item.group === groupName)
               .map((item) => {
                 const Icon = item.icon;
                 const active = cleanPath === item.href;
+                if (compact) {
+                  const badgeTitle =
+                    typeof item.badge === "number" && item.badge > 0
+                      ? `${item.label} (${item.badge})`
+                      : item.label;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={onNavigate}
+                      title={badgeTitle}
+                      aria-label={badgeTitle}
+                      className={cn(
+                        "group relative mx-auto flex h-11 w-11 items-center justify-center rounded-xl transition-colors",
+                        active ? "adm-rail-link-active" : "adm-rail-link"
+                      )}
+                    >
+                      {active && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute top-2 bottom-2 left-0 w-1 rounded-r-full"
+                          style={{
+                            backgroundImage:
+                              "linear-gradient(180deg, var(--eq-gold), var(--eq-accent))",
+                          }}
+                        />
+                      )}
+                      <Icon
+                        aria-hidden="true"
+                        className={cn(
+                          "h-4.5 w-4.5 shrink-0 transition-colors",
+                          active ? "text-[var(--eq-gold)]" : "opacity-80 group-hover:opacity-100"
+                        )}
+                      />
+                      {typeof item.badge === "number" && item.badge > 0 && (
+                        <span
+                          className={cn(
+                            "font-mono-num absolute -top-1 -right-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9.5px] font-bold shadow-xs",
+                            active
+                              ? fixedMode === "pure-white"
+                                ? "bg-[#0F172A] text-white"
+                                : "bg-[var(--eq-gold)] text-[#091224]"
+                              : "adm-rail-badge"
+                          )}
+                        >
+                          {item.badge > 99 ? "99+" : item.badge}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                }
+
                 return (
                   <Link
                     key={item.href}
@@ -501,28 +566,27 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     </nav>
   );
 
-  const renderSidebarFooter = () => (
-    <div className="shrink-0 border-t border-[var(--eq-rail-border)] p-4">
-      <div className="adm-rail-card rounded-xl border p-3">
-        <div className="flex items-center justify-between gap-2">
-          <span className="truncate text-xs font-semibold">
-            {state.currentUser?.fullName || "EQ14 Desk"}
-          </span>
-          {isPrivilegedAdmin && (
-            <span
-              className={cn(
-                "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold",
-                state.dbStatus === "connected"
-                  ? "bg-emerald-500/18 text-emerald-600 dark:text-emerald-300"
-                  : state.dbStatus === "error"
-                    ? "bg-amber-500/20 text-amber-700 dark:text-amber-300"
-                    : "bg-slate-500/20 opacity-80"
-              )}
-            >
+  const renderSidebarFooter = (compact = false) => {
+    if (compact) {
+      return (
+        <div className="shrink-0 space-y-2 border-t border-[var(--eq-rail-border)] p-2.5">
+          <div
+            title={`${state.currentUser?.fullName || "EQ14 Desk"} · ${currentRoleLabel} (${state.dbStatus === "connected" ? "API · Sheets" : "API Offline"})`}
+            className="adm-rail-card relative mx-auto flex h-10 w-10 items-center justify-center rounded-xl border text-xs font-bold"
+          >
+            <span>
+              {(state.currentUser?.fullName || "EQ")
+                .trim()
+                .split(/\s+/)
+                .slice(0, 2)
+                .map((s) => s[0]?.toUpperCase() || "")
+                .join("") || "EQ"}
+            </span>
+            {isPrivilegedAdmin && (
               <span
                 aria-hidden="true"
                 className={cn(
-                  "h-1.5 w-1.5 rounded-full",
+                  "absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#091224]",
                   state.dbStatus === "connected"
                     ? "bg-emerald-500"
                     : state.dbStatus === "error"
@@ -530,27 +594,72 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                       : "bg-slate-400"
                 )}
               />
-              {state.dbStatus === "connected" ? "API · Sheets" : "API Offline"}
-            </span>
-          )}
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={signOut}
+            title="Sign Out"
+            aria-label="Sign Out"
+            className="adm-rail-signout mx-auto flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border transition-colors"
+          >
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+          </button>
         </div>
-        <p className="mt-1 truncate text-[11px] font-semibold text-[var(--eq-gold)]">
-          {currentRoleLabel}
-        </p>
-        <p className="mt-0.5 truncate text-[11px] opacity-70">
-          {state.currentUser?.email || state.settings.contactEmail}
-        </p>
+      );
+    }
+
+    return (
+      <div className="shrink-0 border-t border-[var(--eq-rail-border)] p-4">
+        <div className="adm-rail-card rounded-xl border p-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="truncate text-xs font-semibold">
+              {state.currentUser?.fullName || "EQ14 Desk"}
+            </span>
+            {isPrivilegedAdmin && (
+              <span
+                className={cn(
+                  "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                  state.dbStatus === "connected"
+                    ? "bg-emerald-500/18 text-emerald-600 dark:text-emerald-300"
+                    : state.dbStatus === "error"
+                      ? "bg-amber-500/20 text-amber-700 dark:text-amber-300"
+                      : "bg-slate-500/20 opacity-80"
+                )}
+              >
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "h-1.5 w-1.5 rounded-full",
+                    state.dbStatus === "connected"
+                      ? "bg-emerald-500"
+                      : state.dbStatus === "error"
+                        ? "bg-amber-500"
+                        : "bg-slate-400"
+                  )}
+                />
+                {state.dbStatus === "connected" ? "API · Sheets" : "API Offline"}
+              </span>
+            )}
+          </div>
+          <p className="mt-1 truncate text-[11px] font-semibold text-[var(--eq-gold)]">
+            {currentRoleLabel}
+          </p>
+          <p className="mt-0.5 truncate text-[11px] opacity-70">
+            {state.currentUser?.email || state.settings.contactEmail}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={signOut}
+          className="adm-rail-signout mt-3 inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 text-xs font-semibold transition-colors"
+        >
+          <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Sign Out</span>
+        </button>
       </div>
-      <button
-        type="button"
-        onClick={signOut}
-        className="adm-rail-signout mt-3 inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 text-xs font-semibold transition-colors"
-      >
-        <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-        <span>Sign Out</span>
-      </button>
-    </div>
-  );
+    );
+  };
 
   return (
     <div className="adm-canvas flex min-h-screen flex-col lg:h-screen lg:overflow-hidden">
@@ -559,40 +668,53 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       <header className="adm-header sticky top-0 z-30 flex h-18 shrink-0 items-center border-b">
         <div
           className={cn(
-            "hidden h-full shrink-0 items-center justify-between overflow-hidden transition-[width,padding,opacity] duration-200 ease-out lg:flex",
-            sidebarCollapsed
-              ? "w-0 border-r-0 px-0 opacity-0 pointer-events-none"
-              : "w-68 border-r border-[var(--eq-border)] pr-3 pl-5 opacity-100"
+            "hidden h-full shrink-0 items-center overflow-hidden border-r border-[var(--eq-border)] transition-[width,padding] duration-200 ease-out lg:flex",
+            sidebarCollapsed ? "w-18 justify-center px-0" : "w-68 justify-between pr-3 pl-5"
           )}
         >
-          <Link
-            href="/"
-            aria-label="EQ14 Admin Operations Home"
-            className="flex items-center justify-start transition-opacity hover:opacity-90"
-          >
-            <Image
-              src="/logo.png"
-              alt="EQ14 — Empower. Evolve. Execute."
-              width={1536}
-              height={1024}
-              sizes="240px"
-              priority
-              className={cn(
-                "h-14 w-auto object-contain transition-[filter] duration-150",
-                activeTheme.isDarkSurface && "brightness-0 invert"
-              )}
-            />
-          </Link>
-          <button
-            type="button"
-            aria-label="Hide sidebar"
-            title="Hide sidebar"
-            aria-expanded={!sidebarCollapsed}
-            onClick={() => setStoredSidebarCollapsed(true)}
-            className="adm-surface-muted inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border transition-colors hover:border-[var(--eq-accent)]"
-          >
-            <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
-          </button>
+          {sidebarCollapsed ? (
+            <button
+              type="button"
+              aria-label="Open sidebar"
+              title="Open sidebar"
+              aria-expanded={false}
+              onClick={() => setStoredSidebarCollapsed(false)}
+              className="adm-surface-muted inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border transition-colors hover:border-[var(--eq-accent)]"
+            >
+              <PanelLeftOpen className="h-4.5 w-4.5" aria-hidden="true" />
+            </button>
+          ) : (
+            <>
+              <Link
+                href="/"
+                aria-label="EQ14 Admin Operations Home"
+                className="flex items-center justify-start transition-opacity hover:opacity-90"
+              >
+                <Image
+                  src="/logo.png"
+                  alt="EQ14 — Empower. Evolve. Execute."
+                  width={1536}
+                  height={1024}
+                  sizes="240px"
+                  priority
+                  className={cn(
+                    "h-14 w-auto object-contain transition-[filter] duration-150",
+                    activeTheme.isDarkSurface && "brightness-0 invert"
+                  )}
+                />
+              </Link>
+              <button
+                type="button"
+                aria-label="Hide sidebar"
+                title="Hide sidebar"
+                aria-expanded={true}
+                onClick={() => setStoredSidebarCollapsed(true)}
+                className="adm-surface-muted inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border transition-colors hover:border-[var(--eq-accent)]"
+              >
+                <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </>
+          )}
         </div>
 
         <div className="flex min-w-0 flex-1 items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
@@ -606,32 +728,20 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
             {sidebarCollapsed && (
-              <div className="hidden items-center gap-2.5 lg:flex">
-                <button
-                  type="button"
-                  aria-label="Open sidebar"
-                  title="Open sidebar"
-                  aria-expanded={!sidebarCollapsed}
-                  onClick={() => setStoredSidebarCollapsed(false)}
-                  className="adm-surface-muted inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border transition-colors hover:border-[var(--eq-accent)]"
-                >
-                  <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
-                </button>
-                <Link href="/" className="shrink-0" aria-label="EQ14 Home">
-                  <Image
-                    src="/logo.png"
-                    alt="EQ14"
-                    width={1536}
-                    height={1024}
-                    sizes="140px"
-                    priority
-                    className={cn(
-                      "h-10 w-auto object-contain",
-                      activeTheme.isDarkSurface && "brightness-0 invert"
-                    )}
-                  />
-                </Link>
-              </div>
+              <Link href="/" className="hidden shrink-0 lg:inline-flex" aria-label="EQ14 Home">
+                <Image
+                  src="/logo.png"
+                  alt="EQ14"
+                  width={1536}
+                  height={1024}
+                  sizes="140px"
+                  priority
+                  className={cn(
+                    "h-10 w-auto object-contain",
+                    activeTheme.isDarkSurface && "brightness-0 invert"
+                  )}
+                />
+              </Link>
             )}
             <Link href="/" className="shrink-0 lg:hidden" aria-label="EQ14 Home">
               <Image
@@ -1076,19 +1186,21 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
       {/* Body Split: Independent Midnight Sidebar + Independent Scroll Workspace */}
       <div className="flex min-h-0 flex-1">
-        {/* Midnight Command Rail (Collapsible on Desktop like ChatGPT) */}
+        {/* Midnight Command Rail (Expands to full sidebar or collapses to mini icon rail) */}
         <aside
-          aria-hidden={sidebarCollapsed}
           className={cn(
-            "adm-rail hidden shrink-0 flex-col overflow-hidden transition-[width,opacity] duration-200 ease-out lg:flex lg:h-full",
-            sidebarCollapsed
-              ? "w-0 border-r-0 opacity-0 pointer-events-none"
-              : "w-68 border-r opacity-100"
+            "adm-rail hidden shrink-0 flex-col overflow-hidden border-r transition-[width] duration-200 ease-out lg:flex lg:h-full",
+            sidebarCollapsed ? "w-18" : "w-68"
           )}
         >
-          <div className="flex h-full w-68 shrink-0 flex-col overflow-hidden">
-            {renderSidebarLinks()}
-            {renderSidebarFooter()}
+          <div
+            className={cn(
+              "flex h-full shrink-0 flex-col overflow-hidden",
+              sidebarCollapsed ? "w-18" : "w-68"
+            )}
+          >
+            {renderSidebarLinks(undefined, sidebarCollapsed)}
+            {renderSidebarFooter(sidebarCollapsed)}
           </div>
         </aside>
 
