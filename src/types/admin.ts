@@ -80,6 +80,21 @@ export interface ResourcePersonRecord {
   createdAt: string;
 }
 
+export type DocsCoverPosition =
+  | "top-banner"
+  | "hero-wide"
+  | "left-split"
+  | "right-split"
+  | "compact-inline"
+  | "none";
+
+export interface DocsGalleryImage {
+  id: string;
+  url: string;
+  caption?: string;
+  layout?: "grid" | "full-width" | "left-float" | "right-float";
+}
+
 export interface DocsItem {
   id: string;
   category: DocsCategory;
@@ -90,6 +105,8 @@ export interface DocsItem {
   author: string;
   tag: string;
   coverImageUrl: string;
+  coverPosition?: DocsCoverPosition;
+  galleryImages?: DocsGalleryImage[];
   publishedDate: string;
   featured: boolean;
   showInUpdates?: boolean;
@@ -308,6 +325,37 @@ export interface SeoConfig {
     siteUrl: string;
     lastSyncedAt: string;
   };
+  ga4Config?: {
+    connected: boolean;
+    propertyId: string;
+    measurementId: string;
+    lastSyncedAt: string;
+  };
+}
+
+export interface Ga4InsightsSummary {
+  propertyId: string;
+  measurementId: string;
+  days: number;
+  fetchedAt: string;
+  totals: {
+    activeUsers: number;
+    sessions: number;
+    pageViews: number;
+    avgSessionDurationSec: number;
+    engagementRate: number;
+  };
+  topPages: Array<{
+    pagePath: string;
+    pageViews: number;
+    activeUsers: number;
+    avgDurationSec: number;
+  }>;
+  channels: Array<{
+    channel: string;
+    sessions: number;
+    activeUsers: number;
+  }>;
 }
 
 export interface SeoKeywordMetricRow {
@@ -322,12 +370,55 @@ export interface SeoKeywordMetricRow {
   lastSeenAt: string;
 }
 
+export interface SeoIntegrationHealth {
+  databaseProvider: "google-sheets" | "local-file" | string;
+  spreadsheetId: string;
+  serviceAccountEmail: string;
+  googleError: string;
+  gscSiteUrl: string;
+  ga4MeasurementId: string;
+  ga4PropertyId: string;
+  hasEnvGscToken: boolean;
+  hasEnvGa4Token: boolean;
+}
+
+export interface GscInsightsSummary {
+  siteUrl: string;
+  days: number;
+  fetchedAt: string;
+  totals: {
+    clicks: number;
+    impressions: number;
+    ctr: number;
+    position: number | null;
+  };
+  topPages: Array<{
+    pagePath: string;
+    clicks: number;
+    impressions: number;
+    ctr: number;
+    position: number | null;
+  }>;
+  sitemaps: Array<{
+    path: string;
+    lastSubmitted: string;
+    lastDownloaded: string;
+    warnings: number;
+    errors: number;
+    submitted: number;
+    indexed: number;
+  }>;
+}
+
 export interface SeoInsightsSummary {
   keywordMetrics: SeoKeywordMetricRow[];
   referrerBreakdown: Array<{ channel: string; sessions: number; leads: number }>;
   pagePerformance: Array<{ pagePath: string; views: number; avgTimeSeconds: number; leads: number }>;
   capturedQueries: Array<{ query: string; pagePath: string; source: string; hits: number; leads: number }>;
   totalTrackedSessions: number;
+  ga4Insights?: Ga4InsightsSummary | null;
+  gscInsights?: GscInsightsSummary | null;
+  integrationHealth?: SeoIntegrationHealth;
 }
 
 export interface MarketTrendSuggestion {

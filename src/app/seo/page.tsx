@@ -1,20 +1,28 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertTriangle,
   ArrowLeftRight,
+  BarChart3,
   Bot,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Download,
   ExternalLink,
-  FileCode2,
+  FileSpreadsheet,
+  Flame,
+  Globe,
   HelpCircle,
   PauseCircle,
   Plus,
   RefreshCw,
   Rocket,
+  RotateCcw,
   Save,
+  Search,
   SearchCheck,
   Sparkles,
   Tag,
@@ -30,17 +38,23 @@ import {
   usePermission,
 } from "@/lib/adminStore";
 import { DEFAULT_LLMS_TXT } from "@/lib/defaults";
+import { downloadExcelWorkbook, type ExcelWorksheetSpec } from "@/lib/excelExport";
 import { cn } from "@/lib/utils";
 import type {
   MarketTrendSuggestion,
   SeoConfig,
   SeoKeywordEntry,
   SeoKeywordStatus,
+  SeoPageConfig,
 } from "@/types/admin";
 
 type WorkspaceTab = "analysis" | "seo" | "rankings" | "aeo" | "geo";
 type KeywordFilter = "all" | "performing" | "underperforming" | "paused";
+type MonitorVerdictFilter = "all" | "working" | "weak" | "tracking" | "paused";
+type TrendsViewFilter = "all" | "new" | "targeted";
 type FaqKey = "home" | "training" | "canvas";
+
+const PUBLIC_SITE_ORIGIN = "https://www.equation14.com";
 
 const DEFAULT_TREND_SEEDS = [
   "corporate training india",
@@ -49,6 +63,21 @@ const DEFAULT_TREND_SEEDS = [
   "corporate retreat india",
   "executive coaching cxo",
 ];
+
+function normalizePathKey(raw: string): string {
+  const s = String(raw || "/").trim().split("?")[0].split("#")[0];
+  if (!s || s === "/") return "/";
+  const withLead = s.startsWith("/") ? s : `/${s}`;
+  return withLead.endsWith("/") ? withLead : `${withLead}/`;
+}
+
+function formatDurationLabel(totalSeconds: number): string {
+  const sec = Math.max(0, Math.round(totalSeconds || 0));
+  if (sec < 60) return `${sec}s`;
+  const mins = Math.floor(sec / 60);
+  const rem = sec % 60;
+  return rem > 0 ? `${mins}m ${rem}s` : `${mins}m`;
+}
 
 function parseCsvLine(line: string): string[] {
   const out: string[] = [];
@@ -127,12 +156,12 @@ function statusBadgeMeta(status: SeoKeywordStatus) {
   switch (status) {
     case "performing":
       return {
-        label: "Performing · Keep",
+        label: "Working · Keep",
         cls: "border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
       };
     case "underperforming":
       return {
-        label: "Low Search · Replace",
+        label: "Weak · Replace",
         cls: "border-amber-500/35 bg-amber-500/14 text-amber-800 dark:text-amber-300",
       };
     case "paused":
@@ -142,10 +171,220 @@ function statusBadgeMeta(status: SeoKeywordStatus) {
       };
     default:
       return {
-        label: "Active Tag",
+        label: "Active",
         cls: "border-sky-500/30 bg-sky-500/12 text-sky-700 dark:text-sky-300",
       };
   }
+}
+
+type TagVerdict = "working" | "weak" | "tracking" | "paused";
+
+interface UnifiedTagMonitorRow {
+  id: string;
+  keyword: string;
+  pagePath: string;
+  pageLabel: string;
+  source: string;
+  status: SeoKeywordStatus;
+  impressions: number;
+  clicks: number;
+  ctr: number;
+  position: number | null;
+  pageViews: number;
+  verdict: TagVerdict;
+  reason: string;
+  configuredOnPage: boolean;
+}
+
+function verdictBadgeMeta(verdict: TagVerdict) {
+  switch (verdict) {
+    case "working":
+      return {
+        label: "Working",
+        cls: "border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
+      };
+    case "weak":
+      return {
+        label: "Not Working / Weak",
+        cls: "border-amber-500/35 bg-amber-500/14 text-amber-800 dark:text-amber-300",
+      };
+    case "paused":
+      return {
+        label: "Paused",
+        cls: "border-[var(--eq-border)] bg-[var(--eq-surface-muted)] adm-text-muted",
+      };
+    default:
+      return {
+        label: "Tracking (Awaiting Clicks)",
+        cls: "border-sky-500/30 bg-sky-500/12 text-sky-700 dark:text-sky-300",
+      };
+  }
+}
+
+function computePageAudit(page: SeoPageConfig, faqCount: number) {
+  const titleLen = page.title.trim().length;
+  const descLen = page.description.trim().length;
+  const activeKw = page.keywords.filter((k) => k.status !== "paused");
+  const titleOk = titleLen >= 25 && titleLen <= 65;
+  const descOk = descLen >= 100 && descLen <= 170;
+  const ogOk = Boolean(page.ogImage?.trim());
+  const keywordsOk = activeKw.length >= 3;
+  const indexOk = Boolean(page.indexable);
+
+  let score = 0;
+  if (titleOk) score += 25;
+  else if (titleLen > 0) score += 10;
+  if (descOk) score += 25;
+  else if (descLen > 40) score += 10;
+  if (ogOk) score += 15;
+  if (keywordsOk) score += 20;
+  else if (activeKw.length > 0) score += 10;
+  if (indexOk) score += 15;
+
+  const issues: string[] = [];
+  if (!titleOk) issues.push(titleLen < 25 ? "Title too short (<25)" : "Title too long (>65)");
+  if (!descOk) issues.push(descLen < 100 ? "Description short (<100)" : "Description long (>170)");
+  if (!ogOk) issues.push("Missing OG image");
+  if (!keywordsOk) issues.push("Add 3+ active tags");
+  if (!indexOk) issues.push("Hidden from Google (noindex)");
+
+  return {
+    titleLen,
+    descLen,
+    titleOk,
+    descOk,
+    ogOk,
+    keywordsOk,
+    indexOk,
+    faqCount,
+    score,
+    issues,
+  };
+}
+
+const PAGE_IDEA_SEEDS: Record<string, string[]> = {
+  "/": [
+    "corporate learning and development company india",
+    "ai readiness workshop for leaders",
+    "enterprise capability building",
+  ],
+  "/corporate-training/": [
+    "corporate ai training workshops india",
+    "cxo executive leadership coaching",
+    "workforce upskilling programs",
+  ],
+  "/corporate-canvas/": [
+    "corporate offsite retreats india",
+    "annual leadership summit planners",
+    "experiential team building events",
+  ],
+  "/docs/": [
+    "corporate training case studies",
+    "ai transformation guide for hr",
+    "fayol management principles in business",
+  ],
+  "/contact/": [
+    "corporate training proposal request",
+    "book leadership workshop indore india",
+  ],
+};
+
+function buildPageGrowthPlan(
+  page: SeoPageConfig,
+  primaryViews: number,
+  avgSec: number,
+  faqCount: number,
+  audit: ReturnType<typeof computePageAudit>,
+  weakTags: number,
+  untargetedTrends: MarketTrendSuggestion[]
+) {
+  const norm = normalizePathKey(page.path);
+  const existingSet = new Set(
+    page.keywords.map((k) => k.keyword.trim().toLowerCase())
+  );
+
+  const visibilityTier: "High" | "Moderate" | "Low" =
+    primaryViews >= 100 ? "High" : primaryViews >= 20 ? "Moderate" : "Low";
+
+  // Match trending ideas relevant to this page's topic
+  const topicKeywords =
+    norm === "/corporate-training/"
+      ? ["training", "workshop", "leadership", "coaching", "ai", "skill", "cxo"]
+      : norm === "/corporate-canvas/"
+        ? ["retreat", "event", "offsite", "canvas", "conference", "team"]
+        : norm === "/docs/"
+          ? ["ai", "leadership", "training", "corporate", "workshop"]
+          : norm === "/contact/"
+            ? ["india", "company", "workshop", "training"]
+            : ["corporate", "training", "ai", "leadership", "india"];
+
+  const matchedTrends = untargetedTrends
+    .filter(
+      (t) =>
+        !existingSet.has(t.keyword.trim().toLowerCase()) &&
+        topicKeywords.some((tk) => t.keyword.toLowerCase().includes(tk))
+    )
+    .map((t) => t.keyword);
+
+  const fallbackIdeas = (PAGE_IDEA_SEEDS[norm] || []).filter(
+    (idea) => !existingSet.has(idea.toLowerCase())
+  );
+  const suggestedKeywords = [...new Set([...matchedTrends, ...fallbackIdeas])].slice(0, 2);
+
+  const recommendations: string[] = [];
+
+  if (!audit.titleOk) {
+    recommendations.push(
+      audit.titleLen < 25
+        ? "Expand SEO title (add location/outcome hook up to 55 chars)"
+        : "Shorten SEO title under 60 chars so Google doesn't cut it off"
+    );
+  }
+  if (!audit.descOk) {
+    recommendations.push(
+      audit.descLen < 100
+        ? "Write a richer 130-char meta description with clear CTA"
+        : "Trim meta description to 120–160 chars for higher click rate"
+    );
+  }
+  if (!audit.ogOk) {
+    recommendations.push("Upload custom WhatsApp/LinkedIn share banner");
+  }
+  if (weakTags > 0) {
+    recommendations.push(`Swap ${weakTags} weak tag(s) with trending searches`);
+  }
+
+  if (visibilityTier === "Low") {
+    if (norm === "/docs/") {
+      recommendations.push("Publish 2–3 searchable guides/articles to pull organic Google traffic");
+    } else if (norm === "/contact/") {
+      recommendations.push("Add booking/consultation keywords + city/service terms (Indore & India)");
+    } else if (norm === "/privacy/" || norm === "/cookies/") {
+      recommendations.push("Legal utility page — low search volume is normal; keep clean & indexed");
+    } else {
+      recommendations.push("Low visibility: add 2–3 high-intent trending keywords & internal links from Home");
+    }
+  } else if (visibilityTier === "Moderate") {
+    recommendations.push(
+      faqCount < 3 && (norm === "/" || norm === "/corporate-training/" || norm === "/corporate-canvas/")
+        ? "Add 3+ Question FAQs in AEO tab to capture Google & ChatGPT answers"
+        : "Add comparison/outcome keywords ('ROI', 'workshop India') to double impressions"
+    );
+  } else if (recommendations.length === 0) {
+    if (avgSec > 0 && avgSec < 30) {
+      recommendations.push("High traffic but short stay (<30s) — sharpen above-the-fold CTA & links");
+    } else if (faqCount > 0) {
+      recommendations.push(`Strong visibility · keep refreshing FAQs (${faqCount}) & trending tags`);
+    } else {
+      recommendations.push("Strong visibility · add schema-ready trending keywords to capture more clicks");
+    }
+  }
+
+  return {
+    visibilityTier,
+    recommendations: recommendations.slice(0, 2),
+    suggestedKeywords,
+  };
 }
 
 export default function SeoAeoGeoPage() {
@@ -161,28 +400,50 @@ export default function SeoAeoGeoPage() {
   const [swapTargetKw, setSwapTargetKw] = useState<string | null>(null);
   const [swapReplacement, setSwapReplacement] = useState("");
 
+  // A-Z Tag Monitor Filters
+  const [monitorVerdictFilter, setMonitorVerdictFilter] = useState<MonitorVerdictFilter>("all");
+  const [monitorPageFilter, setMonitorPageFilter] = useState<string>("all");
+  const [monitorSearch, setMonitorSearch] = useState("");
+
   const [activeFaqKey, setActiveFaqKey] = useState<FaqKey>("home");
   const [newCrawlerName, setNewCrawlerName] = useState("");
+  const [showAdvancedHook, setShowAdvancedHook] = useState(false);
+  const [excelMenuOpen, setExcelMenuOpen] = useState(false);
+  const excelMenuRef = useRef<HTMLDivElement>(null);
 
   const [saving, setSaving] = useState(false);
   const [ogUploading, setOgUploading] = useState(false);
+  const [refreshingInsights, setRefreshingInsights] = useState(false);
+  const [syncingAll, setSyncingAll] = useState(false);
   const [statusBanner, setStatusBanner] = useState<{
     tone: "success" | "error" | "info";
     text: string;
   } | null>(null);
 
-  // Rankings & Trends state
   const [gscSiteUrl, setGscSiteUrl] = useState(
-    seoConfig.gscConfig?.siteUrl || "https://equation14.com/"
+    seoConfig.gscConfig?.siteUrl || `${PUBLIC_SITE_ORIGIN}/`
   );
   const [gscToken, setGscToken] = useState("");
   const [gscDays, setGscDays] = useState(28);
   const [syncingGsc, setSyncingGsc] = useState(false);
 
+  const [ga4PropertyId, setGa4PropertyId] = useState(
+    seoConfig.ga4Config?.propertyId || ""
+  );
+  const [ga4Token, setGa4Token] = useState("");
+  const [ga4Days, setGa4Days] = useState(28);
+  const [syncingGa4, setSyncingGa4] = useState(false);
+
   const [trendCountry, setTrendCountry] = useState<"in" | "us" | "gb" | "ae" | "sg">("in");
+  const [trendsViewFilter, setTrendsViewFilter] = useState<TrendsViewFilter>("all");
   const [customSeedInput, setCustomSeedInput] = useState("");
   const [trendTargetPath, setTrendTargetPath] = useState<string>("/");
   const [loadingTrends, setLoadingTrends] = useState(false);
+  const [savingTrendKey, setSavingTrendKey] = useState<string | null>(null);
+  const [trendFeedback, setTrendFeedback] = useState<{
+    tone: "success" | "info" | "error";
+    text: string;
+  } | null>(null);
   const [trendsResult, setTrendsResult] = useState<{
     fetchedAt: string;
     suggestions: MarketTrendSuggestion[];
@@ -190,76 +451,365 @@ export default function SeoAeoGeoPage() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  if (seoConfig !== syncedSnapshot) {
-    setSyncedSnapshot(seoConfig);
-    setDraft(seoConfig);
-    setGscSiteUrl(seoConfig.gscConfig?.siteUrl || "https://equation14.com/");
-  }
-
   const isDirty = useMemo(
     () => JSON.stringify(draft) !== JSON.stringify(seoConfig),
     [draft, seoConfig]
   );
 
+  if (seoConfig !== syncedSnapshot) {
+    setSyncedSnapshot(seoConfig);
+    if (!isDirty) {
+      setDraft(seoConfig);
+      setGscSiteUrl(
+        seoConfig.gscConfig?.siteUrl ||
+          seoInsights?.integrationHealth?.gscSiteUrl ||
+          "sc-domain:equation14.com"
+      );
+      setGa4PropertyId(seoConfig.ga4Config?.propertyId || "");
+    }
+  }
+
+  const [syncedHealthSnapshot, setSyncedHealthSnapshot] = useState(
+    seoInsights?.integrationHealth
+  );
+  if (
+    seoInsights?.integrationHealth &&
+    seoInsights.integrationHealth !== syncedHealthSnapshot
+  ) {
+    setSyncedHealthSnapshot(seoInsights.integrationHealth);
+    if (!ga4PropertyId && seoInsights.integrationHealth.ga4PropertyId) {
+      setGa4PropertyId(seoInsights.integrationHealth.ga4PropertyId);
+    }
+    if (
+      seoInsights.integrationHealth.gscSiteUrl &&
+      (!gscSiteUrl ||
+        gscSiteUrl === `${PUBLIC_SITE_ORIGIN}/` ||
+        gscSiteUrl === "https://equation14.com/" ||
+        gscSiteUrl === "equation14.com")
+    ) {
+      setGscSiteUrl(seoInsights.integrationHealth.gscSiteUrl);
+    }
+  }
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (excelMenuRef.current && !excelMenuRef.current.contains(e.target as Node)) {
+        setExcelMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    async function loadWorkspace() {
+      await adminActions.refresh(true);
+      await adminActions.fetchSeoInsights();
+      const trendsRes = await adminActions.fetchMarketTrends(DEFAULT_TREND_SEEDS, "in");
+      if (active && trendsRes.ok) {
+        setTrendsResult({
+          fetchedAt: trendsRes.fetchedAt || new Date().toISOString(),
+          suggestions: trendsRes.suggestions || [],
+        });
+      }
+    }
+    void loadWorkspace();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const selectedPage =
     draft.pages.find((p) => p.path === selectedPath) ?? draft.pages[0];
 
+  // Merge GA4 + Google Sheets traffic per normalized route
+  const trafficByPath = useMemo(() => {
+    const map = new Map<
+      string,
+      { ga4Views: number; ga4Users: number; ga4AvgSec: number; sheetsViews: number; sheetsAvgSec: number; leads: number }
+    >();
+    for (const row of seoInsights?.pagePerformance ?? []) {
+      const key = normalizePathKey(row.pagePath);
+      const prev = map.get(key) || {
+        ga4Views: 0,
+        ga4Users: 0,
+        ga4AvgSec: 0,
+        sheetsViews: 0,
+        sheetsAvgSec: 0,
+        leads: 0,
+      };
+      prev.sheetsViews += Number(row.views || 0);
+      prev.sheetsAvgSec = Number(row.avgTimeSeconds || 0);
+      prev.leads += Number(row.leads || 0);
+      map.set(key, prev);
+    }
+    for (const row of seoInsights?.ga4Insights?.topPages ?? []) {
+      const key = normalizePathKey(row.pagePath);
+      const prev = map.get(key) || {
+        ga4Views: 0,
+        ga4Users: 0,
+        ga4AvgSec: 0,
+        sheetsViews: 0,
+        sheetsAvgSec: 0,
+        leads: 0,
+      };
+      prev.ga4Views += Number(row.pageViews || 0);
+      prev.ga4Users += Number(row.activeUsers || 0);
+      prev.ga4AvgSec = Number(row.avgDurationSec || 0);
+      map.set(key, prev);
+    }
+    return map;
+  }, [seoInsights]);
+
+  // Comprehensive Page-by-Page Audit Matrix
+  const pageAudits = useMemo(() => {
+    const untargetedTrends = (trendsResult?.suggestions ?? []).filter(
+      (s) => !s.alreadyTargeted
+    );
+    return draft.pages.map((page) => {
+      const norm = normalizePathKey(page.path);
+      let faqCount = 0;
+      if (norm === "/") faqCount = draft.aeo.faqs.home.items.length;
+      else if (norm === "/corporate-training/") faqCount = draft.aeo.faqs.training.items.length;
+      else if (norm === "/corporate-canvas/") faqCount = draft.aeo.faqs.canvas.items.length;
+
+      const audit = computePageAudit(page, faqCount);
+      const traffic = trafficByPath.get(norm) || {
+        ga4Views: 0,
+        ga4Users: 0,
+        ga4AvgSec: 0,
+        sheetsViews: 0,
+        sheetsAvgSec: 0,
+        leads: 0,
+      };
+      const workingTags = page.keywords.filter(
+        (k) => k.status === "performing" || (k.clicks || 0) > 0
+      ).length;
+      const weakTags = page.keywords.filter(
+        (k) => k.status === "underperforming" || ((k.impressions || 0) >= 10 && (k.clicks || 0) === 0)
+      ).length;
+      const pausedTags = page.keywords.filter((k) => k.status === "paused").length;
+      const activeTags = page.keywords.filter((k) => k.status === "active").length;
+      const primaryViews = traffic.ga4Views > 0 ? traffic.ga4Views : traffic.sheetsViews;
+      const primaryAvgSec = traffic.ga4Views > 0 ? traffic.ga4AvgSec : traffic.sheetsAvgSec;
+      const growthPlan = buildPageGrowthPlan(
+        page,
+        primaryViews,
+        primaryAvgSec,
+        faqCount,
+        audit,
+        weakTags,
+        untargetedTrends
+      );
+
+      return {
+        page,
+        ...audit,
+        traffic,
+        primaryViews,
+        primaryAvgSec,
+        workingTags,
+        weakTags,
+        pausedTags,
+        activeTags,
+        growthPlan,
+      };
+    });
+  }, [draft.pages, draft.aeo.faqs, trafficByPath, trendsResult?.suggestions]);
+
+  // Unified A-Z Tag & Keyword Monitor across every configured tag + GSC metric + captured visitor query
+  const tagMonitorRows = useMemo<UnifiedTagMonitorRow[]>(() => {
+    const metricLookup = new Map<string, (typeof seoInsights extends null | undefined ? never : NonNullable<typeof seoInsights>["keywordMetrics"][number])>();
+    for (const m of seoInsights?.keywordMetrics ?? []) {
+      const k = `${normalizePathKey(m.pagePath)}::${m.keyword.trim().toLowerCase()}`;
+      metricLookup.set(k, m);
+    }
+
+    const pageLabelMap = new Map<string, string>();
+    for (const p of draft.pages) {
+      pageLabelMap.set(normalizePathKey(p.path), p.label);
+    }
+
+    const rows: UnifiedTagMonitorRow[] = [];
+    const seenKeys = new Set<string>();
+
+    for (const page of draft.pages) {
+      const normPath = normalizePathKey(page.path);
+      const traffic = trafficByPath.get(normPath);
+      const pageViews = traffic ? (traffic.ga4Views > 0 ? traffic.ga4Views : traffic.sheetsViews) : 0;
+
+      for (const kw of page.keywords) {
+        const key = `${normPath}::${kw.keyword.trim().toLowerCase()}`;
+        seenKeys.add(key);
+        const liveMetric = metricLookup.get(key);
+        const impressions = Number(liveMetric?.impressions ?? kw.impressions ?? 0);
+        const clicks = Number(liveMetric?.clicks ?? kw.clicks ?? 0);
+        const ctr = liveMetric?.ctr ?? kw.ctr ?? (impressions > 0 ? clicks / impressions : 0);
+        const position = liveMetric?.position ?? kw.position ?? null;
+
+        let verdict: TagVerdict = "tracking";
+        let reason = "";
+        if (kw.status === "paused") {
+          verdict = "paused";
+          reason = "Paused by admin — resume or replace with a rising topic.";
+        } else if (kw.status === "underperforming" || (impressions >= 10 && clicks === 0)) {
+          verdict = "weak";
+          reason =
+            impressions >= 10
+              ? `${impressions} Google impressions but 0 clicks — rewrite page title/meta or swap this tag.`
+              : "Flagged as low-search — swap with a trending keyword.";
+        } else if (kw.status === "performing" || clicks > 0) {
+          verdict = "working";
+          reason =
+            clicks > 0
+              ? `Driving ${clicks} Google clicks (${impressions} impr${position !== null ? `, avg #${position}` : ""}).`
+              : `Marked performing on ${page.label} (${pageViews} page views).`;
+        } else {
+          verdict = "tracking";
+          reason =
+            pageViews > 0
+              ? `Active on ${page.label} (${pageViews} page views) — waiting for Search Console clicks.`
+              : `Configured on ${page.label} — sync Search Console after Google indexes more queries.`;
+        }
+
+        rows.push({
+          id: key,
+          keyword: kw.keyword,
+          pagePath: page.path,
+          pageLabel: page.label,
+          source: kw.source || "manual",
+          status: kw.status,
+          impressions,
+          clicks,
+          ctr,
+          position,
+          pageViews,
+          verdict,
+          reason,
+          configuredOnPage: true,
+        });
+      }
+    }
+
+    for (const m of seoInsights?.keywordMetrics ?? []) {
+      const normPath = normalizePathKey(m.pagePath);
+      const key = `${normPath}::${m.keyword.trim().toLowerCase()}`;
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+
+      const clicks = Number(m.clicks || 0);
+      const impressions = Number(m.impressions || 0);
+      const verdict: TagVerdict =
+        clicks > 0 ? "working" : impressions >= 10 ? "weak" : "tracking";
+      const pageLabel = pageLabelMap.get(normPath) || normPath;
+      const traffic = trafficByPath.get(normPath);
+      const pageViews = traffic ? (traffic.ga4Views > 0 ? traffic.ga4Views : traffic.sheetsViews) : 0;
+
+      rows.push({
+        id: `metric-${m.id}`,
+        keyword: m.keyword,
+        pagePath: normPath,
+        pageLabel,
+        source: m.source || "gsc",
+        status: clicks > 0 ? "performing" : impressions >= 10 ? "underperforming" : "active",
+        impressions,
+        clicks,
+        ctr: Number(m.ctr || 0),
+        position: m.position,
+        pageViews,
+        verdict,
+        reason:
+          clicks > 0
+            ? `Discovered via Search Console (${clicks} clicks, ${impressions} impr) — consider adding directly to page tags.`
+            : `Seen in Search Console (${impressions} impr, 0 clicks).`,
+        configuredOnPage: false,
+      });
+    }
+
+    const order: Record<TagVerdict, number> = {
+      working: 0,
+      weak: 1,
+      tracking: 2,
+      paused: 3,
+    };
+    return rows.sort(
+      (a, b) =>
+        order[a.verdict] - order[b.verdict] ||
+        b.clicks - a.clicks ||
+        b.impressions - a.impressions ||
+        b.pageViews - a.pageViews
+    );
+  }, [draft.pages, seoInsights?.keywordMetrics, trafficByPath]);
+
+  const filteredMonitorRows = useMemo(() => {
+    const q = monitorSearch.trim().toLowerCase();
+    return tagMonitorRows.filter((row) => {
+      if (monitorVerdictFilter !== "all" && row.verdict !== monitorVerdictFilter) return false;
+      if (monitorPageFilter !== "all" && normalizePathKey(row.pagePath) !== normalizePathKey(monitorPageFilter)) {
+        return false;
+      }
+      if (
+        q &&
+        !row.keyword.toLowerCase().includes(q) &&
+        !row.pageLabel.toLowerCase().includes(q) &&
+        !row.pagePath.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [tagMonitorRows, monitorVerdictFilter, monitorPageFilter, monitorSearch]);
+
   const allStats = useMemo(() => {
-    const allKw = draft.pages.flatMap((p) => p.keywords);
-    const lowCount = allKw.filter((k) => k.status === "underperforming").length;
-    const performingCount = allKw.filter(
-      (k) => k.status === "performing" || k.status === "active"
-    ).length;
+    const workingCount = tagMonitorRows.filter((r) => r.verdict === "working").length;
+    const weakCount = tagMonitorRows.filter((r) => r.verdict === "weak").length;
+    const trackingCount = tagMonitorRows.filter((r) => r.verdict === "tracking").length;
+    const pausedCount = tagMonitorRows.filter((r) => r.verdict === "paused").length;
     const allowedBots = draft.geo.aiCrawlers.filter((b) => b.allow).length;
     const totalFaqs =
       draft.aeo.faqs.home.items.length +
       draft.aeo.faqs.training.items.length +
       draft.aeo.faqs.canvas.items.length;
+
+    const avgPageScore =
+      pageAudits.length > 0
+        ? pageAudits.reduce((sum, p) => sum + p.score, 0) / pageAudits.length
+        : 0;
+    const ga4Connected = Boolean(draft.ga4Config?.connected || seoInsights?.ga4Insights);
+    const gscConnected = Boolean(draft.gscConfig?.connected || seoInsights?.gscInsights);
+    const hasLlms = draft.geo.llmsTxt.trim().length > 50;
+
+    // 80% on-page audit + 20% AEO/GEO/Analytics wiring
+    const readinessBonus =
+      (ga4Connected ? 5 : 0) +
+      (gscConnected ? 5 : 0) +
+      (totalFaqs >= 5 ? 5 : 2) +
+      (allowedBots > 0 && hasLlms ? 5 : 0);
+    const overallScore = Math.min(100, Math.round(avgPageScore * 0.8 + readinessBonus));
+
+    const newTrendCount =
+      trendsResult?.suggestions.filter((s) => !s.alreadyTargeted).length ?? 0;
+
     return {
       routes: draft.pages.length,
-      performingCount,
-      lowCount,
-      rankedQueries: seoInsights?.keywordMetrics.length ?? 0,
+      workingCount,
+      weakCount,
+      trackingCount,
+      pausedCount,
+      totalTags: tagMonitorRows.length,
       allowedBots,
       totalBots: draft.geo.aiCrawlers.length,
       totalFaqs,
+      trackedSessions: seoInsights?.totalTrackedSessions ?? 0,
+      rankedQueries: seoInsights?.keywordMetrics.length ?? 0,
+      overallScore,
+      ga4Connected,
+      gscConnected,
+      newTrendCount,
+      totalTrendCount: trendsResult?.suggestions.length ?? 0,
     };
-  }, [draft, seoInsights]);
-
-  const keywordAnalysis = useMemo(() => {
-    const rows = (seoInsights?.keywordMetrics || []).map((row) => {
-      const impressions = Number(row.impressions || 0);
-      const clicks = Number(row.clicks || 0);
-      const ctr = row.ctr || (impressions > 0 ? clicks / impressions : 0);
-      return { ...row, impressions, clicks, ctr };
-    });
-    const byClicks = [...rows].sort((a, b) => b.clicks - a.clicks || b.impressions - a.impressions);
-    const working = rows
-      .filter((r) => r.clicks > 0 || r.impressions > 0)
-      .sort((a, b) => b.clicks - a.clicks || b.impressions - a.impressions)
-      .slice(0, 12);
-    const notWorking = rows
-      .filter((r) => r.impressions >= 10 && r.clicks === 0)
-      .sort((a, b) => b.impressions - a.impressions)
-      .slice(0, 12);
-    const notRanking = rows
-      .filter((r) => r.impressions === 0 && r.clicks === 0)
-      .slice(0, 12);
-    const maxClicks = Math.max(...rows.map((r) => r.clicks), 1);
-    const maxImpressions = Math.max(...rows.map((r) => r.impressions), 1);
-    const tagSummary = draft.pages.map((page) => {
-      const keywords = page.keywords || [];
-      return {
-        path: page.path,
-        label: page.label,
-        total: keywords.length,
-        performing: keywords.filter((k) => k.status === "performing" || k.status === "active").length,
-        underperforming: keywords.filter((k) => k.status === "underperforming").length,
-        paused: keywords.filter((k) => k.status === "paused").length,
-      };
-    });
-    return { rows, byClicks, working, notWorking, notRanking, maxClicks, maxImpressions, tagSummary };
-  }, [seoInsights, draft.pages]);
+  }, [tagMonitorRows, draft, pageAudits, seoInsights, trendsResult]);
 
   const handlePublish = async (nextConfig: SeoConfig = draft) => {
     if (!canWrite) {
@@ -274,26 +824,143 @@ export default function SeoAeoGeoPage() {
       setStatusBanner({ tone: "error", text: result.error || "Failed to save SEO config." });
       return;
     }
+    if (result.seoConfig) {
+      setDraft(result.seoConfig);
+      setSyncedSnapshot(result.seoConfig);
+    }
     setStatusBanner({
       tone: "success",
-      text: "Saved to Google Sheets seo_config. Public API (/api/public/content, /llms.txt, /robots.txt, /sitemap.xml) updated live.",
+      text: "Saved to Google Sheets. Website metadata, FAQs, sitemap.xml, robots.txt, and llms.txt are updated live.",
+    });
+  };
+
+  const handleDiscard = () => {
+    setDraft(seoConfig);
+    setSwapTargetKw(null);
+    setStatusBanner({ tone: "info", text: "Discarded unsaved edits and restored latest saved settings." });
+  };
+
+  const handleRefreshAll = async () => {
+    setRefreshingInsights(true);
+    setStatusBanner(null);
+    await adminActions.refresh(true);
+    const res = await adminActions.fetchSeoInsights();
+    setRefreshingInsights(false);
+    if (!res.ok) {
+      setStatusBanner({ tone: "error", text: res.error || "Could not refresh live insights." });
+      return;
+    }
+    setStatusBanner({ tone: "success", text: "Synced latest SEO settings & visitor insights from Google Sheets." });
+  };
+
+  const handleSyncAllAZ = async () => {
+    setSyncingAll(true);
+    setStatusBanner(null);
+    const notes: string[] = [];
+
+    await adminActions.refresh(true);
+
+    const activeGa4Id = (
+      ga4PropertyId ||
+      seoInsights?.integrationHealth?.ga4PropertyId ||
+      draft.ga4Config?.propertyId ||
+      ""
+    ).trim();
+    if (canWrite && /^\d{5,20}$/.test(activeGa4Id)) {
+      const gaRes = await adminActions.syncGa4Api(
+        activeGa4Id,
+        draft.ga4Config?.measurementId || "G-3V20G0TXMF",
+        ga4Token,
+        ga4Days
+      );
+      notes.push(gaRes.ok ? "GA4 live" : `GA4 skipped (${gaRes.error || "auth"})`);
+    }
+
+    const activeGscUrl = (
+      gscSiteUrl ||
+      seoInsights?.integrationHealth?.gscSiteUrl ||
+      draft.gscConfig?.siteUrl ||
+      ""
+    ).trim();
+    if (canWrite && (/^https?:\/\//i.test(activeGscUrl) || /^sc-domain:/i.test(activeGscUrl))) {
+      const gscRes = await adminActions.syncGscApi(activeGscUrl, gscToken, gscDays);
+      notes.push(
+        gscRes.ok
+          ? `GSC synced (${gscRes.importedCount ?? 0} queries)`
+          : `GSC skipped (${gscRes.error || "auth"})`
+      );
+    }
+
+    const trendsRes = await adminActions.fetchMarketTrends(DEFAULT_TREND_SEEDS, trendCountry);
+    if (trendsRes.ok) {
+      setTrendsResult({
+        fetchedAt: trendsRes.fetchedAt || new Date().toISOString(),
+        suggestions: trendsRes.suggestions || [],
+      });
+      notes.push(`${trendsRes.suggestions?.length ?? 0} trending ideas`);
+    }
+
+    await adminActions.fetchSeoInsights();
+    setSyncingAll(false);
+    setStatusBanner({
+      tone: "success",
+      text: `A-Z Sync finished: ${notes.join(" · ") || "Sheets & Insights refreshed"}.`,
     });
   };
 
   const updatePage = (path: string, updater: (prev: typeof selectedPage) => typeof selectedPage) => {
+    const targetNorm = normalizePathKey(path);
     setDraft((prev) => ({
       ...prev,
-      pages: prev.pages.map((p) => (p.path === path ? updater(p) : p)),
+      pages: prev.pages.map((p) => (normalizePathKey(p.path) === targetNorm ? updater(p) : p)),
     }));
   };
 
-  const handleAddKeyword = (targetPath: string, rawKeyword: string, source: SeoKeywordEntry["source"] = "manual") => {
+  const persistQuickSeoConfig = async (
+    nextConfig: SeoConfig,
+    actionKey: string,
+    optimisticMessage: string
+  ) => {
+    setDraft(nextConfig);
+    setTrendFeedback({ tone: "success", text: `${optimisticMessage} Saving to Google Sheets...` });
+    setStatusBanner({ tone: "success", text: `${optimisticMessage} Saving...` });
+    if (!canWrite) return;
+    setSavingTrendKey(actionKey);
+    const result = await adminActions.saveSeoConfig(nextConfig);
+    setSavingTrendKey(null);
+    if (!result.ok) {
+      const errText = `Updated in draft, but publish failed: ${result.error || "Unknown error"}`;
+      setTrendFeedback({ tone: "error", text: errText });
+      setStatusBanner({ tone: "error", text: errText });
+      return;
+    }
+    if (result.seoConfig) {
+      setDraft(result.seoConfig);
+      setSyncedSnapshot(result.seoConfig);
+    }
+    const savedMsg = `${optimisticMessage} Saved live to Google Sheets.`;
+    setTrendFeedback({ tone: "success", text: savedMsg });
+    setStatusBanner({ tone: "success", text: savedMsg });
+  };
+
+  const handleAddKeyword = (
+    targetPath: string,
+    rawKeyword: string,
+    source: SeoKeywordEntry["source"] = "manual",
+    autoSave = false
+  ) => {
     const clean = rawKeyword.trim();
     if (!clean) return;
-    const targetPage = draft.pages.find((p) => p.path === targetPath);
-    if (!targetPage) return;
-    if (targetPage.keywords.some((k) => k.keyword.toLowerCase() === clean.toLowerCase())) {
-      setStatusBanner({ tone: "info", text: `"${clean}" is already assigned to ${targetPage.label}.` });
+    const targetNorm = normalizePathKey(targetPath);
+    const targetPage = draft.pages.find((p) => normalizePathKey(p.path) === targetNorm);
+    if (!targetPage) {
+      setTrendFeedback({ tone: "error", text: `Target page (${targetPath}) was not found.` });
+      return;
+    }
+    if (targetPage.keywords.some((k) => k.keyword.trim().toLowerCase() === clean.toLowerCase())) {
+      const msg = `"${clean}" is already targeted on ${targetPage.label}.`;
+      setTrendFeedback({ tone: "info", text: msg });
+      setStatusBanner({ tone: "info", text: msg });
       return;
     }
     const entry: SeoKeywordEntry = {
@@ -306,55 +973,104 @@ export default function SeoAeoGeoPage() {
       ctr: 0,
       updatedAt: new Date().toISOString(),
     };
-    updatePage(targetPath, (p) => ({
-      ...p,
-      keywords: [entry, ...p.keywords],
-    }));
-    setStatusBanner({ tone: "info", text: `Added "${clean}" to ${targetPage.label}. Click Save & Publish to persist.` });
+    const nextConfig: SeoConfig = {
+      ...draft,
+      pages: draft.pages.map((p) =>
+        normalizePathKey(p.path) === targetNorm
+          ? { ...p, keywords: [entry, ...p.keywords] }
+          : p
+      ),
+    };
+    if (autoSave) {
+      void persistQuickSeoConfig(
+        nextConfig,
+        clean,
+        `Added "${clean}" to ${targetPage.label}.`
+      );
+      return;
+    }
+    setDraft(nextConfig);
+    setStatusBanner({
+      tone: "success",
+      text: `Added "${clean}" to ${targetPage.label}. Click Save & Publish when ready.`,
+    });
   };
 
-  const handleReplaceKeyword = (targetPath: string, oldKeyword: string, newKeyword: string) => {
-    const cleanNew = newKeyword.trim();
-    if (!cleanNew || cleanNew.toLowerCase() === oldKeyword.trim().toLowerCase()) return;
-    const nowIso = new Date().toISOString();
-    updatePage(targetPath, (p) => ({
-      ...p,
-      keywords: p.keywords.map((k) =>
+  const handleReplaceKeyword = (
+    targetPath: string,
+    oldKeyword: string,
+    replacementKeyword: string,
+    autoSave = false
+  ) => {
+    const clean = replacementKeyword.trim();
+    if (!clean) return;
+    const targetNorm = normalizePathKey(targetPath);
+    const targetPage = draft.pages.find((p) => normalizePathKey(p.path) === targetNorm);
+    if (!targetPage) return;
+
+    const cleanLower = clean.toLowerCase();
+    const nextKeywords = targetPage.keywords
+      .filter((k) => k.keyword === oldKeyword || k.keyword.trim().toLowerCase() !== cleanLower)
+      .map((k) =>
         k.keyword === oldKeyword
           ? {
-              ...k,
-              keyword: cleanNew,
-              status: "active",
-              source: "trend",
+              keyword: clean,
+              status: "active" as const,
+              source: "trend" as const,
               impressions: 0,
               clicks: 0,
               position: null,
               ctr: 0,
-              replacedFrom: oldKeyword,
-              updatedAt: nowIso,
+              updatedAt: new Date().toISOString(),
             }
           : k
+      );
+
+    const nextConfig: SeoConfig = {
+      ...draft,
+      pages: draft.pages.map((p) =>
+        normalizePathKey(p.path) === targetNorm ? { ...p, keywords: nextKeywords } : p
       ),
-    }));
+    };
+
     setSwapTargetKw(null);
     setSwapReplacement("");
+
+    const msg = `Replaced "${oldKeyword}" with "${clean}" on ${targetPage.label}.`;
+    if (autoSave) {
+      void persistQuickSeoConfig(nextConfig, clean, msg);
+      return;
+    }
+    setDraft(nextConfig);
     setStatusBanner({
-      tone: "info",
-      text: `Swapped "${oldKeyword}" → "${cleanNew}". Click Save & Publish to push live.`,
+      tone: "success",
+      text: `${msg} Click Save & Publish to push live.`,
     });
   };
 
   const handleSwapWeakestOnPage = (targetPath: string, newKeyword: string) => {
-    const page = draft.pages.find((p) => p.path === targetPath);
+    const clean = newKeyword.trim();
+    if (!clean) return;
+    const targetNorm = normalizePathKey(targetPath);
+    const page = draft.pages.find((p) => normalizePathKey(p.path) === targetNorm);
     if (!page) return;
     const weak =
       page.keywords.find((k) => k.status === "underperforming") ||
       page.keywords.find((k) => k.status === "paused");
     if (!weak) {
-      handleAddKeyword(targetPath, newKeyword, "trend");
+      const alreadyOnPage = page.keywords.some(
+        (k) => k.keyword.trim().toLowerCase() === clean.toLowerCase()
+      );
+      if (alreadyOnPage) {
+        const msg = `${page.label} has no weak/paused keywords left, and "${clean}" is already active there.`;
+        setTrendFeedback({ tone: "info", text: msg });
+        setStatusBanner({ tone: "info", text: msg });
+        return;
+      }
+      handleAddKeyword(targetPath, clean, "trend", true);
       return;
     }
-    handleReplaceKeyword(targetPath, weak.keyword, newKeyword);
+    handleReplaceKeyword(targetPath, weak.keyword, clean, true);
   };
 
   const handleFetchTrends = async (seeds: string[]) => {
@@ -384,7 +1100,36 @@ export default function SeoAeoGeoPage() {
     }
     setStatusBanner({
       tone: "success",
-      text: `Synced ${res.importedCount ?? 0} real Google Search Console queries and re-scored page keywords.`,
+      text: `Synced ${res.importedCount ?? 0} Search Console queries and updated keyword scores.`,
+    });
+  };
+
+  const handleGa4ApiSync = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanPropId = ga4PropertyId.trim();
+    if (!/^\d{5,20}$/.test(cleanPropId)) {
+      setStatusBanner({
+        tone: "error",
+        text: "Enter your numeric GA4 Property ID (e.g. 571020055 from GA4 Admin -> Property details).",
+      });
+      return;
+    }
+    setSyncingGa4(true);
+    setStatusBanner(null);
+    const res = await adminActions.syncGa4Api(
+      cleanPropId,
+      draft.ga4Config?.measurementId || "G-3V20G0TXMF",
+      ga4Token,
+      ga4Days
+    );
+    setSyncingGa4(false);
+    if (!res.ok) {
+      setStatusBanner({ tone: "error", text: res.error || "GA4 Data API sync failed." });
+      return;
+    }
+    setStatusBanner({
+      tone: "success",
+      text: "Synced live visitors, pageviews, engagement rate, and traffic channels from Google Analytics 4.",
     });
   };
 
@@ -396,7 +1141,7 @@ export default function SeoAeoGeoPage() {
     if (rows.length === 0) {
       setStatusBanner({
         tone: "error",
-        text: "Could not parse GSC rows. Ensure the CSV has columns like Top queries, Clicks, Impressions, CTR, Position.",
+        text: "Could not read CSV rows. Export 'Queries' from Search Console (columns: Top queries, Clicks, Impressions, CTR, Position).",
       });
       event.target.value = "";
       return;
@@ -411,7 +1156,7 @@ export default function SeoAeoGeoPage() {
     }
     setStatusBanner({
       tone: "success",
-      text: `Imported ${res.importedCount ?? rows.length} GSC rows from "${file.name}". Performing vs Low-Search tags updated automatically.`,
+      text: `Imported ${res.importedCount ?? rows.length} Search Console rows from "${file.name}".`,
     });
   };
 
@@ -424,13 +1169,13 @@ export default function SeoAeoGeoPage() {
     const res = await adminActions.uploadSiteBuilderMedia(file);
     setOgUploading(false);
     if (!res.ok || !res.mediaUrl) {
-      setStatusBanner({ tone: "error", text: res.error || "OG image upload failed." });
+      setStatusBanner({ tone: "error", text: res.error || "Image upload failed." });
       return;
     }
     updatePage(selectedPage.path, (page) => ({ ...page, ogImage: res.mediaUrl as string }));
     setStatusBanner({
-      tone: "success",
-      text: `Uploaded OG image for ${selectedPage.path}. Save & Publish to apply.`,
+      tone: "info",
+      text: `Uploaded social preview image for ${selectedPage.path}. Click Save & Publish to apply.`,
     });
   };
 
@@ -453,51 +1198,630 @@ export default function SeoAeoGeoPage() {
     return selectedPage.keywords.filter((k) => k.status === kwFilter);
   }, [selectedPage, kwFilter]);
 
+  const selectedPageAudit = useMemo(
+    () => pageAudits.find((a) => a.page.path === selectedPage?.path),
+    [pageAudits, selectedPage]
+  );
+
+  const targetedPagesByKeyword = useMemo(() => {
+    const map = new Map<
+      string,
+      Array<{ pagePath: string; pageLabel: string; status: SeoKeywordStatus }>
+    >();
+    for (const p of draft.pages) {
+      for (const kw of p.keywords) {
+        if (kw.status === "paused") continue;
+        const norm = kw.keyword.trim().toLowerCase();
+        const existing = map.get(norm) || [];
+        existing.push({ pagePath: p.path, pageLabel: p.label, status: kw.status });
+        map.set(norm, existing);
+      }
+    }
+    return map;
+  }, [draft.pages]);
+
+  const selectedTrendPage = useMemo(
+    () =>
+      draft.pages.find(
+        (p) => normalizePathKey(p.path) === normalizePathKey(trendTargetPath)
+      ) ?? draft.pages[0],
+    [draft.pages, trendTargetPath]
+  );
+
+  const selectedTrendPageWeakCount = useMemo(
+    () =>
+      selectedTrendPage
+        ? selectedTrendPage.keywords.filter(
+            (k) => k.status === "underperforming" || k.status === "paused"
+          ).length
+        : 0,
+    [selectedTrendPage]
+  );
+
+  const enrichedTrendSuggestions = useMemo(() => {
+    const targetNorm = normalizePathKey(trendTargetPath);
+    return (trendsResult?.suggestions ?? []).map((item) => {
+      const matches = targetedPagesByKeyword.get(item.keyword.trim().toLowerCase()) || [];
+      const onTargetPage = matches.some(
+        (m) => normalizePathKey(m.pagePath) === targetNorm
+      );
+      return {
+        ...item,
+        matchedPages: matches,
+        onTargetPage,
+        isTargetedAnywhere: matches.length > 0,
+      };
+    });
+  }, [trendsResult, targetedPagesByKeyword, trendTargetPath]);
+
+  const visibleTrendSuggestions = useMemo(() => {
+    if (trendsViewFilter === "new") {
+      return enrichedTrendSuggestions.filter((s) => !s.isTargetedAnywhere);
+    }
+    if (trendsViewFilter === "targeted") {
+      return enrichedTrendSuggestions.filter((s) => s.isTargetedAnywhere);
+    }
+    return enrichedTrendSuggestions;
+  }, [enrichedTrendSuggestions, trendsViewFilter]);
+
   const apiBase = getApiBaseUrl();
+  const titleLen = selectedPage?.title.length ?? 0;
+  const descLen = selectedPage?.description.length ?? 0;
+  const ga4Totals = seoInsights?.ga4Insights?.totals;
+
+  const handleExportExcel = (scope: "all" | WorkspaceTab) => {
+    const dateStamp = new Date().toISOString().slice(0, 10);
+
+    const executiveSummarySheet: ExcelWorksheetSpec = {
+      name: "1. Executive Summary",
+      headers: ["Metric", "Value", "Details"],
+      rows: [
+        ["Generated At", new Date().toLocaleString("en-IN"), "EQ14 Admin SEO/AEO/GEO Report"],
+        ["Overall SEO Health Score", `${allStats.overallScore}%`, "On-page audit + AEO + GEO + GA4/GSC"],
+        ["Website Routes Monitored", allStats.routes, "Published pages in sitemap"],
+        ["Total Tags & Keywords", allStats.totalTags, `${allStats.workingCount} working · ${allStats.weakCount} weak · ${allStats.trackingCount} tracking · ${allStats.pausedCount} paused`],
+        ["GA4 Active Users (28d)", ga4Totals?.activeUsers ?? 0, ga4Totals ? `Property ${seoInsights?.ga4Insights?.propertyId}` : "Not synced yet"],
+        ["GA4 Sessions (28d)", ga4Totals?.sessions ?? 0, `Measurement ID ${draft.ga4Config?.measurementId || "G-3V20G0TXMF"}`],
+        ["GA4 Page Views (28d)", ga4Totals?.pageViews ?? 0, `${ga4Totals?.engagementRate ?? 0}% engagement · ${formatDurationLabel(ga4Totals?.avgSessionDurationSec ?? 0)} avg duration`],
+        ["Google Sheets Sessions", allStats.trackedSessions, `Provider: ${seoInsights?.integrationHealth?.databaseProvider || "google-sheets"}`],
+        ["GSC Synced Property", draft.gscConfig?.siteUrl || seoInsights?.integrationHealth?.gscSiteUrl || "", draft.gscConfig?.connected ? `Last synced ${draft.gscConfig.lastSyncedAt}` : "Not synced yet"],
+        ["GSC Ranking Queries", allStats.rankedQueries, "Rows synced from Search Console"],
+        ["Live Trending Suggestions", allStats.totalTrendCount, `${allStats.newTrendCount} new untapped trends (${trendCountry.toUpperCase()})`],
+        ["AEO FAQs Configured", allStats.totalFaqs, `Home (${draft.aeo.faqs.home.items.length}) · Training (${draft.aeo.faqs.training.items.length}) · Canvas (${draft.aeo.faqs.canvas.items.length})`],
+        ["GEO AI Bots Allowed", `${allStats.allowedBots} / ${allStats.totalBots}`, "Controlled via /robots.txt & /llms.txt"],
+        ["Service Account Email", seoInsights?.integrationHealth?.serviceAccountEmail || "", seoInsights?.integrationHealth?.spreadsheetId || ""],
+      ],
+    };
+
+    const pageAuditSheet: ExcelWorksheetSpec = {
+      name: "Page SEO Audit",
+      headers: [
+        "Page Label",
+        "URL Path",
+        "SEO Score (%)",
+        "Visibility Tier",
+        "Live Views",
+        "Avg Stay (sec)",
+        "Title OK",
+        "Title Length",
+        "Desc OK",
+        "Desc Length",
+        "OG Image OK",
+        "Indexable",
+        "Active Tags",
+        "Weak Tags",
+        "FAQs",
+        "What New to Add (Recommendations)",
+        "Suggested Keywords to Add",
+      ],
+      rows: pageAudits.map((row) => [
+        row.page.label,
+        row.page.path,
+        row.score,
+        row.growthPlan.visibilityTier,
+        row.primaryViews,
+        row.primaryAvgSec,
+        row.titleOk,
+        row.titleLen,
+        row.descOk,
+        row.descLen,
+        row.ogOk,
+        row.indexOk,
+        row.workingTags + row.activeTags,
+        row.weakTags,
+        row.faqCount,
+        row.growthPlan.recommendations.join(" | "),
+        row.growthPlan.suggestedKeywords.join(", "),
+      ]),
+    };
+
+    const tagsVerdictSheet: ExcelWorksheetSpec = {
+      name: "Tags & Verdicts",
+      headers: [
+        "Keyword / Tag",
+        "Target Page",
+        "URL Path",
+        "Source",
+        "Admin Status",
+        "Verdict",
+        "Impressions",
+        "Clicks",
+        "CTR (%)",
+        "Avg Position",
+        "Page Views",
+        "Configured on Page",
+        "Insight & Reason",
+      ],
+      rows: tagMonitorRows.map((r) => [
+        r.keyword,
+        r.pageLabel,
+        r.pagePath,
+        r.source,
+        r.status,
+        verdictBadgeMeta(r.verdict).label,
+        r.impressions,
+        r.clicks,
+        Number((r.ctr * 100).toFixed(2)),
+        r.position ?? "",
+        r.pageViews,
+        r.configuredOnPage,
+        r.reason,
+      ]),
+    };
+
+    const pagesMetadataSheet: ExcelWorksheetSpec = {
+      name: "Pages Metadata",
+      headers: [
+        "Page Label",
+        "URL Path",
+        "SEO Title",
+        "Title Chars",
+        "Meta Description",
+        "Desc Chars",
+        "OG Title",
+        "OG Description",
+        "OG Image URL",
+        "Indexable",
+        "Follow Links",
+        "Priority",
+        "Change Frequency",
+        "SEO Score (%)",
+      ],
+      rows: pageAudits.map(({ page, score, titleLen: tLen, descLen: dLen }) => [
+        page.label,
+        page.path,
+        page.title,
+        tLen,
+        page.description,
+        dLen,
+        page.ogTitle,
+        page.ogDescription,
+        page.ogImage,
+        page.indexable,
+        page.follow,
+        page.priority,
+        page.changeFrequency,
+        score,
+      ]),
+    };
+
+    const pageKeywordsMatrixSheet: ExcelWorksheetSpec = {
+      name: "Page Keywords Detail",
+      headers: [
+        "Page Label",
+        "URL Path",
+        "Keyword / Tag",
+        "Status",
+        "Source",
+        "In SEO Title",
+        "In Meta Desc",
+        "Impressions",
+        "Clicks",
+        "Position",
+        "Updated At",
+      ],
+      rows: draft.pages.flatMap((page) =>
+        page.keywords.map((kw) => {
+          const kwLower = kw.keyword.trim().toLowerCase();
+          return [
+            page.label,
+            page.path,
+            kw.keyword,
+            kw.status,
+            kw.source,
+            page.title.toLowerCase().includes(kwLower),
+            page.description.toLowerCase().includes(kwLower),
+            kw.impressions,
+            kw.clicks,
+            kw.position ?? "",
+            kw.updatedAt || "",
+          ];
+        })
+      ),
+    };
+
+    const ga4ChannelsSheet: ExcelWorksheetSpec = {
+      name: "GA4 Summary & Channels",
+      headers: ["Category", "Label", "Sessions / Metric", "Users / Value", "Extra Notes"],
+      rows: [
+        ["GA4 Config", "Measurement ID", draft.ga4Config?.measurementId || "G-3V20G0TXMF", "", `Property ID: ${seoInsights?.ga4Insights?.propertyId || ga4PropertyId || "Not set"}`],
+        ["GA4 Totals (28d)", "Active Users", seoInsights?.ga4Insights?.totals.activeUsers ?? 0, "", "Live GA4 Data API"],
+        ["GA4 Totals (28d)", "Sessions", seoInsights?.ga4Insights?.totals.sessions ?? 0, "", ""],
+        ["GA4 Totals (28d)", "Page Views", seoInsights?.ga4Insights?.totals.pageViews ?? 0, "", ""],
+        ["GA4 Totals (28d)", "Engagement Rate (%)", seoInsights?.ga4Insights?.totals.engagementRate ?? 0, "", ""],
+        ["GA4 Totals (28d)", "Avg Session Duration (sec)", seoInsights?.ga4Insights?.totals.avgSessionDurationSec ?? 0, "", formatDurationLabel(seoInsights?.ga4Insights?.totals.avgSessionDurationSec ?? 0)],
+        ...(seoInsights?.ga4Insights?.channels ?? []).map((c) => [
+          "GA4 Acquisition Channel",
+          c.channel,
+          c.sessions,
+          c.activeUsers,
+          "sessions / active users",
+        ]),
+        ...(seoInsights?.referrerBreakdown ?? []).map((r) => [
+          "Sheets Referrer Channel",
+          r.channel,
+          r.sessions,
+          r.leads,
+          "sessions / leads",
+        ]),
+      ],
+    };
+
+    const ga4TopPagesSheet: ExcelWorksheetSpec = {
+      name: "GA4 & Sheets Top Pages",
+      headers: ["Page Path", "GA4 Page Views", "GA4 Active Users", "GA4 Avg Time (sec)", "Sheets Views", "Sheets Avg Time (sec)", "Leads"],
+      rows: (() => {
+        const paths = new Set<string>();
+        trafficByPath.forEach((_, p) => paths.add(p));
+        return Array.from(paths).map((p) => {
+          const t = trafficByPath.get(p);
+          return [
+            p,
+            t?.ga4Views ?? 0,
+            t?.ga4Users ?? 0,
+            t?.ga4AvgSec ?? 0,
+            t?.sheetsViews ?? 0,
+            t?.sheetsAvgSec ?? 0,
+            t?.leads ?? 0,
+          ];
+        });
+      })(),
+    };
+
+    const gscQueriesSheet: ExcelWorksheetSpec = {
+      name: "Search Console & Sitemaps",
+      headers: ["Section", "Item / Query", "Page / Details", "Position / Indexed", "Impressions / Submitted", "Clicks / Errors", "CTR (%)"],
+      rows: [
+        ...(seoInsights?.gscInsights
+          ? [
+              [
+                "GSC 28d Totals",
+                seoInsights.gscInsights.siteUrl,
+                `Synced ${seoInsights.gscInsights.fetchedAt}`,
+                seoInsights.gscInsights.totals.position ?? "",
+                seoInsights.gscInsights.totals.impressions,
+                seoInsights.gscInsights.totals.clicks,
+                seoInsights.gscInsights.totals.ctr,
+              ],
+              ...seoInsights.gscInsights.sitemaps.map((sm) => [
+                "Sitemap Indexing",
+                sm.path,
+                `Last downloaded ${sm.lastDownloaded ? sm.lastDownloaded.slice(0, 10) : "—"}`,
+                `${sm.indexed} indexed`,
+                `${sm.submitted} submitted`,
+                `${sm.errors} errors / ${sm.warnings} warn`,
+                "",
+              ]),
+              ...seoInsights.gscInsights.topPages.map((p) => [
+                "GSC Page",
+                p.pagePath,
+                "Search Console page impressions",
+                p.position ?? "",
+                p.impressions,
+                p.clicks,
+                p.ctr,
+              ]),
+            ]
+          : []),
+        ...(seoInsights?.keywordMetrics ?? []).map((r) => [
+          "GSC Query",
+          r.keyword,
+          r.pagePath,
+          r.position ?? "",
+          r.impressions,
+          r.clicks,
+          Number((r.ctr * 100).toFixed(2)),
+        ]),
+      ],
+    };
+
+    const trendsSheet: ExcelWorksheetSpec = {
+      name: "Trending Keywords",
+      headers: ["Trending Query", "Seed Topic", "Rank Order", "Country", "Already Targeted?", "Targeted Pages", "Source"],
+      rows: enrichedTrendSuggestions.map((t) => [
+        t.keyword,
+        t.seed,
+        t.rankOrder,
+        trendCountry.toUpperCase(),
+        t.isTargetedAnywhere,
+        t.matchedPages.map((m) => m.pageLabel).join(", "),
+        t.source,
+      ]),
+    };
+
+    const aeoBrandSheet: ExcelWorksheetSpec = {
+      name: "AEO Brand Profile",
+      headers: ["Field", "Value"],
+      rows: [
+        ["Brand Name", draft.aeo.organization.name],
+        ["Legal Name", draft.aeo.organization.legalName],
+        ["Slogan / Tagline", draft.aeo.organization.slogan],
+        ["About Summary", draft.aeo.organization.description],
+        ["Email", draft.aeo.organization.email],
+        ["Phone", draft.aeo.organization.phone],
+        ["Street Address", draft.aeo.organization.streetAddress],
+        ["City", draft.aeo.organization.addressLocality],
+        ["Country", draft.aeo.organization.addressCountry],
+        ["Service Area", draft.aeo.organization.areaServed],
+      ],
+    };
+
+    const aeoFaqsSheet: ExcelWorksheetSpec = {
+      name: "AEO Page FAQs",
+      headers: ["Section", "Page Path", "FAQ Heading", "Question #", "Question", "Answer"],
+      rows: (["home", "training", "canvas"] as const).flatMap((key) => {
+        const col = draft.aeo.faqs[key];
+        return col.items.map((item, idx) => [
+          key.toUpperCase(),
+          col.path,
+          col.heading,
+          idx + 1,
+          item.question,
+          item.answer,
+        ]);
+      }),
+    };
+
+    const geoBotsSheet: ExcelWorksheetSpec = {
+      name: "GEO AI Bots & Endpoints",
+      headers: ["Type", "Bot / Endpoint", "Permission / URL"],
+      rows: [
+        ...draft.geo.aiCrawlers.map((b) => ["AI Crawler", b.userAgent, b.allow ? "Allowed" : "Blocked"]),
+        ["Public Endpoint", "Website Sitemap", `${PUBLIC_SITE_ORIGIN}/sitemap.xml`],
+        ["Public Endpoint", "Website Robots.txt", `${PUBLIC_SITE_ORIGIN}/robots.txt`],
+        ["Public Endpoint", "Website llms.txt", `${PUBLIC_SITE_ORIGIN}/llms.txt`],
+        ["Backend Endpoint", "Live SEO JSON Export", `${apiBase}/api/public/seo-export`],
+        ["Deploy Hook", "Rebuild Webhook URL", draft.geo.rebuildWebhookUrl || "Not configured"],
+      ],
+    };
+
+    const geoLlmsSheet: ExcelWorksheetSpec = {
+      name: "GEO llms.txt Content",
+      headers: ["Line #", "llms.txt Content"],
+      rows: draft.geo.llmsTxt.split(/\r?\n/).map((line, i) => [i + 1, line]),
+    };
+
+    const integrationHealthSheet: ExcelWorksheetSpec = {
+      name: "Integration Health",
+      headers: ["Key", "Value"],
+      rows: [
+        ["Database Provider", seoInsights?.integrationHealth?.databaseProvider || dbStatus],
+        ["Google Spreadsheet ID", seoInsights?.integrationHealth?.spreadsheetId || ""],
+        ["Service Account Email", seoInsights?.integrationHealth?.serviceAccountEmail || ""],
+        ["Google Error", seoInsights?.integrationHealth?.googleError || "None"],
+        ["GSC Property URL", seoInsights?.integrationHealth?.gscSiteUrl || gscSiteUrl],
+        ["GA4 Measurement ID", seoInsights?.integrationHealth?.ga4MeasurementId || "G-3V20G0TXMF"],
+        ["GA4 Property ID", seoInsights?.integrationHealth?.ga4PropertyId || ga4PropertyId],
+      ],
+    };
+
+    const bundleMap: Record<"all" | WorkspaceTab, { file: string; label: string; sheets: ExcelWorksheetSpec[] }> = {
+      all: {
+        file: `eq14-complete-seo-aeo-geo-report-${dateStamp}.xlsx`,
+        label: "Complete SEO, AEO & GEO Excel Report",
+        sheets: [
+          executiveSummarySheet,
+          pageAuditSheet,
+          tagsVerdictSheet,
+          ga4ChannelsSheet,
+          ga4TopPagesSheet,
+          gscQueriesSheet,
+          trendsSheet,
+          aeoBrandSheet,
+          aeoFaqsSheet,
+          geoBotsSheet,
+        ],
+      },
+      analysis: {
+        file: `eq14-az-monitor-report-${dateStamp}.xlsx`,
+        label: "A–Z Monitor Excel Report",
+        sheets: [executiveSummarySheet, pageAuditSheet, tagsVerdictSheet, integrationHealthSheet],
+      },
+      seo: {
+        file: `eq14-pages-keywords-report-${dateStamp}.xlsx`,
+        label: "Pages & Keywords Excel Report",
+        sheets: [pagesMetadataSheet, pageKeywordsMatrixSheet, pageAuditSheet],
+      },
+      rankings: {
+        file: `eq14-ga4-gsc-trends-report-${dateStamp}.xlsx`,
+        label: "GA4, GSC & Trends Excel Report",
+        sheets: [ga4ChannelsSheet, ga4TopPagesSheet, gscQueriesSheet, trendsSheet],
+      },
+      aeo: {
+        file: `eq14-aeo-brand-faqs-report-${dateStamp}.xlsx`,
+        label: "AEO (FAQs & Brand) Excel Report",
+        sheets: [aeoBrandSheet, aeoFaqsSheet],
+      },
+      geo: {
+        file: `eq14-geo-ai-bots-llms-report-${dateStamp}.xlsx`,
+        label: "GEO (AI Bots & llms.txt) Excel Report",
+        sheets: [geoBotsSheet, geoLlmsSheet],
+      },
+    };
+
+    const chosen = bundleMap[scope];
+    downloadExcelWorkbook(chosen.file, chosen.sheets);
+    setExcelMenuOpen(false);
+    setStatusBanner({
+      tone: "success",
+      text: `Downloaded ${chosen.label} (${chosen.file}) with ${chosen.sheets.length} Excel worksheet(s).`,
+    });
+  };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5">
+    <div className="mx-auto max-w-6xl space-y-5 pb-12">
       {/* Header Bar */}
-      <div className="adm-card relative flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-2xl border p-5">
+      <div className="adm-card relative flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-5 sm:p-6">
         <div
           aria-hidden="true"
-          className="absolute inset-x-0 top-0 h-[3px]"
+          className="absolute inset-x-0 top-0 h-[3px] rounded-t-2xl"
           style={{
             backgroundImage:
               "linear-gradient(90deg, var(--eq-accent), var(--eq-secondary), var(--eq-gold))",
           }}
         />
-        <div className="flex items-center gap-3">
-          <span className="adm-accent-soft inline-flex h-10 w-10 items-center justify-center rounded-xl">
+        <div className="flex items-start gap-3.5 sm:items-center">
+          <span className="adm-accent-soft inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
             <SearchCheck className="h-5 w-5" aria-hidden="true" />
           </span>
           <div>
-            <h2 className="text-base font-bold">SEO, AEO &amp; GEO Command Center</h2>
-            <p className="adm-text-subtle text-xs">
-              Control page metadata, swap low-performing keywords with trending market terms, manage Answer Engine FAQs &amp; edit <code className="font-mono">llms.txt</code> ({dbStatus === "connected" ? "Google Sheets Live" : "Standby"}).
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg font-bold tracking-tight">SEO, AEO &amp; GEO Monitor</h2>
+              <span
+                className={cn(
+                  "rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
+                  dbStatus === "connected"
+                    ? "border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                    : "border-amber-500/30 bg-amber-500/12 text-amber-700 dark:text-amber-300"
+                )}
+              >
+                {dbStatus === "connected" ? "Sheets Live" : "Connecting..."}
+              </span>
+              {allStats.ga4Connected && (
+                <span className="rounded-full border border-sky-500/30 bg-sky-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+                  GA4 Active
+                </span>
+              )}
+              {allStats.gscConnected && (
+                <span className="rounded-full border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                  GSC Synced
+                </span>
+              )}
+            </div>
+            <p className="adm-text-subtle mt-1 text-xs leading-relaxed sm:text-sm">
+              Complete A–Z monitor for page health, keyword performance (working vs weak), live Google trends, GA4 traffic, FAQs, and AI bots.
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {isDirty && (
-            <span className="rounded-lg border border-amber-500/35 bg-amber-500/12 px-2.5 py-1 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
-              Unsaved changes
-            </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <div ref={excelMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setExcelMenuOpen((v) => !v)}
+              aria-expanded={excelMenuOpen}
+              className="adm-surface-muted inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold hover:border-[var(--eq-accent)]"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              <span>Excel Reports</span>
+              <ChevronDown className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />
+            </button>
+
+            {excelMenuOpen && (
+              <div className="adm-card absolute right-0 z-40 mt-2 w-72 rounded-2xl border p-2 shadow-xl">
+                <button
+                  type="button"
+                  onClick={() => handleExportExcel("all")}
+                  className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl bg-emerald-500/12 px-3 py-2.5 text-left text-xs font-bold text-emerald-800 hover:bg-emerald-500/20 dark:text-emerald-200"
+                >
+                  <span className="flex items-center gap-2">
+                    <FileSpreadsheet className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Complete SEO, AEO &amp; GEO Report</span>
+                  </span>
+                  <span className="font-mono text-[10px]">.xlsx</span>
+                </button>
+
+                <div className="my-1.5 border-t border-[var(--eq-border)]" />
+                <p className="adm-text-muted px-3 py-1 text-[10.5px] font-semibold uppercase tracking-wider">
+                  Section-Wise Reports
+                </p>
+
+                {(
+                  [
+                    ["analysis", "A–Z Monitor (Audit & Tags)"],
+                    ["seo", "Pages & Keywords"],
+                    ["rankings", "GA4, GSC & Trends"],
+                    ["aeo", "AEO (FAQs & Brand)"],
+                    ["geo", "GEO (AI Bots & llms.txt)"],
+                  ] as const
+                ).map(([scope, label]) => (
+                  <button
+                    key={scope}
+                    type="button"
+                    onClick={() => handleExportExcel(scope)}
+                    className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium hover:bg-[var(--eq-surface-muted)]"
+                  >
+                    <span>{label}</span>
+                    <Download className="h-3 w-3 opacity-65" aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            disabled={syncingAll || refreshingInsights}
+            onClick={() => void handleSyncAllAZ()}
+            className="adm-surface-muted inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold hover:border-[var(--eq-accent)] disabled:opacity-60"
+          >
+            <RefreshCw className={cn("h-3.5 w-3.5", syncingAll && "animate-spin")} aria-hidden="true" />
+            <span>{syncingAll ? "Syncing A–Z..." : "Sync All Live"}</span>
+          </button>
+
+          {canWrite && isDirty && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleDiscard}
+              className="adm-surface-muted inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold hover:border-rose-400"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Discard</span>
+            </button>
           )}
+
           {canWrite && (
             <button
               type="button"
-              disabled={saving || !canWrite}
+              disabled={saving}
               onClick={() => void handlePublish()}
               className="adm-btn-primary inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl px-4 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Save className="h-4 w-4 text-[var(--eq-gold)]" aria-hidden="true" />
-              <span>{saving ? "Publishing..." : "Save & Publish"}</span>
+              <span>{saving ? "Publishing..." : isDirty ? "Save & Publish *" : "Save & Publish"}</span>
             </button>
           )}
         </div>
       </div>
+
+      {/* Unsaved Changes Reminder */}
+      {isDirty && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/35 bg-amber-500/12 px-4 py-3 text-xs font-semibold text-amber-800 dark:text-amber-300">
+          <span>You have unsaved tag/metadata edits. Click &ldquo;Save &amp; Publish&rdquo; to push them live to your website.</span>
+          {canWrite && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void handlePublish()}
+              className="adm-btn-primary inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-xs font-semibold"
+            >
+              <Save className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{saving ? "Saving..." : "Save Now"}</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {statusBanner && (
         <div
@@ -522,243 +1846,934 @@ export default function SeoAeoGeoPage() {
         </div>
       )}
 
-      {/* KPI Strip */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      {/* Executive 5-Card Summary Strip */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <div className="adm-card rounded-2xl border p-4">
-          <p className="adm-text-subtle text-[11px] font-semibold uppercase">Managed Routes</p>
-          <p className="font-mono-num mt-1 text-2xl font-bold">{allStats.routes}</p>
-          <p className="adm-text-muted text-[11px]">Static + runtime synced</p>
-        </div>
-        <div className="adm-card rounded-2xl border p-4">
-          <p className="adm-text-subtle text-[11px] font-semibold uppercase">Active / Performing</p>
-          <p className="font-mono-num mt-1 text-2xl font-bold text-emerald-600 dark:text-emerald-400">
-            {allStats.performingCount}
-          </p>
-          <p className="adm-text-muted text-[11px]">Protected search tags</p>
-        </div>
-        <div className="adm-card rounded-2xl border p-4">
-          <p className="adm-text-subtle text-[11px] font-semibold uppercase">Low-Search Flags</p>
-          <p className="font-mono-num mt-1 text-2xl font-bold text-amber-600 dark:text-amber-400">
-            {allStats.lowCount}
-          </p>
-          <p className="adm-text-muted text-[11px]">Ready for 1-click swap</p>
-        </div>
-        <div className="adm-card rounded-2xl border p-4">
-          <p className="adm-text-subtle text-[11px] font-semibold uppercase">Verified Queries</p>
-          <p className="font-mono-num mt-1 text-2xl font-bold">{allStats.rankedQueries}</p>
-          <p className="adm-text-muted text-[11px]">GSC + Search referrers</p>
-        </div>
-        <div className="adm-card rounded-2xl border p-4">
-          <p className="adm-text-subtle text-[11px] font-semibold uppercase">AEO FAQs / AI Bots</p>
-          <p className="font-mono-num mt-1 text-2xl font-bold">
-            {allStats.totalFaqs} <span className="adm-text-muted text-sm">/ {allStats.allowedBots}</span>
-          </p>
-          <p className="adm-text-muted text-[11px]">JSON-LD + robots.txt</p>
-        </div>
-      </div>
-
-      {/* Sub-navigation Tabs */}
-      <div className="adm-card flex flex-wrap gap-1.5 rounded-2xl border p-2">
-        {[
-          { id: "analysis" as const, label: "Analysis", icon: SearchCheck },
-          { id: "seo" as const, label: "SEO Pages & Keywords", icon: Tag },
-          { id: "rankings" as const, label: "Rankings & Market Trends", icon: TrendingUp },
-          { id: "aeo" as const, label: "AEO (FAQ & Schema)", icon: HelpCircle },
-          { id: "geo" as const, label: "GEO (llms.txt & AI Bots)", icon: Bot },
-        ].map((tab) => {
-          const Icon = tab.icon;
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
+          <div className="flex items-center justify-between gap-2">
+            <p className="adm-text-subtle text-xs font-medium">SEO Score</p>
+            <span
               className={cn(
-                "inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl px-4 text-xs font-semibold transition-colors",
-                active
-                  ? "adm-pill-active"
-                  : "adm-text-muted hover:bg-[var(--eq-surface-muted)]"
+                "rounded-full px-2 py-0.5 text-[10px] font-bold",
+                allStats.overallScore >= 85
+                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                  : allStats.overallScore >= 65
+                    ? "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                    : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
               )}
             >
-              <Icon className="h-4 w-4" aria-hidden="true" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
+              {allStats.overallScore >= 85 ? "Strong" : allStats.overallScore >= 65 ? "Good" : "Fix Needed"}
+            </span>
+          </div>
+          <p className="font-mono-num mt-1 text-2xl font-bold">{allStats.overallScore}%</p>
+          <div className="adm-surface-muted mt-2 h-1.5 w-full overflow-hidden rounded-full">
+            <div
+              className="h-full rounded-full bg-emerald-500 transition-all"
+              style={{ width: `${allStats.overallScore}%` }}
+            />
+          </div>
+        </div>
+
+        <div className="adm-card rounded-2xl border p-4">
+          <p className="adm-text-subtle text-xs font-medium">Live Traffic (GA4 · 28d)</p>
+          <p className="font-mono-num mt-1 text-2xl font-bold">
+            {ga4Totals ? ga4Totals.pageViews.toLocaleString() : allStats.trackedSessions}
+          </p>
+          <p className="adm-text-muted mt-0.5 text-[11px]">
+            {ga4Totals
+              ? `${ga4Totals.activeUsers} users · ${ga4Totals.engagementRate}% engaged`
+              : `${allStats.trackedSessions} Sheets sessions`}
+          </p>
+        </div>
+
+        <div className="adm-card rounded-2xl border p-4">
+          <p className="adm-text-subtle text-xs font-medium">Tags &amp; Keywords</p>
+          <p className="font-mono-num mt-1 text-2xl font-bold">
+            <span className="text-emerald-600 dark:text-emerald-400">{allStats.workingCount}</span>
+            <span className="adm-text-muted mx-1 text-base font-normal">/</span>
+            <span className="text-lg">{allStats.totalTags}</span>
+          </p>
+          <p className="adm-text-muted mt-0.5 text-[11px]">
+            {allStats.weakCount > 0 ? (
+              <span className="font-semibold text-amber-700 dark:text-amber-300">
+                {allStats.weakCount} weak to replace
+              </span>
+            ) : (
+              `${allStats.trackingCount} active tracking`
+            )}
+          </p>
+        </div>
+
+        <div className="adm-card rounded-2xl border p-4">
+          <p className="adm-text-subtle text-xs font-medium">Trending Market</p>
+          <p className="font-mono-num mt-1 text-2xl font-bold">
+            {allStats.newTrendCount}
+            <span className="adm-text-muted ml-1 text-xs font-normal">new</span>
+          </p>
+          <p className="adm-text-muted mt-0.5 text-[11px]">
+            {allStats.totalTrendCount} live Google trends loaded
+          </p>
+        </div>
+
+        <div className="adm-card col-span-2 rounded-2xl border p-4 lg:col-span-1">
+          <p className="adm-text-subtle text-xs font-medium">AEO &amp; AI Bots</p>
+          <p className="font-mono-num mt-1 text-2xl font-bold">
+            {allStats.totalFaqs}
+            <span className="adm-text-muted ml-1.5 text-sm font-normal">
+              FAQs · {allStats.allowedBots}/{allStats.totalBots} bots
+            </span>
+          </p>
+          <p className="adm-text-muted mt-0.5 text-[11px]">Schema + robots.txt + llms.txt</p>
+        </div>
       </div>
 
-      {/* TAB 0: ANALYSIS */}
+      {/* Clear Navigation Tabs + Quick Section Excel */}
+      <div className="adm-card flex flex-wrap items-center justify-between gap-2 rounded-2xl border p-2">
+        <div className="flex flex-wrap gap-1.5">
+          {[
+            { id: "analysis" as const, label: "A–Z Monitor", icon: BarChart3 },
+            { id: "seo" as const, label: "Pages & Keywords", icon: Tag },
+            { id: "rankings" as const, label: "GA4, GSC & Trends", icon: TrendingUp },
+            { id: "aeo" as const, label: "AEO (FAQs & Brand)", icon: HelpCircle },
+            { id: "geo" as const, label: "GEO (AI Bots & llms.txt)", icon: Bot },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={cn(
+                  "inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl px-4 text-xs font-semibold transition-colors",
+                  active
+                    ? "adm-pill-active"
+                    : "adm-text-muted hover:bg-[var(--eq-surface-muted)]"
+                )}
+              >
+                <Icon className="h-4 w-4" aria-hidden="true" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => handleExportExcel(activeTab)}
+          className="adm-surface-muted inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold hover:border-[var(--eq-accent)]"
+          title="Download Excel (.xlsx) report for the currently open section"
+        >
+          <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+          <span>
+            {activeTab === "analysis"
+              ? "Export A–Z Excel"
+              : activeTab === "seo"
+                ? "Export Pages Excel"
+                : activeTab === "rankings"
+                  ? "Export Analytics Excel"
+                  : activeTab === "aeo"
+                    ? "Export AEO Excel"
+                    : "Export GEO Excel"}
+          </span>
+        </button>
+      </div>
+
+      {/* TAB 0: A-Z MONITOR */}
       {activeTab === "analysis" && (
         <div className="space-y-5">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            <div className="adm-card rounded-2xl border p-5">
-              <p className="adm-text-muted text-xs font-medium">Tracked keywords</p>
-              <p className="font-mono-num mt-2 text-3xl font-semibold">{keywordAnalysis.rows.length}</p>
-              <p className="adm-text-subtle mt-1 text-xs">From Search Console sync and captured search queries</p>
+          {/* Section A: Connections & Live Endpoints */}
+          <section className="adm-card rounded-2xl border p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold">Live Connections &amp; Integration Status</h3>
+                <p className="adm-text-subtle mt-0.5 text-xs">
+                  Google Analytics, Search Console, Google Sheets database, and live SEO files.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleRefreshAll()}
+                disabled={refreshingInsights}
+                className="adm-surface-muted inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold hover:border-[var(--eq-accent)]"
+              >
+                <RefreshCw className={cn("h-3 w-3", refreshingInsights && "animate-spin")} aria-hidden="true" />
+                <span>Refresh Status</span>
+              </button>
             </div>
-            <div className="adm-card rounded-2xl border p-5">
-              <p className="adm-text-muted text-xs font-medium">Working keywords</p>
-              <p className="font-mono-num mt-2 text-3xl font-semibold text-emerald-700 dark:text-emerald-300">{keywordAnalysis.working.length}</p>
-              <p className="adm-text-subtle mt-1 text-xs">Getting impressions or clicks</p>
-            </div>
-            <div className="adm-card rounded-2xl border p-5">
-              <p className="adm-text-muted text-xs font-medium">Need attention</p>
-              <p className="font-mono-num mt-2 text-3xl font-semibold text-amber-700 dark:text-amber-300">{keywordAnalysis.notWorking.length}</p>
-              <p className="adm-text-subtle mt-1 text-xs">High impressions but no clicks</p>
-            </div>
-          </div>
 
-          <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-            <section className="adm-card rounded-2xl border p-5 sm:p-6 xl:col-span-7">
-              <div className="flex items-center justify-between gap-3">
+            <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+              {/* GA4 Card */}
+              <div className="adm-surface-muted flex flex-col justify-between rounded-xl border p-4">
                 <div>
-                  <h3 className="text-sm font-semibold tracking-tight">Most searched keywords</h3>
-                  <p className="adm-text-subtle mt-0.5 text-xs">Top queries by clicks and impressions</p>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold">Google Analytics 4</span>
+                    <span
+                      className={cn(
+                        "rounded-full px-2 py-0.5 text-[10.5px] font-semibold",
+                        allStats.ga4Connected
+                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                          : "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                      )}
+                    >
+                      {allStats.ga4Connected ? "Connected" : "Needs Sync"}
+                    </span>
+                  </div>
+                  <p className="adm-text-subtle mt-1.5 text-xs leading-relaxed">
+                    {seoInsights?.ga4Insights ? (
+                      <>
+                        Property <code className="font-mono font-semibold">{seoInsights.ga4Insights.propertyId}</code> ·{" "}
+                        <strong className="text-[var(--eq-fg)]">{seoInsights.ga4Insights.totals.pageViews.toLocaleString()}</strong> views,{" "}
+                        <strong className="text-[var(--eq-fg)]">{seoInsights.ga4Insights.totals.activeUsers}</strong> users.
+                      </>
+                    ) : (
+                      <>
+                        Stream <code className="font-mono font-semibold">{draft.ga4Config?.measurementId || "G-3V20G0TXMF"}</code> active. Run sync for live metrics.
+                      </>
+                    )}
+                  </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setActiveTab("rankings")}
-                  className="adm-text-subtle text-xs font-medium hover:text-[var(--eq-accent)]"
+                  className="mt-3 w-fit cursor-pointer text-xs font-semibold text-[var(--eq-accent)] hover:underline"
                 >
-                  Open rankings
+                  Open GA4 Report →
                 </button>
               </div>
 
-              {keywordAnalysis.byClicks.length === 0 ? (
-                <p className="adm-surface-muted adm-text-subtle mt-4 rounded-xl border border-dashed px-4 py-8 text-sm">
-                  No keyword data yet. Sync Google Search Console or import a GSC CSV in Rankings & Market Trends.
+              {/* GSC Card */}
+              <div className="adm-surface-muted flex flex-col justify-between rounded-xl border p-4">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold">Search Console</span>
+                    <span
+                      className={cn(
+                        "rounded-full px-2 py-0.5 text-[10.5px] font-semibold",
+                        allStats.gscConnected
+                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                          : "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                      )}
+                    >
+                      {allStats.gscConnected ? "Connected" : "Not Synced"}
+                    </span>
+                  </div>
+                  <p className="adm-text-subtle mt-1.5 text-xs leading-relaxed">
+                    {seoInsights?.gscInsights ? (
+                      <>
+                        <code className="font-mono">{seoInsights.gscInsights.siteUrl}</code> ·{" "}
+                        <strong className="text-[var(--eq-fg)]">{seoInsights.gscInsights.totals.impressions}</strong> impr,{" "}
+                        <strong className="text-[var(--eq-fg)]">{seoInsights.gscInsights.totals.clicks}</strong> clicks
+                        {seoInsights.gscInsights.totals.position !== null
+                          ? ` · #${seoInsights.gscInsights.totals.position}`
+                          : ""}
+                        {seoInsights.gscInsights.sitemaps[0]
+                          ? ` · Sitemap: ${seoInsights.gscInsights.sitemaps[0].indexed}/${seoInsights.gscInsights.sitemaps[0].submitted} indexed`
+                          : ""}
+                      </>
+                    ) : draft.gscConfig?.connected ? (
+                      <>
+                        Property <code className="font-mono">{draft.gscConfig.siteUrl}</code> ·{" "}
+                        {allStats.rankedQueries} tracked queries.
+                      </>
+                    ) : (
+                      "Sync GSC API or upload Search Console CSV to track impressions, clicks & Google positions."
+                    )}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("rankings")}
+                  className="mt-3 w-fit cursor-pointer text-xs font-semibold text-[var(--eq-accent)] hover:underline"
+                >
+                  Open Search Console →
+                </button>
+              </div>
+
+              {/* Google Sheets & Service Account */}
+              <div className="adm-surface-muted flex flex-col justify-between rounded-xl border p-4">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold">Sheets &amp; Service Account</span>
+                    <span
+                      className={cn(
+                        "rounded-full px-2 py-0.5 text-[10.5px] font-semibold",
+                        seoInsights?.integrationHealth?.databaseProvider === "google-sheets"
+                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                          : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                      )}
+                    >
+                      {seoInsights?.integrationHealth?.databaseProvider === "google-sheets"
+                        ? "Live"
+                        : "Offline"}
+                    </span>
+                  </div>
+                  <p className="adm-text-subtle mt-1.5 truncate text-xs" title={seoInsights?.integrationHealth?.serviceAccountEmail || ""}>
+                    {seoInsights?.integrationHealth?.serviceAccountEmail || "Connecting service account..."}
+                  </p>
+                  {seoInsights?.integrationHealth?.googleError && (
+                    <p className="mt-1 text-[11px] font-medium text-rose-700 dark:text-rose-300">
+                      {seoInsights.integrationHealth.googleError}
+                    </p>
+                  )}
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-3 text-xs font-semibold">
+                  {seoInsights?.integrationHealth?.serviceAccountEmail && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const email = seoInsights.integrationHealth?.serviceAccountEmail;
+                        if (!email) return;
+                        void navigator.clipboard.writeText(email);
+                        setStatusBanner({ tone: "success", text: `Copied Service Account: ${email}` });
+                      }}
+                      className="inline-flex cursor-pointer items-center gap-1 text-[var(--eq-accent)] hover:underline"
+                    >
+                      <Copy className="h-3 w-3" aria-hidden="true" />
+                      <span>Copy SA</span>
+                    </button>
+                  )}
+                  {seoInsights?.integrationHealth?.spreadsheetId && (
+                    <a
+                      href={`https://docs.google.com/spreadsheets/d/${seoInsights.integrationHealth.spreadsheetId}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 adm-text-subtle hover:underline"
+                    >
+                      <span>Sheet</span>
+                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    </a>
+                  )}
+                </div>
+              </div>
+
+              {/* Public SEO Endpoints */}
+              <div className="adm-surface-muted flex flex-col justify-between rounded-xl border p-4">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold">Public SEO Endpoints</span>
+                    <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-700 dark:text-emerald-300">
+                      Live
+                    </span>
+                  </div>
+                  <p className="adm-text-subtle mt-1.5 text-xs leading-relaxed">
+                    Auto-updated for Googlebot, ChatGPT, Claude &amp; Perplexity on publish.
+                  </p>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2.5 text-xs font-semibold text-[var(--eq-accent)]">
+                  <a href={`${PUBLIC_SITE_ORIGIN}/sitemap.xml`} target="_blank" rel="noreferrer" className="hover:underline">
+                    sitemap.xml
+                  </a>
+                  <a href={`${PUBLIC_SITE_ORIGIN}/robots.txt`} target="_blank" rel="noreferrer" className="hover:underline">
+                    robots.txt
+                  </a>
+                  <a href={`${PUBLIC_SITE_ORIGIN}/llms.txt`} target="_blank" rel="noreferrer" className="hover:underline">
+                    llms.txt
+                  </a>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Section B: Complete A-Z Keyword & Tag Performance Board */}
+          <section className="adm-card space-y-4 rounded-2xl border p-5 sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold">Tag &amp; Keyword Performance Monitor (Working vs Weak)</h3>
+                <p className="adm-text-subtle mt-0.5 text-xs">
+                  Har page ke sabhi keywords aur Search Console queries ka live status — dekhein kaun sa tag traffic la raha hai aur kise trending keyword se replace karna chahiye.
                 </p>
-              ) : (
-                <div className="mt-4 space-y-3">
-                  {keywordAnalysis.byClicks.slice(0, 10).map((row) => (
-                    <div key={row.id} className="grid grid-cols-12 items-center gap-3">
-                      <div className="col-span-12 min-w-0 sm:col-span-5">
-                        <p className="truncate text-sm font-medium">{row.keyword}</p>
-                        <p className="adm-text-subtle truncate text-[11px]">{row.pagePath} · {row.source}</p>
-                      </div>
-                      <div className="col-span-8 sm:col-span-5">
-                        <div className="adm-surface-muted h-2 w-full overflow-hidden rounded-full">
-                          <div className="h-full rounded-full bg-[#0369A1]" style={{ width: `${Math.max((row.clicks / keywordAnalysis.maxClicks) * 100, row.impressions > 0 ? 6 : 0)}%` }} />
-                        </div>
-                      </div>
-                      <div className="col-span-4 text-right sm:col-span-2">
-                        <p className="font-mono-num text-xs font-semibold">{row.clicks} clicks</p>
-                        <p className="adm-text-subtle font-mono-num text-[11px]">{row.impressions} impr</p>
-                      </div>
-                    </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="rounded-full border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-1 font-semibold text-emerald-700 dark:text-emerald-300">
+                  {allStats.workingCount} Working
+                </span>
+                <span className="rounded-full border border-amber-500/35 bg-amber-500/12 px-2.5 py-1 font-semibold text-amber-800 dark:text-amber-300">
+                  {allStats.weakCount} Weak
+                </span>
+                <span className="rounded-full border border-sky-500/30 bg-sky-500/12 px-2.5 py-1 font-semibold text-sky-700 dark:text-sky-300">
+                  {allStats.trackingCount} Tracking
+                </span>
+              </div>
+            </div>
+
+            {/* Filters */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    ["all", `All (${tagMonitorRows.length})`],
+                    ["working", `Working (${allStats.workingCount})`],
+                    ["weak", `Not Working (${allStats.weakCount})`],
+                    ["tracking", `Tracking (${allStats.trackingCount})`],
+                    ["paused", `Paused (${allStats.pausedCount})`],
+                  ] as const
+                ).map(([val, label]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setMonitorVerdictFilter(val)}
+                    className={cn(
+                      "cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold",
+                      monitorVerdictFilter === val
+                        ? "adm-pill-active"
+                        : "adm-surface-muted adm-text-muted border"
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Filter tags by page"
+                  value={monitorPageFilter}
+                  onChange={(e) => setMonitorPageFilter(e.target.value)}
+                  className="adm-surface-muted h-9 rounded-xl border px-3 text-xs font-semibold"
+                >
+                  <option value="all">All Pages</option>
+                  {draft.pages.map((p) => (
+                    <option key={p.path} value={p.path}>
+                      {p.label}
+                    </option>
                   ))}
+                </select>
+
+                <div className="relative">
+                  <Search className="adm-text-muted pointer-events-none absolute top-2.5 left-3 h-3.5 w-3.5" aria-hidden="true" />
+                  <input
+                    type="text"
+                    placeholder="Filter tag or page..."
+                    value={monitorSearch}
+                    onChange={(e) => setMonitorSearch(e.target.value)}
+                    className="adm-surface-muted h-9 w-48 rounded-xl border pr-3 pl-8 text-xs"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="max-h-96 overflow-auto rounded-xl border border-[var(--eq-border)]">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead className="adm-surface-muted sticky top-0 z-10 border-b border-[var(--eq-border)] text-[11px] font-semibold">
+                  <tr>
+                    <th className="px-3.5 py-2.5">Keyword / Tag</th>
+                    <th className="px-3.5 py-2.5">Page &amp; Traffic</th>
+                    <th className="px-3.5 py-2.5 text-right">Impr</th>
+                    <th className="px-3.5 py-2.5 text-right">Clicks</th>
+                    <th className="px-3.5 py-2.5 text-right">Pos</th>
+                    <th className="px-3.5 py-2.5">Verdict &amp; Insight</th>
+                    {canWrite && <th className="px-3.5 py-2.5 text-right">Quick Action</th>}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--eq-border)]">
+                  {filteredMonitorRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={canWrite ? 7 : 6} className="adm-text-muted px-4 py-8 text-center">
+                        No tags match this filter. Try switching to All or add trending keywords below.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredMonitorRows.map((row) => {
+                      const badge = verdictBadgeMeta(row.verdict);
+                      const nextTrendIdea = trendsResult?.suggestions.find((s) => !s.alreadyTargeted);
+                      return (
+                        <tr key={row.id} className="hover:bg-slate-500/5">
+                          <td className="px-3.5 py-3 align-top">
+                            <p className="font-semibold text-[var(--eq-fg)]">{row.keyword}</p>
+                            <p className="adm-text-muted mt-0.5 text-[10.5px] uppercase">
+                              {row.source} {row.configuredOnPage ? "" : "· GSC Discovery"}
+                            </p>
+                          </td>
+                          <td className="px-3.5 py-3 align-top">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const matchingPage = draft.pages.find(
+                                  (p) => normalizePathKey(p.path) === normalizePathKey(row.pagePath)
+                                );
+                                if (matchingPage) {
+                                  setSelectedPath(matchingPage.path);
+                                  setActiveTab("seo");
+                                }
+                              }}
+                              className="cursor-pointer text-left font-medium hover:text-[var(--eq-accent)] hover:underline"
+                            >
+                              {row.pageLabel}
+                            </button>
+                            <p className="adm-text-muted font-mono text-[10.5px]">
+                              {row.pageViews.toLocaleString()} views
+                            </p>
+                          </td>
+                          <td className="font-mono-num px-3.5 py-3 text-right align-top">
+                            {row.impressions.toLocaleString()}
+                          </td>
+                          <td className="font-mono-num px-3.5 py-3 text-right align-top font-bold">
+                            {row.clicks.toLocaleString()}
+                          </td>
+                          <td className="font-mono-num px-3.5 py-3 text-right align-top">
+                            {row.position !== null ? `#${row.position}` : "—"}
+                          </td>
+                          <td className="px-3.5 py-3 align-top">
+                            <span
+                              className={cn(
+                                "inline-block rounded-full border px-2 py-0.5 text-[10.5px] font-bold",
+                                badge.cls
+                              )}
+                            >
+                              {badge.label}
+                            </span>
+                            <p className="adm-text-subtle mt-1 max-w-xs leading-snug text-[11px]">
+                              {row.reason}
+                            </p>
+                          </td>
+                          {canWrite && (
+                            <td className="px-3.5 py-3 text-right align-top">
+                              <div className="inline-flex flex-wrap justify-end gap-1.5">
+                                {!row.configuredOnPage ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleAddKeyword(row.pagePath, row.keyword, "gsc")
+                                    }
+                                    className="adm-surface-muted inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[11px] font-semibold hover:border-[var(--eq-accent)]"
+                                  >
+                                    <Plus className="h-3 w-3" aria-hidden="true" />
+                                    <span>Track on Page</span>
+                                  </button>
+                                ) : row.verdict === "weak" && nextTrendIdea ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleReplaceKeyword(
+                                        row.pagePath,
+                                        row.keyword,
+                                        nextTrendIdea.keyword
+                                      )
+                                    }
+                                    className="adm-surface-muted inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[11px] font-semibold hover:border-[var(--eq-accent)]"
+                                    title={`Swap with trending "${nextTrendIdea.keyword}"`}
+                                  >
+                                    <ArrowLeftRight className="h-3 w-3 text-amber-600" aria-hidden="true" />
+                                    <span>Swap Trend</span>
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedPath(row.pagePath);
+                                      setSwapTargetKw(row.keyword);
+                                      setActiveTab("seo");
+                                    }}
+                                    className="adm-surface-muted inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[11px] font-semibold hover:border-[var(--eq-accent)]"
+                                  >
+                                    <span>Manage</span>
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          {/* Section C: What's Trending Now + Live GA4 & Sheets Traffic */}
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+            {/* Trending Right Now */}
+            <section className="adm-card space-y-4 rounded-2xl border p-5 sm:p-6 xl:col-span-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Flame className="h-4 w-4 text-amber-500" aria-hidden="true" />
+                  <div>
+                    <h3 className="text-sm font-bold">What&apos;s Trending Now (Live Search Demand)</h3>
+                    <p className="adm-text-subtle text-xs">
+                      Real Google autocomplete searches in your market ({trendCountry.toUpperCase()}).
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("rankings")}
+                  className="cursor-pointer text-xs font-semibold text-[var(--eq-accent)] hover:underline"
+                >
+                  Full Explorer →
+                </button>
+              </div>
+
+              {loadingTrends && !trendsResult ? (
+                <div className="adm-surface-muted adm-text-subtle rounded-xl border p-6 text-center text-xs">
+                  Scanning live Google search trends for EQ14...
+                </div>
+              ) : !trendsResult || trendsResult.suggestions.length === 0 ? (
+                <div className="adm-surface-muted adm-text-subtle rounded-xl border border-dashed p-6 text-center text-xs">
+                  <p>No trending suggestions loaded yet.</p>
+                  <button
+                    type="button"
+                    onClick={() => void handleFetchTrends(DEFAULT_TREND_SEEDS)}
+                    className="adm-btn-primary mt-3 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-xs font-semibold"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Scan Trending Keywords</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {canWrite && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+                      <span className="adm-text-subtle text-[11px]">
+                        Quick-add directly to:
+                      </span>
+                      <select
+                        aria-label="Target page for quick-add trends"
+                        value={trendTargetPath}
+                        onChange={(e) => setTrendTargetPath(e.target.value)}
+                        className="adm-surface-muted h-8 rounded-lg border px-2.5 text-xs font-semibold"
+                      >
+                        {draft.pages.map((p) => (
+                          <option key={p.path} value={p.path}>
+                            {p.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                    {enrichedTrendSuggestions.slice(0, 12).map((item) => {
+                      const busy = savingTrendKey === item.keyword;
+                      return (
+                        <div
+                          key={item.keyword}
+                          className="adm-surface-muted flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="truncate text-xs font-bold">{item.keyword}</span>
+                              <span
+                                className={cn(
+                                  "rounded-full px-2 py-0.5 text-[10px] font-bold",
+                                  item.onTargetPage
+                                    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                    : item.isTargetedAnywhere
+                                      ? "bg-teal-500/12 text-teal-700 dark:text-teal-300"
+                                      : "bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                                )}
+                              >
+                                {item.onTargetPage
+                                  ? `✓ On ${selectedTrendPage?.label || "Page"}`
+                                  : item.isTargetedAnywhere
+                                    ? `On ${item.matchedPages[0]?.pageLabel}`
+                                    : "New Trend"}
+                              </span>
+                            </div>
+                            <p className="adm-text-muted mt-0.5 text-[11px]">
+                              Topic: {item.seed} · Rank #{item.rankOrder}
+                            </p>
+                          </div>
+
+                          {canWrite && (
+                            <button
+                              type="button"
+                              disabled={busy || item.onTargetPage}
+                              onClick={() =>
+                                handleAddKeyword(trendTargetPath, item.keyword, "trend", true)
+                              }
+                              className={cn(
+                                "inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold",
+                                item.onTargetPage
+                                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                                  : "adm-card cursor-pointer hover:border-[var(--eq-accent)]"
+                              )}
+                            >
+                              {item.onTargetPage ? (
+                                <>
+                                  <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                                  <span>Added</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Plus className="h-3 w-3" aria-hidden="true" />
+                                  <span>{busy ? "Saving..." : "Add"}</span>
+                                </>
+                              )}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </section>
 
-            <section className="adm-card rounded-2xl border p-5 sm:p-6 xl:col-span-5">
-              <h3 className="text-sm font-semibold tracking-tight">Keyword status</h3>
-              <p className="adm-text-subtle mt-0.5 text-xs">What to keep, fix, or replace</p>
-
-              <div className="mt-4 space-y-4">
+            {/* GA4 + Website Page Traffic & Channels */}
+            <section className="adm-card space-y-4 rounded-2xl border p-5 sm:p-6 xl:col-span-6">
+              <div className="flex items-center justify-between gap-2">
                 <div>
-                  <p className="text-xs font-medium text-emerald-700 dark:text-emerald-300">Working</p>
-                  <div className="mt-2 space-y-1.5">
-                    {keywordAnalysis.working.length === 0 ? (
-                      <p className="adm-text-subtle text-xs">No working keywords yet.</p>
-                    ) : (
-                      keywordAnalysis.working.slice(0, 5).map((row) => (
-                        <div key={row.id} className="flex items-center justify-between gap-2 text-xs">
-                          <span className="truncate">{row.keyword}</span>
-                          <span className="font-mono-num adm-text-muted shrink-0">{row.clicks}c / {row.impressions}i</span>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
-
-                <div className="border-t border-[var(--eq-border)] pt-4">
-                  <p className="text-xs font-medium text-amber-700 dark:text-amber-300">Not working (seen, no clicks)</p>
-                  <div className="mt-2 space-y-1.5">
-                    {keywordAnalysis.notWorking.length === 0 ? (
-                      <p className="adm-text-subtle text-xs">No underperforming search queries found.</p>
-                    ) : (
-                      keywordAnalysis.notWorking.slice(0, 5).map((row) => (
-                        <div key={row.id} className="flex items-center justify-between gap-2 text-xs">
-                          <span className="truncate">{row.keyword}</span>
-                          <span className="font-mono-num adm-text-muted shrink-0">{row.impressions} impr</span>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
-
-                <div className="border-t border-[var(--eq-border)] pt-4">
-                  <p className="text-xs font-medium text-slate-600 dark:text-slate-300">No data yet</p>
-                  <p className="adm-text-subtle mt-1 text-xs">
-                    {keywordAnalysis.notRanking.length} tracked keywords have no impressions/clicks recorded.
+                  <h3 className="text-sm font-bold">Page Traffic &amp; Visitor Channels</h3>
+                  <p className="adm-text-subtle text-xs">
+                    {seoInsights?.ga4Insights
+                      ? `Live GA4 (${seoInsights.ga4Insights.days}d: ${seoInsights.ga4Insights.totals.pageViews} views) + Google Sheets (${seoInsights.totalTrackedSessions} sessions)`
+                      : `From ${seoInsights?.totalTrackedSessions ?? 0} tracked visitor sessions in Google Sheets`}
                   </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("rankings")}
+                  className="cursor-pointer text-xs font-semibold text-[var(--eq-accent)] hover:underline"
+                >
+                  Full Report →
+                </button>
+              </div>
+
+              {/* Channel Pills */}
+              <div className="flex flex-wrap gap-2">
+                {(seoInsights?.ga4Insights?.channels.length
+                  ? seoInsights.ga4Insights.channels.map((c) => ({
+                      label: `${c.channel} (GA4)`,
+                      count: `${c.sessions} sessions`,
+                    }))
+                  : (seoInsights?.referrerBreakdown ?? []).map((c) => ({
+                      label: c.channel,
+                      count: `${c.sessions} visits`,
+                    }))
+                ).map((ch) => (
+                  <div
+                    key={ch.label}
+                    className="adm-surface-muted rounded-xl border px-3 py-1.5 text-xs"
+                  >
+                    <span className="font-semibold">{ch.label}:</span>{" "}
+                    <span className="font-mono-num">{ch.count}</span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Top Performing Pages */}
+              <div className="space-y-2.5">
+                {(() => {
+                  const sourceRows =
+                    seoInsights?.ga4Insights?.topPages && seoInsights.ga4Insights.topPages.length > 0
+                      ? seoInsights.ga4Insights.topPages.map((p) => ({
+                          path: p.pagePath,
+                          views: p.pageViews,
+                          sub: `${p.activeUsers} users · ${formatDurationLabel(p.avgDurationSec)} avg`,
+                        }))
+                      : (seoInsights?.pagePerformance ?? []).map((p) => ({
+                          path: p.pagePath,
+                          views: p.views,
+                          sub: `${formatDurationLabel(p.avgTimeSeconds)} avg · ${p.leads} leads`,
+                        }));
+
+                  const maxViews = Math.max(...sourceRows.map((r) => r.views), 1);
+                  if (sourceRows.length === 0) {
+                    return (
+                      <div className="adm-surface-muted adm-text-subtle rounded-xl border border-dashed p-6 text-center text-xs">
+                        No page traffic recorded yet. Sync GA4 or wait for visitor telemetry.
+                      </div>
+                    );
+                  }
+                  return sourceRows.slice(0, 7).map((row) => (
+                    <div key={row.path} className="space-y-1">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="truncate font-mono font-semibold">{row.path}</span>
+                        <span className="font-mono-num adm-text-subtle shrink-0">
+                          <strong className="text-[var(--eq-fg)]">{row.views}</strong> views · {row.sub}
+                        </span>
+                      </div>
+                      <div className="adm-surface-muted h-2 w-full overflow-hidden rounded-full">
+                        <div
+                          className="h-full rounded-full bg-[#0369A1]"
+                          style={{ width: `${Math.max((row.views / maxViews) * 100, 6)}%` }}
+                        />
+                      </div>
+                    </div>
+                  ));
+                })()}
               </div>
             </section>
           </div>
 
-          <section className="adm-card rounded-2xl border p-5 sm:p-6">
+          {/* Section D: A-Z Page-by-Page Audit Matrix */}
+          <section className="adm-card space-y-4 rounded-2xl border p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="text-sm font-semibold tracking-tight">SEO / AEO / GEO tag health</h3>
-                <p className="adm-text-subtle mt-0.5 text-xs">How your configured tags are performing by page</p>
+                <h3 className="text-sm font-bold">Page-by-Page A–Z SEO Readiness Audit</h3>
+                <p className="adm-text-subtle mt-0.5 text-xs">
+                  Dekhein kis page par visibility kam hai aur behtar Google/AI output ke liye usme kya naya add karna chahiye (1-click keyword suggestions ke saath).
+                </p>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveTab("seo")}
-                className="adm-text-subtle text-xs font-medium hover:text-[var(--eq-accent)]"
+                className="cursor-pointer text-xs font-semibold text-[var(--eq-accent)] hover:underline"
               >
-                Manage tags
+                Open Page Editor →
               </button>
             </div>
 
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full border-collapse text-left text-sm">
-                <thead className="border-b border-[var(--eq-border)] text-xs font-medium">
+            {(() => {
+              const lowVisPages = pageAudits.filter(
+                (r) =>
+                  r.growthPlan.visibilityTier === "Low" &&
+                  r.page.path !== "/privacy/" &&
+                  r.page.path !== "/cookies/"
+              );
+              if (lowVisPages.length === 0) return null;
+              return (
+                <div className="adm-surface-muted flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs">
+                  <div>
+                    <span className="font-bold text-amber-800 dark:text-amber-300">
+                      Low-Visibility Segments ({lowVisPages.length}):
+                    </span>{" "}
+                    <span className="adm-text-subtle">
+                      {lowVisPages
+                        .map((p) => `${p.page.label} (${p.primaryViews} views)`)
+                        .join(" · ")}{" "}
+                      — in pages par niche diye gaye naye tags aur updates add karein.
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
+
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead className="border-b border-[var(--eq-border)] text-[11px] font-semibold">
                   <tr className="adm-text-muted">
-                    <th className="px-3 py-2 font-medium">Page</th>
-                    <th className="px-3 py-2 font-medium">Tags</th>
-                    <th className="px-3 py-2 font-medium">Working</th>
-                    <th className="px-3 py-2 font-medium">Needs replacement</th>
-                    <th className="px-3 py-2 font-medium">Paused</th>
+                    <th className="px-3 py-2.5">Page</th>
+                    <th className="px-3 py-2.5">SEO Score</th>
+                    <th className="px-3 py-2.5">Visibility &amp; Traffic</th>
+                    <th className="px-3 py-2.5">On-Page Checks</th>
+                    <th className="px-3 py-2.5">Tags</th>
+                    <th className="px-3 py-2.5">What New to Add (Better Output)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--eq-border)]">
-                  {keywordAnalysis.tagSummary.map((row) => (
-                    <tr key={row.path} className="hover:bg-slate-500/5">
-                      <td className="px-3 py-2">
-                        <p className="font-medium">{row.label}</p>
-                        <p className="adm-text-subtle font-mono text-[11px]">{row.path}</p>
+                  {pageAudits.map((row) => (
+                    <tr
+                      key={row.page.path}
+                      onClick={() => {
+                        setSelectedPath(row.page.path);
+                        setActiveTab("seo");
+                      }}
+                      className="cursor-pointer hover:bg-slate-500/5"
+                    >
+                      <td className="px-3 py-3 align-top">
+                        <p className="text-sm font-semibold">{row.page.label}</p>
+                        <p className="adm-text-subtle font-mono text-[11px]">{row.page.path}</p>
                       </td>
-                      <td className="font-mono-num px-3 py-2">{row.total}</td>
-                      <td className="font-mono-num px-3 py-2 text-emerald-700 dark:text-emerald-300">{row.performing}</td>
-                      <td className="font-mono-num px-3 py-2 text-amber-700 dark:text-amber-300">{row.underperforming}</td>
-                      <td className="font-mono-num px-3 py-2 adm-text-muted">{row.paused}</td>
+                      <td className="px-3 py-3 align-top">
+                        <span
+                          className={cn(
+                            "font-mono-num rounded-full px-2.5 py-0.5 text-[11px] font-bold",
+                            row.score >= 85
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                              : row.score >= 60
+                                ? "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                                : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                          )}
+                        >
+                          {row.score}%
+                        </span>
+                      </td>
+                      <td className="px-3 py-3 align-top">
+                        <span
+                          className={cn(
+                            "inline-block rounded-full px-2 py-0.5 text-[10.5px] font-bold",
+                            row.growthPlan.visibilityTier === "High"
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                              : row.growthPlan.visibilityTier === "Moderate"
+                                ? "bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                                : "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                          )}
+                        >
+                          {row.growthPlan.visibilityTier} Visibility
+                        </span>
+                        <p className="font-mono-num adm-text-muted mt-1 text-[11px]">
+                          {row.primaryViews.toLocaleString()} views · {formatDurationLabel(row.primaryAvgSec)}
+                        </p>
+                      </td>
+                      <td className="px-3 py-3 align-top">
+                        <div className="flex flex-wrap gap-1">
+                          {[
+                            ["Title", row.titleOk],
+                            ["Desc", row.descOk],
+                            ["OG", row.ogOk],
+                            ["Index", row.indexOk],
+                          ].map(([lbl, ok]) => (
+                            <span
+                              key={String(lbl)}
+                              className={cn(
+                                "rounded px-1.5 py-0.5 text-[10px] font-semibold",
+                                ok
+                                  ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                                  : "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                              )}
+                            >
+                              {ok ? "✓" : "!"} {lbl}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="font-mono-num px-3 py-3 align-top">
+                        <span className="text-emerald-700 dark:text-emerald-300">
+                          {row.workingTags + row.activeTags} active
+                        </span>
+                        {row.weakTags > 0 && (
+                          <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                            {row.weakTags} weak
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-3 py-3 align-top">
+                        <div className="space-y-1.5">
+                          {row.growthPlan.recommendations.map((rec, i) => (
+                            <p key={i} className="adm-text-subtle leading-snug text-[11.5px]">
+                              • {rec}
+                            </p>
+                          ))}
+                          {canWrite && row.growthPlan.suggestedKeywords.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 pt-0.5">
+                              {row.growthPlan.suggestedKeywords.map((kw) => (
+                                <button
+                                  key={kw}
+                                  type="button"
+                                  disabled={savingTrendKey === kw}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleAddKeyword(row.page.path, kw, "trend", true);
+                                  }}
+                                  className="adm-surface-muted inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-0.5 text-[10.5px] font-semibold hover:border-[var(--eq-accent)] disabled:opacity-50"
+                                >
+                                  <Plus className="h-2.5 w-2.5 text-[var(--eq-accent)]" aria-hidden="true" />
+                                  <span>{savingTrendKey === kw ? "Adding..." : `Add "${kw}"`}</span>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-
-            <div className="adm-surface-muted mt-4 rounded-xl border px-4 py-3 text-xs adm-text-muted">
-              SEO tags = page keywords. AEO = FAQ/schema coverage ({allStats.totalFaqs} FAQs). GEO = AI crawler/LLM visibility ({allStats.allowedBots}/{allStats.totalBots} bots allowed).
-            </div>
           </section>
         </div>
       )}
 
-      {/* TAB 1: SEO PAGES & KEYWORD LIFECYCLE */}
+      {/* TAB 1: PAGES & KEYWORDS */}
       {activeTab === "seo" && selectedPage && (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           {/* Left Page Selector */}
-          <div className="adm-card space-y-2 rounded-2xl border p-4 lg:col-span-4">
-            <p className="adm-text-subtle px-1 text-[11px] font-bold tracking-wider uppercase">
-              Public Routes
-            </p>
+          <div className="adm-card space-y-2 rounded-2xl border p-4 lg:col-span-4 lg:self-start">
+            <p className="adm-text-subtle px-1 text-xs font-bold">Select Page to Edit</p>
             <div className="space-y-1.5">
-              {draft.pages.map((page) => {
-                const weak = page.keywords.filter((k) => k.status === "underperforming").length;
+              {pageAudits.map(({ page, score, weakTags }) => {
                 const active = page.path === selectedPage.path;
                 return (
                   <button
@@ -777,18 +2792,23 @@ export default function SeoAeoGeoPage() {
                   >
                     <div className="min-w-0">
                       <p className="truncate text-xs font-bold">{page.label}</p>
-                      <p className="adm-text-muted truncate font-mono text-[11px]">
-                        {page.path}
-                      </p>
+                      <p className="adm-text-muted truncate font-mono text-[11px]">{page.path}</p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
-                      {weak > 0 && (
+                      {weakTags > 0 && (
                         <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
-                          {weak} low
+                          {weakTags} weak
                         </span>
                       )}
-                      <span className="adm-surface-muted rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold">
-                        {page.keywords.length} tags
+                      <span
+                        className={cn(
+                          "rounded-full px-2 py-0.5 font-mono text-[10px] font-bold",
+                          score >= 85
+                            ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                            : "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                        )}
+                      >
+                        {score}%
                       </span>
                     </div>
                   </button>
@@ -797,28 +2817,33 @@ export default function SeoAeoGeoPage() {
             </div>
           </div>
 
-          {/* Right Page Metadata + Keyword Table */}
+          {/* Right Page Editor */}
           <div className="space-y-5 lg:col-span-8">
-            {/* Google SERP Preview */}
-            <section className="adm-card rounded-2xl border p-5">
+            {/* Google Search Preview & Live Audit Strip */}
+            <section className="adm-card space-y-3 rounded-2xl border p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="adm-text-subtle text-[11px] font-bold tracking-wider uppercase">
-                  Live Google Search Snippet Preview
-                </p>
-                <span
-                  className={cn(
-                    "rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold",
-                    selectedPage.indexable
-                      ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
-                      : "bg-rose-500/12 text-rose-700 dark:text-rose-300"
+                <p className="text-xs font-bold">Google Search Preview &amp; Audit</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {selectedPageAudit && (
+                    <span className="adm-surface-muted rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-bold">
+                      Page Score: {selectedPageAudit.score}%
+                    </span>
                   )}
-                >
-                  {selectedPage.indexable ? "Indexable" : "noindex"} · {selectedPage.follow ? "follow" : "nofollow"}
-                </span>
+                  <span
+                    className={cn(
+                      "rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
+                      selectedPage.indexable
+                        ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                        : "bg-rose-500/12 text-rose-700 dark:text-rose-300"
+                    )}
+                  >
+                    {selectedPage.indexable ? "Visible on Google" : "Hidden (noindex)"} · {selectedPage.follow ? "Follow links" : "No follow"}
+                  </span>
+                </div>
               </div>
-              <div className="adm-surface-muted mt-3 rounded-xl border p-4">
+              <div className="adm-surface-muted rounded-xl border p-4">
                 <p className="truncate text-xs text-emerald-700 dark:text-emerald-400">
-                  https://equation14.com{selectedPage.path}
+                  {PUBLIC_SITE_ORIGIN}{selectedPage.path}
                 </p>
                 <p className="mt-0.5 text-base font-semibold text-blue-700 dark:text-sky-400">
                   {selectedPage.title.includes("EQ14")
@@ -829,143 +2854,183 @@ export default function SeoAeoGeoPage() {
                   {selectedPage.description}
                 </p>
               </div>
+              {selectedPageAudit && (
+                <div className="flex flex-wrap gap-2 text-[11px]">
+                  {[
+                    ["Title 25–65 chars", selectedPageAudit.titleOk],
+                    ["Description 100–170 chars", selectedPageAudit.descOk],
+                    ["Social OG Image", selectedPageAudit.ogOk],
+                    ["3+ Active Tags", selectedPageAudit.keywordsOk],
+                    ["Google Indexable", selectedPageAudit.indexOk],
+                  ].map(([label, ok]) => (
+                    <span
+                      key={String(label)}
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-semibold",
+                        ok
+                          ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                          : "border-amber-500/30 bg-amber-500/12 text-amber-800 dark:text-amber-300"
+                      )}
+                    >
+                      {ok ? (
+                        <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                      ) : (
+                        <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                      )}
+                      <span>{label}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
             </section>
 
-            {/* Page Metadata Fields */}
-            {canWrite && <section className="adm-card space-y-4 rounded-2xl border p-5">
-              <h3 className="text-sm font-bold tracking-wider uppercase">
-                Page Meta, OpenGraph &amp; Sitemap Settings ({selectedPage.path})
-              </h3>
+            {/* Title, Description & Social Share */}
+            {canWrite && (
+              <section className="adm-card space-y-4 rounded-2xl border p-5">
+                <h3 className="text-sm font-bold">
+                  Title, Description &amp; Social Image ({selectedPage.label})
+                </h3>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <label htmlFor="seo-title" className="adm-text-subtle text-xs font-semibold">
+                        Page Title (Google headline)
+                      </label>
+                      <span
+                        className={cn(
+                          "font-mono text-[11px] font-semibold",
+                          titleLen > 65 ? "text-amber-600" : "text-emerald-600 dark:text-emerald-400"
+                        )}
+                      >
+                        {titleLen} / 60 chars
+                      </span>
+                    </div>
+                    <input
+                      id="seo-title"
+                      type="text"
+                      value={selectedPage.title}
+                      onChange={(e) =>
+                        updatePage(selectedPage.path, (p) => ({ ...p, title: e.target.value }))
+                      }
+                      className="adm-surface-muted mt-1.5 h-10 w-full rounded-xl border px-3 text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="seo-og-img" className="adm-text-subtle text-xs font-semibold">
+                      Social Share Image (WhatsApp / LinkedIn)
+                    </label>
+                    <div className="mt-1.5 flex gap-2">
+                      <input
+                        id="seo-og-img"
+                        type="text"
+                        value={selectedPage.ogImage}
+                        onChange={(e) =>
+                          updatePage(selectedPage.path, (p) => ({ ...p, ogImage: e.target.value }))
+                        }
+                        className="adm-surface-muted h-10 min-w-0 flex-1 rounded-xl border px-3 font-mono text-xs"
+                      />
+                      <label className="adm-surface-muted flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold whitespace-nowrap hover:border-[var(--eq-accent)]">
+                        {ogUploading ? "Uploading…" : "Upload"}
+                        <input
+                          type="file"
+                          hidden
+                          accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                          disabled={!canWrite || ogUploading}
+                          onChange={(e) => void handleOgUpload(e)}
+                        />
+                      </label>
+                    </div>
+                    {selectedPage.ogImage && (
+                      <img
+                        src={resolveMediaUrl(selectedPage.ogImage)}
+                        alt="Social share preview"
+                        className="adm-surface-muted mt-2 h-20 w-full rounded-xl border object-cover"
+                      />
+                    )}
+                  </div>
+                </div>
+
                 <div>
                   <div className="flex items-center justify-between">
-                    <label htmlFor="seo-title" className="adm-text-subtle text-xs font-semibold uppercase">
-                      SEO Title
+                    <label htmlFor="seo-desc" className="adm-text-subtle text-xs font-semibold">
+                      Meta Description (shown under Google title)
                     </label>
-                    <span className="adm-text-muted font-mono text-[11px]">
-                      {selectedPage.title.length}/60 chars
+                    <span
+                      className={cn(
+                        "font-mono text-[11px] font-semibold",
+                        descLen >= 110 && descLen <= 170
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "adm-text-muted"
+                      )}
+                    >
+                      {descLen} chars (ideal 120–165)
                     </span>
                   </div>
-                  <input
-                    id="seo-title"
-                    type="text"
-                    value={selectedPage.title}
+                  <textarea
+                    id="seo-desc"
+                    rows={3}
+                    value={selectedPage.description}
                     onChange={(e) =>
-                      updatePage(selectedPage.path, (p) => ({ ...p, title: e.target.value }))
+                      updatePage(selectedPage.path, (p) => ({ ...p, description: e.target.value }))
                     }
-                    className="adm-surface-muted mt-1.5 h-10 w-full rounded-xl border px-3 text-sm"
+                    className="adm-surface-muted mt-1.5 w-full rounded-xl border p-3 text-sm"
                   />
                 </div>
 
-                <div>
-                  <label htmlFor="seo-og-img" className="adm-text-subtle text-xs font-semibold uppercase">
-                    OG / Twitter Image
-                  </label>
-                  <div className="mt-1.5 flex gap-2">
-                    <input
-                      id="seo-og-img"
-                      type="text"
-                      value={selectedPage.ogImage}
-                      onChange={(e) =>
-                        updatePage(selectedPage.path, (p) => ({ ...p, ogImage: e.target.value }))
-                      }
-                      className="adm-surface-muted h-10 min-w-0 flex-1 rounded-xl border px-3 font-mono text-xs"
-                    />
-                    <label className="adm-surface-muted flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold whitespace-nowrap">
-                      {ogUploading ? "Uploading…" : "Upload"}
-                      <input
-                        type="file"
-                        hidden
-                        accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
-                        disabled={!canWrite || ogUploading}
-                        onChange={(e) => void handleOgUpload(e)}
-                      />
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="seo-og-title" className="adm-text-subtle text-xs font-semibold">
+                      Social Share Title (Optional)
                     </label>
-                  </div>
-                  {selectedPage.ogImage && (
-                    <img
-                      src={resolveMediaUrl(selectedPage.ogImage)}
-                      alt="OpenGraph preview"
-                      className="adm-surface-muted mt-2 h-20 w-full rounded-xl border object-cover"
+                    <input
+                      id="seo-og-title"
+                      type="text"
+                      value={selectedPage.ogTitle}
+                      onChange={(e) =>
+                        updatePage(selectedPage.path, (p) => ({ ...p, ogTitle: e.target.value }))
+                      }
+                      className="adm-surface-muted mt-1.5 h-10 w-full rounded-xl border px-3 text-sm"
                     />
-                  )}
+                  </div>
+                  <div>
+                    <label htmlFor="seo-og-desc" className="adm-text-subtle text-xs font-semibold">
+                      Social Share Description (Optional)
+                    </label>
+                    <input
+                      id="seo-og-desc"
+                      type="text"
+                      value={selectedPage.ogDescription}
+                      onChange={(e) =>
+                        updatePage(selectedPage.path, (p) => ({ ...p, ogDescription: e.target.value }))
+                      }
+                      className="adm-surface-muted mt-1.5 h-10 w-full rounded-xl border px-3 text-sm"
+                    />
+                  </div>
                 </div>
-              </div>
 
-              <div>
-                <div className="flex items-center justify-between">
-                  <label htmlFor="seo-desc" className="adm-text-subtle text-xs font-semibold uppercase">
-                    Meta Description
+                <div className="grid grid-cols-2 gap-3 border-t border-[var(--eq-border)] pt-3 sm:grid-cols-4">
+                  <label className="adm-surface-muted flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold">
+                    <input
+                      type="checkbox"
+                      checked={selectedPage.indexable}
+                      onChange={(e) =>
+                        updatePage(selectedPage.path, (p) => ({ ...p, indexable: e.target.checked }))
+                      }
+                    />
+                    <span>Show in Google</span>
                   </label>
-                  <span className="adm-text-muted font-mono text-[11px]">
-                    {selectedPage.description.length} chars (target 120–165)
-                  </span>
-                </div>
-                <textarea
-                  id="seo-desc"
-                  rows={3}
-                  value={selectedPage.description}
-                  onChange={(e) =>
-                    updatePage(selectedPage.path, (p) => ({ ...p, description: e.target.value }))
-                  }
-                  className="adm-surface-muted mt-1.5 w-full rounded-xl border p-3 text-sm"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="seo-og-title" className="adm-text-subtle text-xs font-semibold uppercase">
-                    OpenGraph Social Title
+                  <label className="adm-surface-muted flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold">
+                    <input
+                      type="checkbox"
+                      checked={selectedPage.follow}
+                      onChange={(e) =>
+                        updatePage(selectedPage.path, (p) => ({ ...p, follow: e.target.checked }))
+                      }
+                    />
+                    <span>Follow Page Links</span>
                   </label>
-                  <input
-                    id="seo-og-title"
-                    type="text"
-                    value={selectedPage.ogTitle}
-                    onChange={(e) =>
-                      updatePage(selectedPage.path, (p) => ({ ...p, ogTitle: e.target.value }))
-                    }
-                    className="adm-surface-muted mt-1.5 h-10 w-full rounded-xl border px-3 text-sm"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="seo-og-desc" className="adm-text-subtle text-xs font-semibold uppercase">
-                    OpenGraph Social Description
-                  </label>
-                  <input
-                    id="seo-og-desc"
-                    type="text"
-                    value={selectedPage.ogDescription}
-                    onChange={(e) =>
-                      updatePage(selectedPage.path, (p) => ({ ...p, ogDescription: e.target.value }))
-                    }
-                    className="adm-surface-muted mt-1.5 h-10 w-full rounded-xl border px-3 text-sm"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <label className="adm-surface-muted flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold">
-                  <input
-                    type="checkbox"
-                    checked={selectedPage.indexable}
-                    onChange={(e) =>
-                      updatePage(selectedPage.path, (p) => ({ ...p, indexable: e.target.checked }))
-                    }
-                  />
-                  <span>Robots: Index</span>
-                </label>
-                <label className="adm-surface-muted flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold">
-                  <input
-                    type="checkbox"
-                    checked={selectedPage.follow}
-                    onChange={(e) =>
-                      updatePage(selectedPage.path, (p) => ({ ...p, follow: e.target.checked }))
-                    }
-                  />
-                  <span>Robots: Follow</span>
-                </label>
-                <div>
                   <select
                     aria-label="Sitemap priority"
                     value={selectedPage.priority}
@@ -979,14 +3044,12 @@ export default function SeoAeoGeoPage() {
                   >
                     {[1.0, 0.9, 0.8, 0.7, 0.5, 0.3].map((val) => (
                       <option key={val} value={val}>
-                        Priority {val.toFixed(1)}
+                        Importance: {val.toFixed(1)}
                       </option>
                     ))}
                   </select>
-                </div>
-                <div>
                   <select
-                    aria-label="Change frequency"
+                    aria-label="Update frequency"
                     value={selectedPage.changeFrequency}
                     onChange={(e) =>
                       updatePage(selectedPage.path, (p) => ({
@@ -998,47 +3061,46 @@ export default function SeoAeoGeoPage() {
                   >
                     {["daily", "weekly", "monthly", "yearly"].map((freq) => (
                       <option key={freq} value={freq}>
-                        Change: {freq}
+                        Updates: {freq}
                       </option>
                     ))}
                   </select>
                 </div>
-              </div>
-            </section>}
+              </section>
+            )}
 
-            {/* Keyword / Tag Manager */}
+            {/* Keywords Manager */}
             <section className="adm-card space-y-4 rounded-2xl border p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-sm font-bold tracking-wider uppercase">
-                    Keywords &amp; Search Tags — Keep Performing / Replace Low Search
-                  </h3>
+                  <h3 className="text-sm font-bold">Page Keywords</h3>
                   <p className="adm-text-subtle text-xs">
-                    Tags marked <strong>Performing</strong> stay protected; tags flagged <strong>Low Search</strong> can be replaced with one click.
+                    Add keywords this page should target. Replace weak tags anytime with trending queries.
                   </p>
                 </div>
-                {canWrite && <button
-                  type="button"
-                  onClick={() => {
-                    setTrendTargetPath(selectedPage.path);
-                    setActiveTab("rankings");
-                    if (!trendsResult) void handleFetchTrends(DEFAULT_TREND_SEEDS);
-                  }}
-                  className="adm-surface-muted inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold hover:border-[var(--eq-accent)]"
-                >
-                  <Sparkles className="h-3.5 w-3.5 text-[var(--eq-accent)]" aria-hidden="true" />
-                  <span>Find Trending Replacements</span>
-                </button>}
+                {canWrite && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTrendTargetPath(selectedPage.path);
+                      setActiveTab("rankings");
+                      if (!trendsResult) void handleFetchTrends(DEFAULT_TREND_SEEDS);
+                    }}
+                    className="adm-surface-muted inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold hover:border-[var(--eq-accent)]"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-[var(--eq-accent)]" aria-hidden="true" />
+                    <span>Find Trending Keywords</span>
+                  </button>
+                )}
               </div>
 
-              {/* Filter & Add Keyword Bar */}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap gap-1.5">
                   {(
                     [
                       ["all", "All"],
-                      ["performing", "Performing (Keep)"],
-                      ["underperforming", "Low Search (Replace)"],
+                      ["performing", "Working"],
+                      ["underperforming", "Weak"],
                       ["paused", "Paused"],
                     ] as const
                   ).map(([val, label]) => (
@@ -1047,7 +3109,7 @@ export default function SeoAeoGeoPage() {
                       type="button"
                       onClick={() => setKwFilter(val)}
                       className={cn(
-                        "cursor-pointer rounded-lg px-2.5 py-1.5 text-[11px] font-semibold",
+                        "cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold",
                         kwFilter === val
                           ? "adm-pill-active"
                           : "adm-surface-muted adm-text-muted border"
@@ -1058,45 +3120,49 @@ export default function SeoAeoGeoPage() {
                   ))}
                 </div>
 
-                {canWrite && <div className="flex flex-1 items-center gap-2 sm:max-w-xs">
-                  <input
-                    type="text"
-                    placeholder="Add keyword tag..."
-                    value={newKeywordText}
-                    onChange={(e) => setNewKeywordText(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
+                {canWrite && (
+                  <div className="flex flex-1 items-center gap-2 sm:max-w-xs">
+                    <input
+                      type="text"
+                      placeholder="Type new keyword..."
+                      value={newKeywordText}
+                      onChange={(e) => setNewKeywordText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleAddKeyword(selectedPage.path, newKeywordText);
+                          setNewKeywordText("");
+                        }
+                      }}
+                      className="adm-surface-muted h-9 flex-1 rounded-xl border px-3 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
                         handleAddKeyword(selectedPage.path, newKeywordText);
                         setNewKeywordText("");
-                      }
-                    }}
-                    className="adm-surface-muted h-9 flex-1 rounded-xl border px-3 text-xs"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      handleAddKeyword(selectedPage.path, newKeywordText);
-                      setNewKeywordText("");
-                    }}
-                    className="adm-btn-primary inline-flex h-9 cursor-pointer items-center gap-1 rounded-xl px-3 text-xs font-semibold"
-                  >
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Add</span>
-                  </button>
-                </div>}
+                      }}
+                      className="adm-btn-primary inline-flex h-9 cursor-pointer items-center gap-1 rounded-xl px-3 text-xs font-semibold"
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Add</span>
+                    </button>
+                  </div>
+                )}
               </div>
 
-              {/* Keyword Rows */}
               <div className="space-y-2">
                 {filteredKeywords.length === 0 ? (
                   <p className="adm-surface-muted adm-text-muted rounded-xl border p-4 text-center text-xs">
-                    No keywords match this filter on {selectedPage.label}.
+                    No keywords in this view for {selectedPage.label}.
                   </p>
                 ) : (
                   filteredKeywords.map((kw) => {
                     const meta = statusBadgeMeta(kw.status);
                     const isSwapping = swapTargetKw === kw.keyword;
+                    const kwLower = kw.keyword.trim().toLowerCase();
+                    const inTitle = selectedPage.title.toLowerCase().includes(kwLower);
+                    const inDesc = selectedPage.description.toLowerCase().includes(kwLower);
                     return (
                       <div
                         key={kw.keyword}
@@ -1109,69 +3175,100 @@ export default function SeoAeoGeoPage() {
                               <span className={cn("rounded-full border px-2 py-0.5 text-[10.5px] font-bold", meta.cls)}>
                                 {meta.label}
                               </span>
-                              <span className="adm-text-muted rounded-md border border-[var(--eq-border)] px-1.5 py-0.5 font-mono text-[10px] uppercase">
-                                {kw.source}
-                              </span>
+                              {inTitle && (
+                                <span className="rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                  In Title ✓
+                                </span>
+                              )}
+                              {inDesc && (
+                                <span className="rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                  In Desc ✓
+                                </span>
+                              )}
+                              {!inTitle && !inDesc && kw.status !== "paused" && (
+                                <span className="rounded-full bg-amber-500/12 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+                                  Meta Only · Add to Title/Desc
+                                </span>
+                              )}
                             </div>
                             <div className="adm-text-muted mt-1 flex flex-wrap gap-4 font-mono text-[11px]">
                               <span>Impr: {kw.impressions}</span>
                               <span>Clicks: {kw.clicks}</span>
                               <span>Pos: {kw.position !== null ? `#${kw.position}` : "—"}</span>
-                              {kw.replacedFrom && (
-                                <span className="text-sky-600 dark:text-sky-400">
-                                  Replaced: “{kw.replacedFrom}”
-                                </span>
-                              )}
+                              <span>Source: {kw.source}</span>
                             </div>
                           </div>
 
-                          {canWrite && <div className="flex flex-wrap items-center gap-1.5">
-                            <select
-                              aria-label={`Status for ${kw.keyword}`}
-                              value={kw.status}
-                              onChange={(e) => {
-                                const nextSt = e.target.value as SeoKeywordStatus;
-                                updatePage(selectedPage.path, (p) => ({
-                                  ...p,
-                                  keywords: p.keywords.map((item) =>
-                                    item.keyword === kw.keyword ? { ...item, status: nextSt } : item
-                                  ),
-                                }));
-                              }}
-                              className="adm-card h-8 rounded-lg border px-2 text-[11px] font-semibold"
-                            >
-                              <option value="active">Active</option>
-                              <option value="performing">Keep (Performing)</option>
-                              <option value="underperforming">Flag Low Search</option>
-                              <option value="paused">Paused</option>
-                            </select>
+                          {canWrite && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {!inDesc && kw.status !== "paused" && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const base = selectedPage.description.trim().replace(/[.\s]+$/, "");
+                                    const nextDesc = `${base} — ${kw.keyword}.`;
+                                    updatePage(selectedPage.path, (p) => ({
+                                      ...p,
+                                      description: nextDesc,
+                                    }));
+                                    setStatusBanner({
+                                      tone: "info",
+                                      text: `Added "${kw.keyword}" into ${selectedPage.label} Meta Description. Click Save & Publish to apply.`,
+                                    });
+                                  }}
+                                  className="adm-card inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-xs font-medium hover:border-[var(--eq-accent)]"
+                                >
+                                  <Plus className="h-3 w-3 text-[var(--eq-accent)]" aria-hidden="true" />
+                                  <span>Use in Desc</span>
+                                </button>
+                              )}
+                              <select
+                                aria-label={`Status for ${kw.keyword}`}
+                                value={kw.status}
+                                onChange={(e) => {
+                                  const nextSt = e.target.value as SeoKeywordStatus;
+                                  updatePage(selectedPage.path, (p) => ({
+                                    ...p,
+                                    keywords: p.keywords.map((item) =>
+                                      item.keyword === kw.keyword ? { ...item, status: nextSt } : item
+                                    ),
+                                  }));
+                                }}
+                                className="adm-card h-8 rounded-lg border px-2 text-xs font-medium"
+                              >
+                                <option value="active">Active</option>
+                                <option value="performing">Keep (Working)</option>
+                                <option value="underperforming">Flag Weak</option>
+                                <option value="paused">Paused</option>
+                              </select>
 
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSwapTargetKw(isSwapping ? null : kw.keyword);
-                                setSwapReplacement("");
-                              }}
-                              className="adm-card inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold hover:border-[var(--eq-accent)]"
-                            >
-                              <ArrowLeftRight className="h-3 w-3" aria-hidden="true" />
-                              <span>Replace</span>
-                            </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSwapTargetKw(isSwapping ? null : kw.keyword);
+                                  setSwapReplacement("");
+                                }}
+                                className="adm-card inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-xs font-medium hover:border-[var(--eq-accent)]"
+                              >
+                                <ArrowLeftRight className="h-3 w-3" aria-hidden="true" />
+                                <span>Replace</span>
+                              </button>
 
-                            <button
-                              type="button"
-                              aria-label={`Delete ${kw.keyword}`}
-                              onClick={() =>
-                                updatePage(selectedPage.path, (p) => ({
-                                  ...p,
-                                  keywords: p.keywords.filter((item) => item.keyword !== kw.keyword),
-                                }))
-                              }
-                              className="adm-card inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border text-rose-600 hover:bg-rose-500/10"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            </button>
-                          </div>}
+                              <button
+                                type="button"
+                                aria-label={`Delete ${kw.keyword}`}
+                                onClick={() =>
+                                  updatePage(selectedPage.path, (p) => ({
+                                    ...p,
+                                    keywords: p.keywords.filter((item) => item.keyword !== kw.keyword),
+                                  }))
+                                }
+                                className="adm-card inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border text-rose-600 hover:bg-rose-500/10"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            </div>
+                          )}
                         </div>
 
                         {canWrite && isSwapping && (
@@ -1210,7 +3307,7 @@ export default function SeoAeoGeoPage() {
                               }
                               className="adm-btn-primary h-8 cursor-pointer rounded-lg px-3 text-xs font-semibold"
                             >
-                              Confirm Swap
+                              Apply Swap
                             </button>
                           </div>
                         )}
@@ -1224,137 +3321,390 @@ export default function SeoAeoGeoPage() {
         </div>
       )}
 
-      {/* TAB 2: RANKINGS & LIVE MARKET TRENDS */}
+      {/* TAB 2: GA4, SEARCH CONSOLE & TRENDS */}
       {activeTab === "rankings" && (
         <div className="space-y-5">
-          {/* Top Row: GSC Sync + First-Party Telemetry */}
+          {/* Google Analytics 4 (GA4) Live Data API */}
+          <section className="adm-card space-y-4 rounded-2xl border p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-bold">Google Analytics 4 (GA4) Live Report</h3>
+                  <code className="adm-surface-muted rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold">
+                    {draft.ga4Config?.measurementId || "G-3V20G0TXMF"}
+                  </code>
+                </div>
+                <p className="adm-text-subtle mt-0.5 text-xs">
+                  Real visitors, page views, engagement rate, top pages, and acquisition channels synced directly from Google Analytics Data API.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {seoInsights?.ga4Insights?.fetchedAt && (
+                  <span className="adm-text-subtle text-[11px]">
+                    Synced {new Date(seoInsights.ga4Insights.fetchedAt).toLocaleString()}
+                  </span>
+                )}
+                <span
+                  className={cn(
+                    "rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
+                    draft.ga4Config?.connected || seoInsights?.ga4Insights
+                      ? "border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                      : "border-amber-500/35 bg-amber-500/12 text-amber-800 dark:text-amber-300"
+                  )}
+                >
+                  {draft.ga4Config?.connected || seoInsights?.ga4Insights ? "GA4 Synced" : "Not Synced"}
+                </span>
+              </div>
+            </div>
+
+            {canWrite && (
+              <form onSubmit={handleGa4ApiSync} className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+                <div className="lg:col-span-3">
+                  <label htmlFor="ga4-property-id" className="adm-text-subtle text-xs font-semibold">
+                    Numeric GA4 Property ID
+                  </label>
+                  <input
+                    id="ga4-property-id"
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="e.g. 571020055"
+                    value={ga4PropertyId}
+                    onChange={(e) => setGa4PropertyId(e.target.value)}
+                    className="adm-surface-muted mt-1 h-9 w-full rounded-xl border px-3 font-mono text-xs"
+                  />
+                </div>
+                <div className="lg:col-span-2">
+                  <label htmlFor="ga4-days" className="adm-text-subtle text-xs font-semibold">
+                    Date Window
+                  </label>
+                  <select
+                    id="ga4-days"
+                    value={ga4Days}
+                    onChange={(e) => setGa4Days(Number(e.target.value))}
+                    className="adm-surface-muted mt-1 h-9 w-full rounded-xl border px-2.5 text-xs"
+                  >
+                    <option value={7}>Last 7 days</option>
+                    <option value={28}>Last 28 days</option>
+                    <option value={90}>Last 90 days</option>
+                  </select>
+                </div>
+                <div className="lg:col-span-5">
+                  <label htmlFor="ga4-token" className="adm-text-subtle text-xs font-semibold">
+                    OAuth Token (optional if Service Account is GA4 Viewer)
+                  </label>
+                  <input
+                    id="ga4-token"
+                    type="password"
+                    placeholder="Leave blank for Service Account or paste analytics.readonly Bearer token"
+                    value={ga4Token}
+                    onChange={(e) => setGa4Token(e.target.value)}
+                    className="adm-surface-muted mt-1 h-9 w-full rounded-xl border px-3 text-xs"
+                  />
+                </div>
+                <div className="flex items-end lg:col-span-2">
+                  <button
+                    type="submit"
+                    disabled={syncingGa4}
+                    className="adm-btn-primary inline-flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold disabled:opacity-50"
+                  >
+                    <RefreshCw className={cn("h-3.5 w-3.5", syncingGa4 && "animate-spin")} aria-hidden="true" />
+                    <span>{syncingGa4 ? "Syncing GA4..." : "Sync GA4 API"}</span>
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {seoInsights?.ga4Insights ? (
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                  <div className="adm-surface-muted rounded-xl border p-3.5">
+                    <p className="adm-text-subtle text-[11px] font-semibold">Active Users</p>
+                    <p className="font-mono-num mt-1 text-xl font-bold">
+                      {seoInsights.ga4Insights.totals.activeUsers.toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="adm-surface-muted rounded-xl border p-3.5">
+                    <p className="adm-text-subtle text-[11px] font-semibold">Sessions</p>
+                    <p className="font-mono-num mt-1 text-xl font-bold">
+                      {seoInsights.ga4Insights.totals.sessions.toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="adm-surface-muted rounded-xl border p-3.5">
+                    <p className="adm-text-subtle text-[11px] font-semibold">Page Views</p>
+                    <p className="font-mono-num mt-1 text-xl font-bold">
+                      {seoInsights.ga4Insights.totals.pageViews.toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="adm-surface-muted rounded-xl border p-3.5">
+                    <p className="adm-text-subtle text-[11px] font-semibold">Engagement Rate</p>
+                    <p className="font-mono-num mt-1 text-xl font-bold text-emerald-700 dark:text-emerald-300">
+                      {seoInsights.ga4Insights.totals.engagementRate}%
+                    </p>
+                  </div>
+                  <div className="adm-surface-muted col-span-2 rounded-xl border p-3.5 sm:col-span-1">
+                    <p className="adm-text-subtle text-[11px] font-semibold">Avg Duration</p>
+                    <p className="font-mono-num mt-1 text-xl font-bold">
+                      {formatDurationLabel(seoInsights.ga4Insights.totals.avgSessionDurationSec)}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+                  <div className="overflow-hidden rounded-xl border border-[var(--eq-border)] lg:col-span-7">
+                    <div className="adm-surface-muted border-b border-[var(--eq-border)] px-3.5 py-2 text-xs font-bold">
+                      Top Pages in GA4 (Last {seoInsights.ga4Insights.days}d)
+                    </div>
+                    <div className="max-h-56 overflow-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="adm-surface-muted sticky top-0 border-b border-[var(--eq-border)] text-[11px] font-semibold">
+                          <tr>
+                            <th className="px-3 py-2">Page Path</th>
+                            <th className="px-3 py-2 text-right">Views</th>
+                            <th className="px-3 py-2 text-right">Users</th>
+                            <th className="px-3 py-2 text-right">Avg Time</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[var(--eq-border)]">
+                          {seoInsights.ga4Insights.topPages.length === 0 ? (
+                            <tr>
+                              <td colSpan={4} className="adm-text-muted px-3 py-4 text-center">
+                                No page views reported in this GA4 window yet.
+                              </td>
+                            </tr>
+                          ) : (
+                            seoInsights.ga4Insights.topPages.map((row) => (
+                              <tr key={row.pagePath}>
+                                <td className="px-3 py-2 font-mono text-[11px]">{row.pagePath}</td>
+                                <td className="px-3 py-2 text-right font-mono font-bold">
+                                  {row.pageViews.toLocaleString()}
+                                </td>
+                                <td className="px-3 py-2 text-right font-mono">
+                                  {row.activeUsers.toLocaleString()}
+                                </td>
+                                <td className="px-3 py-2 text-right font-mono">
+                                  {formatDurationLabel(row.avgDurationSec)}
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  <div className="adm-surface-muted rounded-xl border p-3.5 lg:col-span-5">
+                    <p className="adm-text-subtle text-xs font-bold">
+                      Acquisition Channels (GA4)
+                    </p>
+                    <div className="mt-3 space-y-2">
+                      {seoInsights.ga4Insights.channels.length === 0 ? (
+                        <p className="adm-text-muted text-xs">No acquisition channels reported yet.</p>
+                      ) : (
+                        seoInsights.ga4Insights.channels.map((row) => (
+                          <div key={row.channel} className="flex items-center justify-between gap-2 text-xs">
+                            <span className="truncate font-medium">{row.channel}</span>
+                            <span className="font-mono-num shrink-0">
+                              <strong>{row.sessions.toLocaleString()}</strong> sessions · {row.activeUsers} users
+                            </span>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="adm-surface-muted adm-text-subtle rounded-xl border p-3.5 text-xs leading-relaxed">
+                <strong>How to connect GA4 Data API:</strong> In Google Analytics → <em>Admin</em> → <em>Property details</em>, copy your numeric <strong>Property ID</strong> (for stream <code className="font-mono">{draft.ga4Config?.measurementId || "G-3V20G0TXMF"}</code>). Grant your Google Service Account email{" "}
+                {seoInsights?.integrationHealth?.serviceAccountEmail ? (
+                  <>
+                    (<code className="font-mono font-semibold text-[var(--eq-fg)]">{seoInsights.integrationHealth.serviceAccountEmail}</code>){" "}
+                  </>
+                ) : null}
+                <strong>Viewer</strong> permission under <em>Property access management</em>, then click <strong>Sync GA4 API</strong>.
+              </div>
+            )}
+          </section>
+
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
             {/* GSC Sync & CSV Import */}
             <section className="adm-card space-y-4 rounded-2xl border p-5 lg:col-span-5">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-bold tracking-wider uppercase">
-                    Google Search Console Rankings
-                  </h3>
+                  <h3 className="text-sm font-bold">Google Search Console</h3>
                   <p className="adm-text-subtle text-xs">
-                    Pull real Google rank positions, clicks &amp; impressions via OAuth API or GSC CSV export.
+                    Sync search queries directly via API or upload CSV export.
                   </p>
                 </div>
                 <span
                   className={cn(
-                    "rounded-full border px-2.5 py-0.5 text-[10.5px] font-bold",
-                    draft.gscConfig?.connected
+                    "rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
+                    allStats.gscConnected
                       ? "border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
                       : "border-amber-500/35 bg-amber-500/12 text-amber-800 dark:text-amber-300"
                   )}
                 >
-                  {draft.gscConfig?.connected ? "GSC Synced" : "Awaiting GSC Sync"}
+                  {allStats.gscConnected ? "Synced" : "Not Synced"}
                 </span>
               </div>
 
-              {canWrite && <form onSubmit={handleGscApiSync} className="space-y-3">
-                <div>
-                  <label htmlFor="gsc-site-url" className="adm-text-subtle text-[11px] font-semibold uppercase">
-                    Verified Property URL
-                  </label>
-                  <input
-                    id="gsc-site-url"
-                    type="url"
-                    value={gscSiteUrl}
-                    onChange={(e) => setGscSiteUrl(e.target.value)}
-                    className="adm-surface-muted mt-1 h-9 w-full rounded-xl border px-3 text-xs"
-                  />
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  <div className="col-span-2">
-                    <label htmlFor="gsc-token" className="adm-text-subtle text-[11px] font-semibold uppercase">
-                      GSC OAuth Access Token
+              {canWrite && (
+                <form onSubmit={handleGscApiSync} className="space-y-3">
+                  <div>
+                    <label htmlFor="gsc-site-url" className="adm-text-subtle text-xs font-semibold">
+                      Verified GSC Property URL
                     </label>
                     <input
-                      id="gsc-token"
-                      type="password"
-                      placeholder="Paste Bearer token (or use GSC_ACCESS_TOKEN)"
-                      value={gscToken}
-                      onChange={(e) => setGscToken(e.target.value)}
+                      id="gsc-site-url"
+                      type="text"
+                      placeholder="sc-domain:equation14.com or https://www.equation14.com/"
+                      value={gscSiteUrl}
+                      onChange={(e) => setGscSiteUrl(e.target.value)}
                       className="adm-surface-muted mt-1 h-9 w-full rounded-xl border px-3 text-xs"
                     />
                   </div>
-                  <div>
-                    <label htmlFor="gsc-days" className="adm-text-subtle text-[11px] font-semibold uppercase">
-                      Window
-                    </label>
-                    <select
-                      id="gsc-days"
-                      value={gscDays}
-                      onChange={(e) => setGscDays(Number(e.target.value))}
-                      className="adm-surface-muted mt-1 h-9 w-full rounded-xl border px-2 text-xs font-semibold"
-                    >
-                      <option value={7}>Last 7d</option>
-                      <option value={28}>Last 28d</option>
-                      <option value={90}>Last 90d</option>
-                    </select>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="col-span-2">
+                      <label htmlFor="gsc-token" className="adm-text-subtle text-xs font-semibold">
+                        OAuth Token (optional if Service Account added)
+                      </label>
+                      <input
+                        id="gsc-token"
+                        type="password"
+                        placeholder="Leave blank for Service Account or paste Bearer token"
+                        value={gscToken}
+                        onChange={(e) => setGscToken(e.target.value)}
+                        className="adm-surface-muted mt-1 h-9 w-full rounded-xl border px-3 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="gsc-days" className="adm-text-subtle text-xs font-semibold">
+                        Range
+                      </label>
+                      <select
+                        id="gsc-days"
+                        value={gscDays}
+                        onChange={(e) => setGscDays(Number(e.target.value))}
+                        className="adm-surface-muted mt-1 h-9 w-full rounded-xl border px-2 text-xs font-semibold"
+                      >
+                        <option value={7}>Last 7d</option>
+                        <option value={28}>Last 28d</option>
+                        <option value={90}>Last 90d</option>
+                      </select>
+                    </div>
                   </div>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept=".csv,text/csv"
+                      onChange={(e) => void handleCsvUpload(e)}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      disabled={syncingGsc}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="adm-btn-primary inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold disabled:opacity-50"
+                    >
+                      <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Upload GSC CSV</span>
+                    </button>
+
+                    <button
+                      type="submit"
+                      disabled={syncingGsc}
+                      className="adm-surface-muted inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold hover:border-[var(--eq-accent)] disabled:opacity-50"
+                    >
+                      <RefreshCw className={cn("h-3.5 w-3.5", syncingGsc && "animate-spin")} aria-hidden="true" />
+                      <span>{syncingGsc ? "Syncing..." : "Sync GSC API"}</span>
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {seoInsights?.gscInsights ? (
+                <div className="space-y-3 border-t border-[var(--eq-border)] pt-3">
+                  <div className="grid grid-cols-4 gap-2 text-center">
+                    <div className="adm-surface-muted rounded-lg border p-2">
+                      <p className="adm-text-muted text-[10px]">Clicks</p>
+                      <p className="font-mono-num text-sm font-bold">{seoInsights.gscInsights.totals.clicks}</p>
+                    </div>
+                    <div className="adm-surface-muted rounded-lg border p-2">
+                      <p className="adm-text-muted text-[10px]">Impr</p>
+                      <p className="font-mono-num text-sm font-bold">{seoInsights.gscInsights.totals.impressions}</p>
+                    </div>
+                    <div className="adm-surface-muted rounded-lg border p-2">
+                      <p className="adm-text-muted text-[10px]">CTR</p>
+                      <p className="font-mono-num text-sm font-bold">{seoInsights.gscInsights.totals.ctr}%</p>
+                    </div>
+                    <div className="adm-surface-muted rounded-lg border p-2">
+                      <p className="adm-text-muted text-[10px]">Avg Pos</p>
+                      <p className="font-mono-num text-sm font-bold">
+                        {seoInsights.gscInsights.totals.position !== null ? `#${seoInsights.gscInsights.totals.position}` : "—"}
+                      </p>
+                    </div>
+                  </div>
+
+                  {seoInsights.gscInsights.sitemaps.length > 0 && (
+                    <div className="adm-surface-muted space-y-1 rounded-xl border p-3 text-[11px]">
+                      <p className="font-bold">GSC Sitemaps Status</p>
+                      {seoInsights.gscInsights.sitemaps.map((sm) => (
+                        <div key={sm.path} className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="truncate font-mono">{sm.path}</span>
+                          <span className="font-mono-num shrink-0 font-semibold">
+                            {sm.indexed}/{sm.submitted} indexed · {sm.errors} err
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {seoInsights.gscInsights.topPages.length > 0 && (
+                    <div className="adm-surface-muted space-y-1 rounded-xl border p-3 text-[11px]">
+                      <p className="font-bold">GSC Pages ({seoInsights.gscInsights.days}d)</p>
+                      {seoInsights.gscInsights.topPages.slice(0, 5).map((p) => (
+                        <div key={p.pagePath} className="flex items-center justify-between gap-2">
+                          <span className="truncate font-mono">{p.pagePath}</span>
+                          <span className="font-mono-num shrink-0">
+                            {p.impressions} impr · {p.clicks} clicks{p.position !== null ? ` · #${p.position}` : ""}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
-
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <button
-                    type="submit"
-                    disabled={syncingGsc}
-                    className="adm-btn-primary inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold disabled:opacity-50"
-                  >
-                    <RefreshCw className={cn("h-3.5 w-3.5", syncingGsc && "animate-spin")} aria-hidden="true" />
-                    <span>{syncingGsc ? "Syncing..." : "Sync GSC API"}</span>
-                  </button>
-
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept=".csv,text/csv"
-                    onChange={(e) => void handleCsvUpload(e)}
-                    className="hidden"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="adm-surface-muted inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold hover:border-[var(--eq-accent)]"
-                  >
-                    <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Upload GSC CSV</span>
-                  </button>
+              ) : (
+                <div className="adm-surface-muted adm-text-subtle rounded-xl border p-3 text-xs leading-relaxed">
+                  <strong>Tip:</strong> For Domain properties use <code className="font-mono">sc-domain:equation14.com</code>. Or export <em>Performance → Queries → CSV</em> in GSC and upload here anytime.
                 </div>
-              </form>}
-
-              <div className="adm-surface-muted rounded-xl border p-3 text-[11px] leading-relaxed">
-                <strong>No fake ranks:</strong> Rankings only populate from real Google Search Console exports/API syncs or live visitor search/UTM telemetry saved in Google Sheets. Zero placeholder numbers are ever fabricated.
-              </div>
+              )}
             </section>
 
             {/* First-Party Search & AI Referrer Telemetry */}
             <section className="adm-card space-y-4 rounded-2xl border p-5 lg:col-span-7">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-bold tracking-wider uppercase">
-                    Live Search, AI (GEO) &amp; Page Traffic Telemetry
-                  </h3>
+                  <h3 className="text-sm font-bold">Website Sheets Telemetry &amp; Captured Queries</h3>
                   <p className="adm-text-subtle text-xs">
-                    Aggregated directly from {seoInsights?.totalTrackedSessions ?? 0} real tracked sessions in Google Sheets.
+                    From {seoInsights?.totalTrackedSessions ?? 0} visitor sessions saved in Google Sheets.
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => void adminActions.fetchSeoInsights()}
-                  className="adm-surface-muted inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-semibold"
+                  disabled={refreshingInsights}
+                  onClick={() => void handleRefreshAll()}
+                  className="adm-surface-muted inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold hover:border-[var(--eq-accent)] disabled:opacity-60"
                 >
-                  <RefreshCw className="h-3 w-3" aria-hidden="true" />
-                  <span>Refresh Insights</span>
+                  <RefreshCw className={cn("h-3 w-3", refreshingInsights && "animate-spin")} aria-hidden="true" />
+                  <span>{refreshingInsights ? "Refreshing..." : "Refresh"}</span>
                 </button>
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="adm-surface-muted rounded-xl border p-3.5">
-                  <p className="adm-text-subtle text-[11px] font-bold uppercase">
-                    Traffic &amp; AI Referral Channels
-                  </p>
+                  <p className="adm-text-subtle text-xs font-bold">Traffic &amp; AI Channels</p>
                   <div className="mt-2.5 space-y-1.5">
                     {(seoInsights?.referrerBreakdown ?? []).length === 0 ? (
                       <p className="adm-text-muted text-xs">No tracked referrer sessions yet.</p>
@@ -1372,9 +3722,7 @@ export default function SeoAeoGeoPage() {
                 </div>
 
                 <div className="adm-surface-muted rounded-xl border p-3.5">
-                  <p className="adm-text-subtle text-[11px] font-bold uppercase">
-                    Top Landing Pages &amp; Engagement
-                  </p>
+                  <p className="adm-text-subtle text-xs font-bold">Top Landing Pages (Sheets)</p>
                   <div className="mt-2.5 space-y-1.5">
                     {(seoInsights?.pagePerformance ?? []).length === 0 ? (
                       <p className="adm-text-muted text-xs">No page views recorded yet.</p>
@@ -1383,7 +3731,7 @@ export default function SeoAeoGeoPage() {
                         <div key={row.pagePath} className="flex items-center justify-between text-xs">
                           <span className="truncate font-mono">{row.pagePath}</span>
                           <span className="shrink-0 font-mono">
-                            {row.views}v · {row.avgTimeSeconds}s · {row.leads}L
+                            {row.views}v · {formatDurationLabel(row.avgTimeSeconds)} · {row.leads}L
                           </span>
                         </div>
                       ))
@@ -1392,16 +3740,15 @@ export default function SeoAeoGeoPage() {
                 </div>
               </div>
 
-              {/* Ranked & Captured Keywords Table */}
               <div>
-                <p className="adm-text-subtle mb-2 text-[11px] font-bold uppercase">
-                  Keywords Driving Rankings &amp; Landings ({seoInsights?.keywordMetrics.length ?? 0})
+                <p className="adm-text-subtle mb-2 text-xs font-bold">
+                  Search Console Ranking Queries ({seoInsights?.keywordMetrics.length ?? 0})
                 </p>
                 <div className="max-h-56 overflow-auto rounded-xl border border-[var(--eq-border)]">
                   <table className="w-full text-left text-xs">
-                    <thead className="adm-surface-muted sticky top-0 border-b border-[var(--eq-border)] text-[10.5px] uppercase">
+                    <thead className="adm-surface-muted sticky top-0 border-b border-[var(--eq-border)] text-[11px] font-semibold">
                       <tr>
-                        <th className="px-3 py-2">Keyword / Query</th>
+                        <th className="px-3 py-2">Keyword</th>
                         <th className="px-3 py-2">Page</th>
                         <th className="px-3 py-2">Pos</th>
                         <th className="px-3 py-2">Impr</th>
@@ -1413,7 +3760,7 @@ export default function SeoAeoGeoPage() {
                       {(seoInsights?.keywordMetrics ?? []).length === 0 ? (
                         <tr>
                           <td colSpan={6} className="adm-text-muted px-3 py-5 text-center">
-                            Sync Google Search Console or receive UTM/search visits to inspect keyword rankings here.
+                            No Search Console query rows yet. Sync GSC or upload CSV when Google records impressions/clicks.
                           </td>
                         </tr>
                       ) : (
@@ -1441,149 +3788,232 @@ export default function SeoAeoGeoPage() {
           <section className="adm-card space-y-4 rounded-2xl border p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="text-sm font-bold tracking-wider uppercase">
-                  Live Market Trending Keywords Discovery
-                </h3>
+                <h3 className="text-sm font-bold">Trending Keyword Explorer</h3>
                 <p className="adm-text-subtle text-xs">
-                  Fetches real live search queries from Google Suggest right now — highlights market gaps missing from your pages so you can add or swap immediately.
+                  Fetches real-time Google Search suggestions for your industry so you can add new trending topics or replace weak tags in 1 click.
                 </p>
               </div>
-              {canWrite && <div className="flex flex-wrap items-center gap-2">
-                <select
-                  aria-label="Target page for adding trending keywords"
-                  value={trendTargetPath}
-                  onChange={(e) => setTrendTargetPath(e.target.value)}
-                  className="adm-surface-muted h-9 rounded-xl border px-3 text-xs font-semibold"
-                >
-                  {draft.pages.map((p) => (
-                    <option key={p.path} value={p.path}>
-                      Target: {p.label} ({p.path})
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Market country"
-                  value={trendCountry}
-                  onChange={(e) => setTrendCountry(e.target.value as typeof trendCountry)}
-                  className="adm-surface-muted h-9 rounded-xl border px-3 text-xs font-semibold"
-                >
-                  <option value="in">India (IN)</option>
-                  <option value="us">Global / US</option>
-                  <option value="gb">UK</option>
-                  <option value="ae">UAE</option>
-                  <option value="sg">Singapore</option>
-                </select>
-                <button
-                  type="button"
-                  disabled={loadingTrends}
-                  onClick={() => void handleFetchTrends(DEFAULT_TREND_SEEDS)}
-                  className="adm-btn-primary inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold disabled:opacity-50"
-                >
-                  <Sparkles className="h-3.5 w-3.5 text-[var(--eq-gold)]" aria-hidden="true" />
-                  <span>{loadingTrends ? "Scanning Market..." : "Scan All EQ14 Niches"}</span>
-                </button>
-              </div>}
-            </div>
-
-            {/* Custom Seed Search + Quick Seeds */}
-            {canWrite && <div className="flex flex-wrap items-center gap-2">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (customSeedInput.trim().length >= 2) {
-                    void handleFetchTrends([customSeedInput.trim()]);
-                  }
-                }}
-                className="flex items-center gap-2"
-              >
-                <input
-                  type="text"
-                  placeholder="Search live topic (e.g. corporate ai workshop)..."
-                  value={customSeedInput}
-                  onChange={(e) => setCustomSeedInput(e.target.value)}
-                  className="adm-surface-muted h-9 w-64 rounded-xl border px-3 text-xs"
-                />
-                <button
-                  type="submit"
-                  disabled={loadingTrends || customSeedInput.trim().length < 2}
-                  className="adm-surface-muted h-9 cursor-pointer rounded-xl border px-3 text-xs font-semibold hover:border-[var(--eq-accent)] disabled:opacity-50"
-                >
-                  Discover
-                </button>
-              </form>
-
-              <div className="flex flex-wrap gap-1.5">
-                {DEFAULT_TREND_SEEDS.map((seed) => (
+              {canWrite && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Target page for adding trending keywords"
+                    value={trendTargetPath}
+                    onChange={(e) => setTrendTargetPath(e.target.value)}
+                    className="adm-surface-muted h-9 rounded-xl border px-3 text-xs font-semibold"
+                  >
+                    {draft.pages.map((p) => (
+                      <option key={p.path} value={p.path}>
+                        Add to: {p.label}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Market country"
+                    value={trendCountry}
+                    onChange={(e) => setTrendCountry(e.target.value as typeof trendCountry)}
+                    className="adm-surface-muted h-9 rounded-xl border px-3 text-xs font-semibold"
+                  >
+                    <option value="in">India (IN)</option>
+                    <option value="us">Global / US</option>
+                    <option value="gb">UK</option>
+                    <option value="ae">UAE</option>
+                    <option value="sg">Singapore</option>
+                  </select>
                   <button
-                    key={seed}
                     type="button"
                     disabled={loadingTrends}
-                    onClick={() => void handleFetchTrends([seed])}
-                    className="adm-surface-muted cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-medium hover:border-[var(--eq-accent)]"
+                    onClick={() => void handleFetchTrends(DEFAULT_TREND_SEEDS)}
+                    className="adm-btn-primary inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold disabled:opacity-50"
                   >
-                    + {seed}
+                    <Sparkles className="h-3.5 w-3.5 text-[var(--eq-gold)]" aria-hidden="true" />
+                    <span>{loadingTrends ? "Scanning..." : "Scan EQ14 Topics"}</span>
                   </button>
-                ))}
+                </div>
+              )}
+            </div>
+
+            {canWrite && (
+              <div className="flex flex-wrap items-center gap-2">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (customSeedInput.trim().length >= 2) {
+                      void handleFetchTrends([customSeedInput.trim()]);
+                    }
+                  }}
+                  className="flex items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    placeholder="Search any topic (e.g. corporate ai workshop)..."
+                    value={customSeedInput}
+                    onChange={(e) => setCustomSeedInput(e.target.value)}
+                    className="adm-surface-muted h-9 w-64 rounded-xl border px-3 text-xs"
+                  />
+                  <button
+                    type="submit"
+                    disabled={loadingTrends || customSeedInput.trim().length < 2}
+                    className="adm-surface-muted h-9 cursor-pointer rounded-xl border px-3 text-xs font-semibold hover:border-[var(--eq-accent)] disabled:opacity-50"
+                  >
+                    Search
+                  </button>
+                </form>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {DEFAULT_TREND_SEEDS.map((seed) => (
+                    <button
+                      key={seed}
+                      type="button"
+                      disabled={loadingTrends}
+                      onClick={() => void handleFetchTrends([seed])}
+                      className="adm-surface-muted cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-medium hover:border-[var(--eq-accent)]"
+                    >
+                      + {seed}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>}
+            )}
+
+            {trendFeedback && (
+              <div
+                role="status"
+                className={cn(
+                  "flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs font-semibold",
+                  trendFeedback.tone === "success"
+                    ? "border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                    : trendFeedback.tone === "error"
+                      ? "border-rose-500/35 bg-rose-500/12 text-rose-700 dark:text-rose-300"
+                      : "border-sky-500/30 bg-sky-500/12 text-sky-700 dark:text-sky-300"
+                )}
+              >
+                <span>{trendFeedback.text}</span>
+                <button
+                  type="button"
+                  onClick={() => setTrendFeedback(null)}
+                  className="cursor-pointer underline opacity-80 hover:opacity-100"
+                >
+                  Hide
+                </button>
+              </div>
+            )}
 
             {trendsResult && (
-              <div className="space-y-2">
-                <p className="adm-text-muted text-[11px]">
-                  Showing {trendsResult.suggestions.length} live market queries fetched{" "}
-                  {new Date(trendsResult.fetchedAt).toLocaleTimeString("en-IN")}.
-                </p>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {trendsResult.suggestions.map((item) => (
-                    <div
-                      key={item.keyword}
-                      className="adm-surface-muted flex flex-col justify-between gap-2.5 rounded-xl border p-3"
-                    >
-                      <div>
-                        <div className="flex items-start justify-between gap-2">
-                          <p className="text-xs font-bold">{item.keyword}</p>
-                          <span
-                            className={cn(
-                              "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold",
-                              item.alreadyTargeted
-                                ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
-                                : "bg-sky-500/15 text-sky-700 dark:text-sky-300"
-                            )}
-                          >
-                            {item.alreadyTargeted ? "Targeted" : "New Gap"}
-                          </span>
-                        </div>
-                        <p className="adm-text-muted mt-1 text-[10.5px]">
-                          Seed: {item.seed} · #{item.rankOrder}
-                        </p>
-                      </div>
-
-                      {canWrite && <div className="flex flex-wrap gap-1.5">
-                        {!item.alreadyTargeted && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleAddKeyword(trendTargetPath, item.keyword, "trend")
-                            }
-                            className="adm-card inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[11px] font-semibold hover:border-[var(--eq-accent)]"
-                          >
-                            <Plus className="h-3 w-3" aria-hidden="true" />
-                            <span>Add Tag</span>
-                          </button>
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="adm-text-muted text-xs">
+                    Showing {visibleTrendSuggestions.length} of {enrichedTrendSuggestions.length} live suggestions · Target:{" "}
+                    <strong className="text-[var(--eq-fg)]">{selectedTrendPage?.label}</strong> ({selectedTrendPageWeakCount} weak/paused).
+                  </p>
+                  <div className="flex gap-1.5">
+                    {(
+                      [
+                        ["all", "All"],
+                        [
+                          "new",
+                          `New Ideas (${enrichedTrendSuggestions.filter((s) => !s.isTargetedAnywhere).length})`,
+                        ],
+                        ["targeted", "Already Targeted"],
+                      ] as const
+                    ).map(([v, lbl]) => (
+                      <button
+                        key={v}
+                        type="button"
+                        onClick={() => setTrendsViewFilter(v)}
+                        className={cn(
+                          "cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold",
+                          trendsViewFilter === v
+                            ? "adm-pill-active"
+                            : "adm-surface-muted adm-text-muted border"
                         )}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleSwapWeakestOnPage(trendTargetPath, item.keyword)
-                          }
-                          className="adm-card inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[11px] font-semibold hover:border-[var(--eq-accent)]"
-                        >
-                          <ArrowLeftRight className="h-3 w-3" aria-hidden="true" />
-                          <span>Swap Low-Search</span>
-                        </button>
-                      </div>}
-                    </div>
-                  ))}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {visibleTrendSuggestions.map((item) => {
+                    const busy = savingTrendKey === item.keyword;
+                    return (
+                      <div
+                        key={item.keyword}
+                        className="adm-surface-muted flex flex-col justify-between gap-2.5 rounded-xl border p-3.5"
+                      >
+                        <div>
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="text-xs font-bold">{item.keyword}</p>
+                            <span
+                              className={cn(
+                                "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold",
+                                item.onTargetPage
+                                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                  : item.isTargetedAnywhere
+                                    ? "bg-teal-500/12 text-teal-700 dark:text-teal-300"
+                                    : "bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                              )}
+                            >
+                              {item.onTargetPage
+                                ? `✓ Added (${selectedTrendPage?.label})`
+                                : item.isTargetedAnywhere
+                                  ? `On ${item.matchedPages[0]?.pageLabel}`
+                                  : "New Idea"}
+                            </span>
+                          </div>
+                          <p className="adm-text-muted mt-1 text-[11px]">
+                            From: {item.seed} · #{item.rankOrder}
+                          </p>
+                        </div>
+
+                        {canWrite && (
+                          <div className="flex flex-wrap gap-1.5">
+                            <button
+                              type="button"
+                              disabled={busy || item.onTargetPage}
+                              onClick={() =>
+                                handleAddKeyword(trendTargetPath, item.keyword, "trend", true)
+                              }
+                              className={cn(
+                                "inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold",
+                                item.onTargetPage
+                                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                                  : "adm-card cursor-pointer hover:border-[var(--eq-accent)] disabled:opacity-50"
+                              )}
+                            >
+                              {item.onTargetPage ? (
+                                <>
+                                  <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                                  <span>Added to {selectedTrendPage?.label}</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Plus className="h-3 w-3" aria-hidden="true" />
+                                  <span>{busy ? "Adding..." : `Add to ${selectedTrendPage?.label}`}</span>
+                                </>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                handleSwapWeakestOnPage(trendTargetPath, item.keyword)
+                              }
+                              className="adm-card inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold hover:border-[var(--eq-accent)] disabled:opacity-50"
+                            >
+                              <ArrowLeftRight className="h-3 w-3" aria-hidden="true" />
+                              <span>
+                                {busy
+                                  ? "Saving..."
+                                  : selectedTrendPageWeakCount > 0
+                                    ? `Replace Weak (${selectedTrendPageWeakCount})`
+                                    : "Replace Weak"}
+                              </span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -1591,258 +4021,245 @@ export default function SeoAeoGeoPage() {
         </div>
       )}
 
-      {/* TAB 3: AEO (FAQ & SCHEMA) */}
+      {/* TAB 3: AEO (FAQS & BRAND PROFILE) */}
       {activeTab === "aeo" && (
         <div className="space-y-5">
-          {/* Organization Schema & NAP */}
-          {canWrite && <section className="adm-card space-y-4 rounded-2xl border p-5">
-            <div>
-              <h3 className="text-sm font-bold tracking-wider uppercase">
-                Organization Schema &amp; NAP Entity Consistency
-              </h3>
-              <p className="adm-text-subtle text-xs">
-                Powers <code className="font-mono">@type: Organization</code> + <code className="font-mono">ContactPoint</code> JSON-LD across all pages.
-              </p>
-            </div>
+          {canWrite && (
+            <section className="adm-card space-y-4 rounded-2xl border p-5">
+              <div>
+                <h3 className="text-sm font-bold">Brand &amp; Business Profile (Structured Data)</h3>
+                <p className="adm-text-subtle text-xs">
+                  Helps Google Knowledge Panels, ChatGPT, and Perplexity show accurate EQ14 contact and address details.
+                </p>
+              </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              {[
-                ["Name", "name"],
-                ["Legal Name", "legalName"],
-                ["Slogan", "slogan"],
-                ["Contact Email", "email"],
-                ["Telephone", "phone"],
-                ["Street Address", "streetAddress"],
-                ["City", "addressLocality"],
-                ["Country Code", "addressCountry"],
-                ["Area Served", "areaServed"],
-              ].map(([label, field]) => {
-                const key = field as keyof SeoConfig["aeo"]["organization"];
-                return (
-                  <div key={field}>
-                    <label className="adm-text-subtle text-[11px] font-semibold uppercase">
-                      {label}
-                    </label>
-                    <input
-                      type="text"
-                      value={draft.aeo.organization[key]}
-                      onChange={(e) =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          aeo: {
-                            ...prev.aeo,
-                            organization: {
-                              ...prev.aeo.organization,
-                              [key]: e.target.value,
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                {[
+                  ["Brand Name", "name"],
+                  ["Legal Name", "legalName"],
+                  ["Tagline", "slogan"],
+                  ["Contact Email", "email"],
+                  ["Phone Number", "phone"],
+                  ["Street Address", "streetAddress"],
+                  ["City", "addressLocality"],
+                  ["Country Code", "addressCountry"],
+                  ["Service Area", "areaServed"],
+                ].map(([label, field]) => {
+                  const key = field as keyof SeoConfig["aeo"]["organization"];
+                  return (
+                    <div key={field}>
+                      <label className="adm-text-subtle text-xs font-semibold">{label}</label>
+                      <input
+                        type="text"
+                        value={draft.aeo.organization[key]}
+                        onChange={(e) =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            aeo: {
+                              ...prev.aeo,
+                              organization: {
+                                ...prev.aeo.organization,
+                                [key]: e.target.value,
+                              },
                             },
-                          },
-                        }))
-                      }
-                      className="adm-surface-muted mt-1 h-9 w-full rounded-xl border px-3 text-xs"
-                    />
-                  </div>
-                );
-              })}
-            </div>
+                          }))
+                        }
+                        className="adm-surface-muted mt-1 h-9 w-full rounded-xl border px-3 text-xs"
+                      />
+                    </div>
+                  );
+                })}
+              </div>
 
-            <div>
-              <label className="adm-text-subtle text-[11px] font-semibold uppercase">
-                Entity Description
-              </label>
-              <textarea
-                rows={2}
-                value={draft.aeo.organization.description}
-                onChange={(e) =>
+              <div>
+                <label className="adm-text-subtle text-xs font-semibold">About EQ14 Summary</label>
+                <textarea
+                  rows={2}
+                  value={draft.aeo.organization.description}
+                  onChange={(e) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      aeo: {
+                        ...prev.aeo,
+                        organization: {
+                          ...prev.aeo.organization,
+                          description: e.target.value,
+                        },
+                      },
+                    }))
+                  }
+                  className="adm-surface-muted mt-1 w-full rounded-xl border p-3 text-xs"
+                />
+              </div>
+            </section>
+          )}
+
+          {canWrite && (
+            <section className="adm-card space-y-4 rounded-2xl border p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-bold">Page FAQs (Google &amp; AI Answers)</h3>
+                  <p className="adm-text-subtle text-xs">
+                    Questions edited here update both the website FAQ accordions and FAQ structured data.
+                  </p>
+                </div>
+                <div className="flex gap-1.5">
+                  {(
+                    [
+                      ["home", "Home (/)"],
+                      ["training", "Corporate Training"],
+                      ["canvas", "Corporate Canvas"],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setActiveFaqKey(key)}
+                      className={cn(
+                        "cursor-pointer rounded-xl px-3 py-2 text-xs font-semibold",
+                        activeFaqKey === key
+                          ? "adm-pill-active"
+                          : "adm-surface-muted adm-text-muted border"
+                      )}
+                    >
+                      {label} ({draft.aeo.faqs[key].items.length})
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {(() => {
+                const col = draft.aeo.faqs[activeFaqKey];
+                const updateCol = (updater: (c: typeof col) => typeof col) => {
                   setDraft((prev) => ({
                     ...prev,
                     aeo: {
                       ...prev.aeo,
-                      organization: {
-                        ...prev.aeo.organization,
-                        description: e.target.value,
+                      faqs: {
+                        ...prev.aeo.faqs,
+                        [activeFaqKey]: updater(prev.aeo.faqs[activeFaqKey]),
                       },
                     },
-                  }))
-                }
-                className="adm-surface-muted mt-1 w-full rounded-xl border p-3 text-xs"
-              />
-            </div>
-          </section>}
+                  }));
+                };
 
-          {/* AEO FAQPage Editor */}
-          {canWrite && <section className="adm-card space-y-4 rounded-2xl border p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-bold tracking-wider uppercase">
-                  Answer Engine FAQ Blocks (<code className="font-mono">FAQPage</code> JSON-LD + Visible <code className="font-mono">&lt;details&gt;</code>)
-                </h3>
-                <p className="adm-text-subtle text-xs">
-                  Questions saved here automatically update both the visible FAQ accordions and structured JSON-LD for Google AI Overviews, Perplexity &amp; ChatGPT Search.
-                </p>
-              </div>
-              <div className="flex gap-1.5">
-                {(
-                  [
-                    ["home", "Home (/)"],
-                    ["training", "Corporate Training"],
-                    ["canvas", "Corporate Canvas"],
-                  ] as const
-                ).map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setActiveFaqKey(key)}
-                    className={cn(
-                      "cursor-pointer rounded-xl px-3 py-2 text-xs font-semibold",
-                      activeFaqKey === key
-                        ? "adm-pill-active"
-                        : "adm-surface-muted adm-text-muted border"
-                    )}
-                  >
-                    {label} ({draft.aeo.faqs[key].items.length})
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {(() => {
-              const col = draft.aeo.faqs[activeFaqKey];
-              const updateCol = (updater: (c: typeof col) => typeof col) => {
-                setDraft((prev) => ({
-                  ...prev,
-                  aeo: {
-                    ...prev.aeo,
-                    faqs: {
-                      ...prev.aeo.faqs,
-                      [activeFaqKey]: updater(prev.aeo.faqs[activeFaqKey]),
-                    },
-                  },
-                }));
-              };
-
-              return (
-                <div className="space-y-4">
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div>
-                      <label className="adm-text-subtle text-[11px] font-semibold uppercase">
-                        Section Heading
-                      </label>
-                      <input
-                        type="text"
-                        value={col.heading}
-                        onChange={(e) =>
-                          updateCol((c) => ({ ...c, heading: e.target.value }))
-                        }
-                        className="adm-surface-muted mt-1 h-9 w-full rounded-xl border px-3 text-xs"
-                      />
-                    </div>
-                    <div>
-                      <label className="adm-text-subtle text-[11px] font-semibold uppercase">
-                        Section Subheading
-                      </label>
-                      <input
-                        type="text"
-                        value={col.subheading}
-                        onChange={(e) =>
-                          updateCol((c) => ({ ...c, subheading: e.target.value }))
-                        }
-                        className="adm-surface-muted mt-1 h-9 w-full rounded-xl border px-3 text-xs"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="space-y-3">
-                    {col.items.map((faq, idx) => (
-                      <div
-                        key={idx}
-                        className="adm-surface-muted space-y-2.5 rounded-xl border p-4"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-[11px] font-bold">
-                            Q{idx + 1}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateCol((c) => ({
-                                ...c,
-                                items: c.items.filter((_, i) => i !== idx),
-                              }))
-                            }
-                            className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-rose-600 hover:underline"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Remove</span>
-                          </button>
-                        </div>
+                return (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="adm-text-subtle text-xs font-semibold">FAQ Heading</label>
                         <input
                           type="text"
-                          value={faq.question}
+                          value={col.heading}
                           onChange={(e) =>
-                            updateCol((c) => ({
-                              ...c,
-                              items: c.items.map((item, i) =>
-                                i === idx ? { ...item, question: e.target.value } : item
-                              ),
-                            }))
+                            updateCol((c) => ({ ...c, heading: e.target.value }))
                           }
-                          className="adm-card h-9 w-full rounded-lg border px-3 text-xs font-semibold"
-                        />
-                        <textarea
-                          rows={3}
-                          value={faq.answer}
-                          onChange={(e) =>
-                            updateCol((c) => ({
-                              ...c,
-                              items: c.items.map((item, i) =>
-                                i === idx ? { ...item, answer: e.target.value } : item
-                              ),
-                            }))
-                          }
-                          className="adm-card w-full rounded-lg border p-2.5 text-xs"
+                          className="adm-surface-muted mt-1 h-9 w-full rounded-xl border px-3 text-xs"
                         />
                       </div>
-                    ))}
-                  </div>
+                      <div>
+                        <label className="adm-text-subtle text-xs font-semibold">FAQ Subheading</label>
+                        <input
+                          type="text"
+                          value={col.subheading}
+                          onChange={(e) =>
+                            updateCol((c) => ({ ...c, subheading: e.target.value }))
+                          }
+                          className="adm-surface-muted mt-1 h-9 w-full rounded-xl border px-3 text-xs"
+                        />
+                      </div>
+                    </div>
 
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateCol((c) => ({
-                        ...c,
-                        items: [
-                          ...c.items,
-                          {
-                            question: "New question about EQ14?",
-                            answer: "Clear factual answer directly aligned with EQ14 pages.",
-                          },
-                        ],
-                      }))
-                    }
-                    className="adm-surface-muted inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold hover:border-[var(--eq-accent)]"
-                  >
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Add FAQ Question</span>
-                  </button>
-                </div>
-              );
-            })()}
-          </section>}
+                    <div className="space-y-3">
+                      {col.items.map((faq, idx) => (
+                        <div
+                          key={idx}
+                          className="adm-surface-muted space-y-2.5 rounded-xl border p-4"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-xs font-bold">Question {idx + 1}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateCol((c) => ({
+                                  ...c,
+                                  items: c.items.filter((_, i) => i !== idx),
+                                }))
+                              }
+                              className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-rose-600 hover:underline"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Remove</span>
+                            </button>
+                          </div>
+                          <input
+                            type="text"
+                            value={faq.question}
+                            onChange={(e) =>
+                              updateCol((c) => ({
+                                ...c,
+                                items: c.items.map((item, i) =>
+                                  i === idx ? { ...item, question: e.target.value } : item
+                                ),
+                              }))
+                            }
+                            className="adm-card h-9 w-full rounded-lg border px-3 text-xs font-semibold"
+                          />
+                          <textarea
+                            rows={3}
+                            value={faq.answer}
+                            onChange={(e) =>
+                              updateCol((c) => ({
+                                ...c,
+                                items: c.items.map((item, i) =>
+                                  i === idx ? { ...item, answer: e.target.value } : item
+                                ),
+                              }))
+                            }
+                            className="adm-card w-full rounded-lg border p-2.5 text-xs"
+                          />
+                        </div>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateCol((c) => ({
+                          ...c,
+                          items: [
+                            ...c.items,
+                            {
+                              question: "New question about EQ14?",
+                              answer: "Clear factual answer directly aligned with EQ14 pages.",
+                            },
+                          ],
+                        }))
+                      }
+                      className="adm-surface-muted inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold hover:border-[var(--eq-accent)]"
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Add FAQ Question</span>
+                    </button>
+                  </div>
+                );
+              })()}
+            </section>
+          )}
         </div>
       )}
 
-      {/* TAB 4: GEO (llms.txt, AI CRAWLERS & DEPLOY SYNC) */}
+      {/* TAB 4: GEO (AI BOTS & llms.txt) */}
       {activeTab === "geo" && (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          {/* llms.txt Editor */}
           <section className="adm-card space-y-4 rounded-2xl border p-5 lg:col-span-7">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-bold tracking-wider uppercase">
-                  <code className="font-mono">/llms.txt</code> (Generative Engine Optimization)
+                <h3 className="text-sm font-bold">
+                  <code className="font-mono">/llms.txt</code> (AI Search Brief)
                 </h3>
                 <p className="adm-text-subtle text-xs">
-                  Markdown brief read by ChatGPT, Perplexity, Claude &amp; Gemini crawlers.
+                  Summary file read by ChatGPT, Perplexity, Claude, and Gemini when answering user questions.
                 </p>
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -1852,7 +4269,7 @@ export default function SeoAeoGeoPage() {
                     void navigator.clipboard?.writeText(draft.geo.llmsTxt);
                     setStatusBanner({ tone: "info", text: "Copied llms.txt content to clipboard." });
                   }}
-                  className="adm-surface-muted inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold"
+                  className="adm-surface-muted inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold"
                 >
                   <Copy className="h-3 w-3" aria-hidden="true" />
                   <span>Copy</span>
@@ -1870,47 +4287,50 @@ export default function SeoAeoGeoPage() {
                     a.click();
                     URL.revokeObjectURL(url);
                   }}
-                  className="adm-surface-muted inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold"
+                  className="adm-surface-muted inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold"
                 >
                   <Download className="h-3 w-3" aria-hidden="true" />
                   <span>Download</span>
                 </button>
-                {canWrite && <button
-                  type="button"
-                  onClick={() =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      geo: { ...prev.geo, llmsTxt: DEFAULT_LLMS_TXT },
-                    }))
-                  }
-                  className="adm-surface-muted inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold"
-                >
-                  Reset Default
-                </button>}
+                {canWrite && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        geo: { ...prev.geo, llmsTxt: DEFAULT_LLMS_TXT },
+                      }))
+                    }
+                    className="adm-surface-muted inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold"
+                  >
+                    Reset Default
+                  </button>
+                )}
               </div>
             </div>
 
-            {canWrite && <textarea
-              rows={18}
-              value={draft.geo.llmsTxt}
-              onChange={(e) =>
-                setDraft((prev) => ({
-                  ...prev,
-                  geo: { ...prev.geo, llmsTxt: e.target.value },
-                }))
-              }
-              className="adm-surface-muted w-full rounded-xl border p-3.5 font-mono text-xs leading-relaxed"
-            />}
+            {canWrite && (
+              <textarea
+                rows={18}
+                value={draft.geo.llmsTxt}
+                onChange={(e) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    geo: { ...prev.geo, llmsTxt: e.target.value },
+                  }))
+                }
+                className="adm-surface-muted w-full rounded-xl border p-3.5 font-mono text-xs leading-relaxed"
+              />
+            )}
           </section>
 
-          {/* AI Bots & Static Rebuild Hook */}
           <div className="space-y-5 lg:col-span-5">
             <section className="adm-card space-y-3 rounded-2xl border p-5">
-              <h3 className="text-sm font-bold tracking-wider uppercase">
-                AI Crawler Controls (<code className="font-mono">/robots.txt</code>)
+              <h3 className="text-sm font-bold">
+                AI Crawler Permissions (<code className="font-mono">/robots.txt</code>)
               </h3>
               <p className="adm-text-subtle text-xs">
-                Toggle which AI search &amp; LLM bots can cite and index your website.
+                Allow or block specific AI engines from indexing and citing EQ14 pages.
               </p>
 
               <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
@@ -1920,40 +4340,38 @@ export default function SeoAeoGeoPage() {
                     className="adm-surface-muted flex items-center justify-between gap-2 rounded-xl border px-3 py-2"
                   >
                     <span className="font-mono text-xs font-semibold">{bot.userAgent}</span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            geo: {
-                              ...prev.geo,
-                              aiCrawlers: prev.geo.aiCrawlers.map((b) =>
-                                b.userAgent === bot.userAgent ? { ...b, allow: !b.allow } : b
-                              ),
-                            },
-                          }))
-                        }
-                        className={cn(
-                          "inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold",
-                          bot.allow
-                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                            : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
-                        )}
-                      >
-                        {bot.allow ? (
-                          <>
-                            <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                            <span>Allow</span>
-                          </>
-                        ) : (
-                          <>
-                            <PauseCircle className="h-3 w-3" aria-hidden="true" />
-                            <span>Disallow</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          geo: {
+                            ...prev.geo,
+                            aiCrawlers: prev.geo.aiCrawlers.map((b) =>
+                              b.userAgent === bot.userAgent ? { ...b, allow: !b.allow } : b
+                            ),
+                          },
+                        }))
+                      }
+                      className={cn(
+                        "inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg px-2.5 text-xs font-semibold",
+                        bot.allow
+                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                          : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                      )}
+                    >
+                      {bot.allow ? (
+                        <>
+                          <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                          <span>Allowed</span>
+                        </>
+                      ) : (
+                        <>
+                          <PauseCircle className="h-3 w-3" aria-hidden="true" />
+                          <span>Blocked</span>
+                        </>
+                      )}
+                    </button>
                   </div>
                 ))}
               </div>
@@ -1961,7 +4379,7 @@ export default function SeoAeoGeoPage() {
               <div className="flex gap-2 pt-1">
                 <input
                   type="text"
-                  placeholder="Add custom crawler (e.g. YouBot)"
+                  placeholder="Add custom bot (e.g. YouBot)"
                   value={newCrawlerName}
                   onChange={(e) => setNewCrawlerName(e.target.value)}
                   className="adm-surface-muted h-9 flex-1 rounded-xl border px-3 text-xs"
@@ -1971,7 +4389,11 @@ export default function SeoAeoGeoPage() {
                   onClick={() => {
                     const name = newCrawlerName.trim();
                     if (!name) return;
-                    if (draft.geo.aiCrawlers.some((b) => b.userAgent.toLowerCase() === name.toLowerCase())) {
+                    if (
+                      draft.geo.aiCrawlers.some(
+                        (b) => b.userAgent.toLowerCase() === name.toLowerCase()
+                      )
+                    ) {
                       return;
                     }
                     setDraft((prev) => ({
@@ -1985,34 +4407,33 @@ export default function SeoAeoGeoPage() {
                   }}
                   className="adm-btn-primary h-9 cursor-pointer rounded-xl px-3 text-xs font-semibold"
                 >
-                  Add Bot
+                  Add
                 </button>
               </div>
             </section>
 
             <section className="adm-card space-y-3 rounded-2xl border p-5">
               <div className="flex items-center gap-2">
-                <Rocket className="h-4 w-4 text-[var(--eq-accent)]" aria-hidden="true" />
-                <h3 className="text-sm font-bold tracking-wider uppercase">
-                  Live Endpoints &amp; Static Rebuild Sync
-                </h3>
+                <Globe className="h-4 w-4 text-[var(--eq-accent)]" aria-hidden="true" />
+                <h3 className="text-sm font-bold">Live Public Files</h3>
               </div>
               <p className="adm-text-subtle text-xs leading-relaxed">
-                Runtime visitors sync from Google Sheets immediately. To bake updated meta tags &amp; <code className="font-mono">llms.txt</code> directly into static HTML (<code className="font-mono">out/</code>), connect a Netlify/CI Build Hook or run <code className="font-mono">npm run build</code>.
+                All files below update automatically right after you click <strong>Save &amp; Publish</strong>.
               </p>
 
               <div className="space-y-1.5 text-xs">
                 {[
-                  ["Live llms.txt API", `${apiBase}/api/public/llms.txt`],
-                  ["Live robots.txt API", `${apiBase}/api/public/robots.txt`],
-                  ["Live sitemap.xml API", `${apiBase}/api/public/sitemap.xml`],
+                  ["Website /llms.txt", `${PUBLIC_SITE_ORIGIN}/llms.txt`],
+                  ["Website /robots.txt", `${PUBLIC_SITE_ORIGIN}/robots.txt`],
+                  ["Website /sitemap.xml", `${PUBLIC_SITE_ORIGIN}/sitemap.xml`],
+                  ["Backend API /seo-export", `${apiBase}/api/public/seo-export`],
                 ].map(([label, url]) => (
                   <a
                     key={label}
                     href={url}
                     target="_blank"
                     rel="noreferrer"
-                    className="adm-surface-muted flex items-center justify-between rounded-xl border px-3 py-2 font-mono text-[11px] hover:border-[var(--eq-accent)]"
+                    className="adm-surface-muted flex items-center justify-between rounded-xl border px-3 py-2 font-mono text-xs hover:border-[var(--eq-accent)]"
                   >
                     <span>{label}</span>
                     <ExternalLink className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />
@@ -2020,34 +4441,47 @@ export default function SeoAeoGeoPage() {
                 ))}
               </div>
 
-              <div>
-                <label htmlFor="rebuild-hook" className="adm-text-subtle text-[11px] font-semibold uppercase">
-                  Static Deploy Build Hook URL (Optional HTTPS)
-                </label>
-                <input
-                  id="rebuild-hook"
-                  type="url"
-                  placeholder="https://api.netlify.com/build_hooks/..."
-                  value={draft.geo.rebuildWebhookUrl}
-                  onChange={(e) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      geo: { ...prev.geo, rebuildWebhookUrl: e.target.value },
-                    }))
-                  }
-                  className="adm-surface-muted mt-1 h-9 w-full rounded-xl border px-3 font-mono text-xs"
-                />
-              </div>
+              <div className="border-t border-[var(--eq-border)] pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAdvancedHook((v) => !v)}
+                  className="adm-text-subtle flex w-full cursor-pointer items-center justify-between py-1 text-xs font-semibold hover:text-[var(--eq-accent)]"
+                >
+                  <span>Optional: Deploy Rebuild Hook</span>
+                  {showAdvancedHook ? (
+                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                </button>
 
-              <button
-                type="button"
-                disabled={!draft.geo.rebuildWebhookUrl}
-                onClick={() => void handleTriggerRebuild()}
-                className="adm-surface-muted inline-flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border text-xs font-semibold hover:border-[var(--eq-accent)] disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <FileCode2 className="h-4 w-4" aria-hidden="true" />
-                <span>Trigger Static Frontend Rebuild</span>
-              </button>
+                {showAdvancedHook && (
+                  <div className="mt-2 space-y-2.5">
+                    <input
+                      id="rebuild-hook"
+                      type="url"
+                      placeholder="https://api.vercel.com/v1/integrations/deploy/..."
+                      value={draft.geo.rebuildWebhookUrl}
+                      onChange={(e) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          geo: { ...prev.geo, rebuildWebhookUrl: e.target.value },
+                        }))
+                      }
+                      className="adm-surface-muted h-9 w-full rounded-xl border px-3 font-mono text-xs"
+                    />
+                    <button
+                      type="button"
+                      disabled={!draft.geo.rebuildWebhookUrl}
+                      onClick={() => void handleTriggerRebuild()}
+                      className="adm-surface-muted inline-flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border text-xs font-semibold hover:border-[var(--eq-accent)] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <Rocket className="h-4 w-4" aria-hidden="true" />
+                      <span>Trigger Deploy Hook</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             </section>
           </div>
         </div>

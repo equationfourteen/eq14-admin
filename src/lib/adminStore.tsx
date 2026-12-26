@@ -33,8 +33,18 @@ import { userHasPermission } from "@/lib/permissions";
 
 const AUTH_TOKEN_KEY = "eq14_admin_jwt_v1";
 
+const PRODUCTION_API_URL = "https://eq14-backend.onrender.com";
+
 export function getApiBaseUrl(): string {
-  return (process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000").replace(/\/+$/, "");
+  const explicit = process.env.NEXT_PUBLIC_API_URL?.trim();
+  if (explicit) return explicit.replace(/\/+$/, "");
+  if (
+    typeof window !== "undefined" &&
+    !/^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)
+  ) {
+    return PRODUCTION_API_URL;
+  }
+  return "http://localhost:4000";
 }
 
 export function resolveMediaUrl(url: string): string {
@@ -402,36 +412,111 @@ export const adminActions = {
     });
   },
 
-  addDocsItem(item: Omit<DocsItem, "id" | "createdAt" | "updatedAt">) {
-    void syncMutation("/api/admin/docs", {
-      method: "POST",
-      body: JSON.stringify(item),
-    });
+  async addDocsItem(
+    item: Omit<DocsItem, "id" | "createdAt" | "updatedAt">
+  ): Promise<{ ok: boolean; doc?: DocsItem; error?: string }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/docs`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify(item),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        id?: string;
+        slug?: string;
+        doc?: DocsItem;
+        error?: string;
+      };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Publish failed (HTTP ${res.status})` };
+      }
+      const createdDoc: DocsItem = json.doc ?? {
+        ...item,
+        id: json.id || `doc-${Date.now().toString().slice(-5)}`,
+        slug: json.slug || item.slug,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      const state = readState();
+      writeState({
+        ...state,
+        docs: [createdDoc, ...state.docs],
+        lastSyncedAt: new Date().toISOString(),
+      });
+      return { ok: true, doc: createdDoc };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
   },
 
-  updateDocsItem(id: string, patch: Partial<Omit<DocsItem, "id" | "createdAt" | "updatedAt">>) {
-    const state = readState();
-    writeState({
-      ...state,
-      docs: state.docs.map((item) =>
-        item.id === id ? { ...item, ...patch } : item
-      ),
-    });
-    void syncMutation(`/api/admin/docs/${encodeURIComponent(id)}`, {
-      method: "PATCH",
-      body: JSON.stringify(patch),
-    });
+  async updateDocsItem(
+    id: string,
+    patch: Partial<Omit<DocsItem, "id" | "createdAt" | "updatedAt">>
+  ): Promise<{ ok: boolean; doc?: DocsItem; error?: string }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/docs/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: authHeaders(),
+        body: JSON.stringify(patch),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        doc?: DocsItem;
+        error?: string;
+      };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Update failed (HTTP ${res.status})` };
+      }
+      const state = readState();
+      writeState({
+        ...state,
+        docs: state.docs.map((item) =>
+          item.id === id ? (json.doc ?? { ...item, ...patch, updatedAt: new Date().toISOString() }) : item
+        ),
+        lastSyncedAt: new Date().toISOString(),
+      });
+      return { ok: true, doc: json.doc };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
   },
 
-  deleteDocsItem(id: string) {
-    const state = readState();
-    writeState({
-      ...state,
-      docs: state.docs.filter((item) => item.id !== id),
-    });
-    void syncMutation(`/api/admin/docs/${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    });
+  async deleteDocsItem(id: string): Promise<{ ok: boolean; error?: string }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/docs/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        headers: authHeaders(),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+      };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Delete failed (HTTP ${res.status})` };
+      }
+      const state = readState();
+      writeState({
+        ...state,
+        docs: state.docs.filter((item) => item.id !== id),
+        lastSyncedAt: new Date().toISOString(),
+      });
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
   },
 
   async uploadDocsMedia(payload: {
@@ -691,6 +776,48 @@ export const adminActions = {
         lastSyncedAt: new Date().toISOString(),
       });
       return { ok: true, importedCount: json.importedCount ?? 0 };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async syncGa4Api(
+    propertyId: string,
+    measurementId?: string,
+    accessToken?: string,
+    days = 28
+  ): Promise<{ ok: boolean; error?: string }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/seo/ga4-sync`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({
+          propertyId,
+          measurementId: measurementId || undefined,
+          accessToken: accessToken || undefined,
+          days,
+        }),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        seoConfig?: SeoConfig;
+        insights?: SeoInsightsSummary;
+      };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      writeState({
+        ...readState(),
+        seoConfig: json.seoConfig ?? readState().seoConfig,
+        seoInsights: json.insights ?? readState().seoInsights,
+        lastSyncedAt: new Date().toISOString(),
+      });
+      return { ok: true };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : "Network error." };
     }

@@ -82,7 +82,12 @@ export function looksLikeMediaUrl(value: unknown): boolean {
   if (typeof value !== "string") return false;
   const trimmed = value.trim();
   if (!trimmed) return false;
-  if (trimmed.startsWith("data:image/") || trimmed.startsWith("data:video/")) return true;
+  if (
+    trimmed.startsWith("blob:") ||
+    trimmed.startsWith("data:image/") ||
+    trimmed.startsWith("data:video/")
+  )
+    return true;
   if (trimmed.includes("/api/public/media/")) return true;
   return MEDIA_URL_PATTERN.test(trimmed);
 }

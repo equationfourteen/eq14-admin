@@ -818,3 +818,186 @@ html[data-theme="dark"] :focus-visible {
 .eq-anim-content-exit {
   animation: eq-content-fade-out 0.28s ease-out forwards;
 }
+
+/* MS Word-style WYSIWYG Paper Typography & Positioned Images */
+.msword-canvas {
+  color: #1e293b;
+  font-size: 15.5px;
+  line-height: 1.75;
+  outline: none;
+}
+
+.msword-canvas::after {
+  content: "";
+  display: block;
+  clear: both;
+}
+
+.msword-canvas h1 {
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.25;
+  margin: 1rem 0;
+  color: #0f172a;
+}
+
+.msword-canvas h2 {
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.3;
+  margin: 1rem 0;
+  padding-bottom: 0.3rem;
+  border-bottom: 1px solid #e2e8f0;
+  color: #0f172a;
+}
+
+.msword-canvas h3 {
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.35;
+  margin: 1rem 0;
+  color: #0f172a;
+}
+
+.msword-canvas p {
+  margin: 1rem 0;
+}
+
+.msword-canvas ul {
+  list-style: disc;
+  list-style-position: inside;
+  margin: 1rem 0;
+  padding-left: 0.5rem;
+}
+
+.msword-canvas ol {
+  list-style: decimal;
+  list-style-position: inside;
+  margin: 1rem 0;
+  padding-left: 0.5rem;
+}
+
+.msword-canvas li {
+  margin: 0.35rem 0;
+}
+
+.msword-canvas blockquote {
+  clear: both;
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  border-left: 4px solid #0369a1;
+  background: #f8fafc;
+  border-radius: 0 0.5rem 0.5rem 0;
+  color: #334155;
+  font-style: italic;
+}
+
+.msword-canvas a {
+  color: #0369a1;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.msword-canvas hr {
+  clear: both;
+  border: 0;
+  border-top: 1px solid #cbd5e1;
+  margin: 1rem 0;
+}
+
+.msword-canvas figure {
+  position: relative;
+  max-width: 100%;
+  margin: 1rem 0;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  overflow: hidden;
+  background: #f8fafc;
+  cursor: grab;
+  transition: box-shadow 0.15s ease, outline-color 0.15s ease;
+}
+
+.msword-canvas figure:active {
+  cursor: grabbing;
+}
+
+.msword-canvas figure[data-eq-upload-id]::after {
+  content: "Syncing to Drive...";
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 9999px;
+  background: rgba(24, 90, 189, 0.9);
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 600;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.25);
+}
+
+.msword-canvas figure.eq-img-selected {
+  outline: 2px solid #0369a1;
+  box-shadow: 0 8px 24px rgba(3, 105, 161, 0.16);
+}
+
+.msword-canvas figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+  user-select: none;
+}
+
+.msword-canvas figure figcaption {
+  padding: 0.45rem 0.75rem;
+  font-size: 0.78rem;
+  color: #64748b;
+  border-top: 1px solid #e2e8f0;
+  background: #ffffff;
+}
+
+.msword-canvas figure[data-align="center"] {
+  margin-left: auto;
+  margin-right: auto;
+  clear: both;
+}
+
+.msword-canvas figure[data-align="full"] {
+  width: 100% !important;
+  clear: both;
+}
+
+.msword-canvas figure[data-align="left"] {
+  float: left;
+  margin: 0.5rem 1.25rem 1rem 0;
+}
+
+.msword-canvas figure[data-align="right"] {
+  float: right;
+  margin: 0.5rem 0 1rem 1.25rem;
+}
+
+.msword-canvas figure[data-width="35"] {
+  width: 35%;
+}
+
+.msword-canvas figure[data-width="60"] {
+  width: 60%;
+}
+
+.msword-canvas figure[data-width="100"] {
+  width: 100%;
+}
+
+@media (max-width: 640px) {
+  .msword-canvas figure,
+  .msword-canvas figure[data-align="left"],
+  .msword-canvas figure[data-align="right"],
+  .msword-canvas figure[data-width="35"],
+  .msword-canvas figure[data-width="60"] {
+    float: none !important;
+    width: 100% !important;
+    margin: 0.9rem 0 !important;
+  }
+}

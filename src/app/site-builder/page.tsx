@@ -154,6 +154,31 @@ function isMediaEntry(item: SiteBuilderValue): boolean {
   return false;
 }
 
+const SB_MEDIA_RESOLVED_EVENT = "eq14-sb-media-resolved";
+
+function replaceMediaUrlDeep(
+  node: SiteBuilderValue,
+  fromUrl: string,
+  toUrl: string
+): SiteBuilderValue {
+  if (typeof node === "string") {
+    if (node === fromUrl) return toUrl;
+    if (node.startsWith(`${fromUrl}|`)) return `${toUrl}${node.slice(fromUrl.length)}`;
+    return node;
+  }
+  if (Array.isArray(node)) {
+    return node.map((item) => replaceMediaUrlDeep(item, fromUrl, toUrl));
+  }
+  if (node && typeof node === "object") {
+    const out: Record<string, SiteBuilderValue> = {};
+    for (const [k, v] of Object.entries(node)) {
+      out[k] = replaceMediaUrlDeep(v, fromUrl, toUrl);
+    }
+    return out;
+  }
+  return node;
+}
+
 function appendImageSlide(current: SiteBuilderValue | undefined, nextUrl: string): SiteBuilderValue {
   const existing = (Array.isArray(current) ? current : [current])
     .map(toEditableSlide)
@@ -976,6 +1001,7 @@ function ImageValueEditor({
   highlight = "",
 }: Omit<EditorProps, "depth"> & { fieldId?: string; highlight?: string }) {
   const [busy, setBusy] = useState(false);
+  const [syncingCount, setSyncingCount] = useState(0);
   const [error, setError] = useState("");
   const slides = normalizeImageSlides(value);
   const firstValue = slides[0]?.url ?? "";
@@ -996,55 +1022,82 @@ function ImageValueEditor({
     onChange(path, nextSlides.map(serializeSlide));
   };
 
-  const handleUploadSingle = async (file: File | undefined, targetIndex = 0) => {
-    if (!file) return;
-    setBusy(true);
-    setError("");
-    try {
-      const result = await adminActions.uploadSiteBuilderMedia(file);
-      if (!result.ok || !result.mediaUrl) {
-        setError(result.error || "Upload failed");
-        onNotice(result.error || "Upload failed");
-        return;
-      }
-      if (isVideo) {
-        onChange(path, result.mediaUrl);
-        return;
-      }
-      const next = [...slides];
-      next[targetIndex] = { ...next[targetIndex], url: result.mediaUrl };
-      commitSlides(next);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleUploadMultiple = async (fileList: FileList | null) => {
-    if (!fileList || fileList.length === 0) return;
-    setBusy(true);
-    setError("");
-    try {
-      const uploadedSlides: EditableSlide[] = [];
-      for (const file of Array.from(fileList)) {
+  const enqueueSiteBuilderImage = (file: File, blobUrl: string) => {
+    setSyncingCount((c) => c + 1);
+    void (async () => {
+      try {
         const result = await adminActions.uploadSiteBuilderMedia(file);
         if (!result.ok || !result.mediaUrl) {
           setError(result.error || `Upload failed for ${file.name}`);
           onNotice(result.error || `Upload failed for ${file.name}`);
-          continue;
+          window.dispatchEvent(
+            new CustomEvent(SB_MEDIA_RESOLVED_EVENT, {
+              detail: { blobUrl, finalUrl: "" },
+            })
+          );
+          return;
         }
-        uploadedSlides.push({ url: result.mediaUrl, title: "", tag: "" });
-      }
-      if (uploadedSlides.length > 0) {
-        const base = slides.filter((s) => s.url.trim());
-        commitSlides([...base, ...uploadedSlides]);
-        onNotice(
-          uploadedSlides.length === 1
-            ? "Added 1 photo slide."
-            : `Added ${uploadedSlides.length} photo slides.`
+        window.dispatchEvent(
+          new CustomEvent(SB_MEDIA_RESOLVED_EVENT, {
+            detail: { blobUrl, finalUrl: result.mediaUrl },
+          })
         );
+      } finally {
+        setSyncingCount((c) => Math.max(0, c - 1));
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 3000);
       }
-    } finally {
-      setBusy(false);
+    })();
+  };
+
+  const handleUploadSingle = async (file: File | undefined, targetIndex = 0) => {
+    if (!file) return;
+    setError("");
+    if (isVideo) {
+      setBusy(true);
+      try {
+        const result = await adminActions.uploadSiteBuilderMedia(file);
+        if (!result.ok || !result.mediaUrl) {
+          setError(result.error || "Upload failed");
+          onNotice(result.error || "Upload failed");
+          return;
+        }
+        onChange(path, result.mediaUrl);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
+    const blobUrl = URL.createObjectURL(file);
+    const next = [...slides];
+    next[targetIndex] = { ...next[targetIndex], url: blobUrl };
+    commitSlides(next);
+    enqueueSiteBuilderImage(file, blobUrl);
+  };
+
+  const handleUploadMultiple = (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    setError("");
+    const files = Array.from(fileList);
+    const optimisticSlides: EditableSlide[] = [];
+    const jobs: Array<{ file: File; blobUrl: string }> = [];
+
+    for (const file of files) {
+      const blobUrl = URL.createObjectURL(file);
+      optimisticSlides.push({ url: blobUrl, title: "", tag: "" });
+      jobs.push({ file, blobUrl });
+    }
+
+    const base = slides.filter((s) => s.url.trim());
+    commitSlides([...base, ...optimisticSlides]);
+    onNotice(
+      optimisticSlides.length === 1
+        ? "Added 1 photo slide (syncing to Google Drive in background)."
+        : `Added ${optimisticSlides.length} photo slides (syncing to Google Drive in background).`
+    );
+
+    for (const job of jobs) {
+      enqueueSiteBuilderImage(job.file, job.blobUrl);
     }
   };
 
@@ -1242,23 +1295,26 @@ function ImageValueEditor({
         ))}
       </div>
 
+      {syncingCount > 0 && (
+        <div className="flex items-center gap-2 rounded-lg border border-sky-300 bg-sky-50 px-2.5 py-1 text-[11px] font-medium text-sky-800 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-200">
+          <Loader2 className="h-3 w-3 animate-spin" />
+          <span>Syncing {syncingCount} photo(s) to Google Drive in background...</span>
+        </div>
+      )}
+
       {canWrite && (
         <div className="flex flex-wrap items-center gap-2">
-          <label
-            className={`eq-btn-secondary inline-flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs ${
-              busy ? "pointer-events-none opacity-50" : ""
-            }`}
-          >
-            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+          <label className="eq-btn-secondary inline-flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs">
+            <Upload className="h-3.5 w-3.5" />
             Upload photo(s)
             <input
               type="file"
               hidden
               multiple
               accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
-              disabled={!canWrite || busy}
+              disabled={!canWrite}
               onChange={(event) => {
-                void handleUploadMultiple(event.target.files);
+                handleUploadMultiple(event.target.files);
                 event.target.value = "";
               }}
             />
@@ -1627,6 +1683,7 @@ export default function SiteBuilderPage() {
     buildInitialConfig(siteBuilder as SiteBuilderConfig)
   );
   const [snapshot, setSnapshot] = useState(siteBuilder);
+  const [isDirty, setIsDirty] = useState(false);
   const [activeSection, setActiveSection] = useState("images");
   const [query, setQuery] = useState("");
   const [focusPath, setFocusPath] = useState<{ path: string; token: number } | null>(null);
@@ -1677,8 +1734,14 @@ export default function SiteBuilderPage() {
 
   if (snapshot !== siteBuilder) {
     setSnapshot(siteBuilder);
-    setDraft(buildInitialConfig(siteBuilder as SiteBuilderConfig));
+    if (!isDirty) {
+      setDraft(buildInitialConfig(siteBuilder as SiteBuilderConfig));
+    }
   }
+
+  useEffect(() => {
+    void adminActions.refresh(true);
+  }, []);
 
   useEffect(() => {
     if (!canReadSettings) return;
@@ -1693,6 +1756,18 @@ export default function SiteBuilderPage() {
       active = false;
     };
   }, [canReadSettings]);
+
+  useEffect(() => {
+    const onResolved = (event: Event) => {
+      const detail = (event as CustomEvent<{ blobUrl?: string; finalUrl?: string }>).detail;
+      if (!detail?.blobUrl) return;
+      const fromUrl = detail.blobUrl;
+      const toUrl = detail.finalUrl || "";
+      setDraft((prev) => replaceMediaUrlDeep(prev, fromUrl, toUrl) as SiteBuilderConfig);
+    };
+    window.addEventListener(SB_MEDIA_RESOLVED_EVENT, onResolved);
+    return () => window.removeEventListener(SB_MEDIA_RESOLVED_EVENT, onResolved);
+  }, []);
 
   useEffect(() => {
     const win = iframeRef.current?.contentWindow;
@@ -1809,6 +1884,7 @@ export default function SiteBuilderPage() {
     : visibleSections[0] ?? "images";
 
   const handleChange = (path: Path, value: SiteBuilderValue) => {
+    setIsDirty(true);
     setLastEdit({
       path: path.map(String).join("."),
       previousValue: getAtPath(draft, path) ?? "",
@@ -1817,6 +1893,10 @@ export default function SiteBuilderPage() {
   };
 
   const handleSave = async () => {
+    if (JSON.stringify(draft).includes("blob:")) {
+      setNotice("Background Google Drive image upload is still finishing — please wait 2 seconds and click Save again.");
+      return;
+    }
     setBusy(true);
     setNotice("");
     try {
@@ -1825,21 +1905,22 @@ export default function SiteBuilderPage() {
         setNotice(result.error || "Save failed.");
         return;
       }
+      setIsDirty(false);
       const webhook =
         (typeof draft.rebuildWebhookUrl === "string" && draft.rebuildWebhookUrl.trim()) ||
         seoConfig?.geo?.rebuildWebhookUrl?.trim() ||
         "";
       if (!webhook) {
         setNotice(
-          "Published to Google Sheets. No rebuild webhook is configured, so the live site is unchanged - add a deploy hook URL in SEO / GEO settings."
+          "Saved & published to Google Sheets. The live website automatically loads your changes."
         );
         return;
       }
       const rebuild = await adminActions.triggerSiteBuilderRebuild();
       setNotice(
         rebuild.ok
-          ? "Published. Frontend rebuild triggered - the live site updates in 1-2 minutes."
-          : `Published to Google Sheets. ${rebuild.error || "Use Rebuild frontend to update the live site."}`
+          ? "Published to Google Sheets and triggered frontend static rebuild."
+          : `Published to Google Sheets (live now). ${rebuild.error || ""}`
       );
     } finally {
       setBusy(false);
@@ -1929,6 +2010,7 @@ export default function SiteBuilderPage() {
           skipped += 1;
         }
       }
+      setIsDirty(true);
       setDraft(next);
       setNotice(
         `Imported ${applied} changed field(s)${skipped ? `, skipped ${skipped} unknown path(s)` : ""}. Review, then Save & publish.`
@@ -2006,17 +2088,6 @@ export default function SiteBuilderPage() {
           <button type="button" onClick={() => setNotice("")} className="text-xs opacity-60">
             Dismiss
           </button>
-        </div>
-      )}
-
-      {!(
-        (typeof draft.rebuildWebhookUrl === "string" && draft.rebuildWebhookUrl.trim()) ||
-        seoConfig?.geo?.rebuildWebhookUrl?.trim()
-      ) && (
-        <div className="eq-card border-amber-500/30 bg-amber-500/10 p-3 text-xs leading-relaxed">
-          <strong>Live site won&apos;t update yet:</strong> no rebuild webhook is configured, so
-          Save &amp; publish only writes to Google Sheets. Add a Vercel Deploy Hook URL in the
-          rebuild webhook field below (or in SEO / GEO settings) to rebuild the site automatically.
         </div>
       )}
 
@@ -2125,15 +2196,18 @@ export default function SiteBuilderPage() {
                   busy={busy}
                   mediaFiles={mediaFiles}
                   onChangePath={handleChange}
-                  onDeleteItem={(arrPath, idx) =>
-                    setDraft((prev) => deleteArrayItemAtPath(prev, arrPath, idx))
-                  }
-                  onMoveItem={(arrPath, idx, delta) =>
-                    setDraft((prev) => moveArrayItemAtPath(prev, arrPath, idx, delta))
-                  }
-                  onAddItemAfter={(arrPath, idx) =>
-                    setDraft((prev) => addArrayItemAfterPath(prev, arrPath, idx))
-                  }
+                  onDeleteItem={(arrPath, idx) => {
+                    setIsDirty(true);
+                    setDraft((prev) => deleteArrayItemAtPath(prev, arrPath, idx));
+                  }}
+                  onMoveItem={(arrPath, idx, delta) => {
+                    setIsDirty(true);
+                    setDraft((prev) => moveArrayItemAtPath(prev, arrPath, idx, delta));
+                  }}
+                  onAddItemAfter={(arrPath, idx) => {
+                    setIsDirty(true);
+                    setDraft((prev) => addArrayItemAfterPath(prev, arrPath, idx));
+                  }}
                   onClearSelection={() => setSelectedTarget(null)}
                   onJumpToSection={(section, path) => {
                     setActiveSection(section);

@@ -352,7 +352,13 @@ export const DEFAULT_SEO_CONFIG: SeoConfig = {
   },
   gscConfig: {
     connected: false,
-    siteUrl: "https://equation14.com/",
+    siteUrl: "sc-domain:equation14.com",
+    lastSyncedAt: "",
+  },
+  ga4Config: {
+    connected: false,
+    propertyId: "",
+    measurementId: "G-3V20G0TXMF",
     lastSyncedAt: "",
   },
 };
@@ -363,4 +369,6 @@ export const DEFAULT_SEO_INSIGHTS: SeoInsightsSummary = {
   pagePerformance: [],
   capturedQueries: [],
   totalTrackedSessions: 0,
+  ga4Insights: null,
+  gscInsights: null,
 };
