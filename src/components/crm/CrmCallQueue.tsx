@@ -401,9 +401,20 @@ export function CrmCallQueue({
               <p className="adm-text-muted text-[10.5px] font-semibold uppercase">
                 Current Notes / Details
               </p>
-              <p className="mt-1 leading-relaxed">
+              <p className="mt-1 leading-relaxed font-medium">
                 {currentLead.notes || "No prior note recorded yet."}
               </p>
+              {(() => {
+                const prevWritten = (currentLead.noteHistory || [])
+                  .map((h) => String(h.note || "").trim())
+                  .filter((n) => n && n !== String(currentLead.notes || "").trim());
+                if (prevWritten.length === 0) return null;
+                return (
+                  <p className="adm-text-subtle mt-1 text-[11px]">
+                    Previous: {prevWritten[0]}
+                  </p>
+                );
+              })()}
             </div>
           </div>
 

@@ -822,7 +822,10 @@ export default function CrmPage() {
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
-              onClick={() => setViewTab("queue")}
+              onClick={() => {
+                setViewTab("queue");
+                void adminActions.refresh(true);
+              }}
               className={cn(
                 "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition-all",
                 activeViewTab === "queue"
@@ -835,7 +838,10 @@ export default function CrmPage() {
             </button>
             <button
               type="button"
-              onClick={() => setViewTab("leads")}
+              onClick={() => {
+                setViewTab("leads");
+                void adminActions.refresh(true);
+              }}
               className={cn(
                 "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition-all",
                 activeViewTab === "leads"
@@ -849,7 +855,10 @@ export default function CrmPage() {
             {isSuperAdmin && (
               <button
                 type="button"
-                onClick={() => setViewTab("activity")}
+                onClick={() => {
+                  setViewTab("activity");
+                  void adminActions.refresh(true);
+                }}
                 className={cn(
                   "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition-all",
                   activeViewTab === "activity"
@@ -1161,11 +1170,22 @@ export default function CrmPage() {
                             </p>
                           </td>
                           <td className="max-w-xs px-4 py-3.5 align-top">
-                            <p className="line-clamp-2 text-xs leading-relaxed">
+                            <p className="line-clamp-2 text-xs leading-relaxed font-medium">
                               {item.notes || "No note written yet"}
                             </p>
+                            {(() => {
+                              const prevNotes = (item.noteHistory || [])
+                                .map((h) => String(h.note || "").trim())
+                                .filter((n) => n && n !== String(item.notes || "").trim());
+                              if (prevNotes.length === 0) return null;
+                              return (
+                                <p className="adm-text-subtle mt-0.5 line-clamp-1 text-[10.5px]">
+                                  Prev: {prevNotes[0]}
+                                </p>
+                              );
+                            })()}
                             <span className="adm-text-muted mt-0.5 block text-[10.5px]">
-                              {item.noteHistory?.length || 1} timeline event
+                              {item.noteHistory?.length || 1} update
                               {(item.noteHistory?.length || 1) === 1 ? "" : "s"} · {item.source}
                             </span>
                           </td>
@@ -1766,12 +1786,36 @@ export default function CrmPage() {
                   </p>
                 </div>
               </div>
-            ) : selected.notes ? (
-              <div className="adm-surface-muted rounded-xl border p-3.5 text-xs">
-                <p className="adm-text-muted text-[10.5px] font-semibold uppercase">Latest Notes</p>
-                <p className="mt-1 leading-relaxed">{selected.notes}</p>
-              </div>
-            ) : null}
+            ) : (() => {
+              const writtenNotes = (selected.noteHistory || []).filter(
+                (h) => String(h.note || "").trim().length > 0
+              );
+              if (writtenNotes.length === 0 && !selected.notes) return null;
+              return (
+                <div className="adm-surface-muted space-y-2 rounded-xl border p-3.5 text-xs">
+                  <p className="adm-text-muted text-[10.5px] font-semibold uppercase">
+                    Lead Notes ({writtenNotes.length || 1})
+                  </p>
+                  {writtenNotes.length === 0 ? (
+                    <p className="leading-relaxed">{selected.notes}</p>
+                  ) : (
+                    <ul className="space-y-1.5">
+                      {writtenNotes.slice(0, 8).map((h) => (
+                        <li
+                          key={h.id}
+                          className="flex items-start justify-between gap-2 border-b border-[var(--eq-border)] pb-1.5 last:border-b-0 last:pb-0"
+                        >
+                          <span className="leading-relaxed">{h.note}</span>
+                          <span className="font-mono-num adm-text-subtle shrink-0 text-[10px]">
+                            {formatShortDate(h.createdAt)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Lead Fields Form */}
             {canWrite ? (

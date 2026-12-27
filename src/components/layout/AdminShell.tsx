@@ -241,9 +241,32 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   };
 
   useEffect(() => {
-    if (isSignedIn) {
-      void adminActions.refresh();
-    }
+    if (!isSignedIn) return;
+    void adminActions.refresh();
+
+    let lastAutoRefreshAt = Date.now();
+    const refreshIfStale = () => {
+      if (document.visibilityState !== "visible") return;
+      const now = Date.now();
+      if (now - lastAutoRefreshAt < 8000) return;
+      lastAutoRefreshAt = now;
+      void adminActions.refresh(true);
+    };
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        lastAutoRefreshAt = Date.now();
+        void adminActions.refresh(true);
+      }
+    }, 25_000);
+
+    window.addEventListener("focus", refreshIfStale);
+    document.addEventListener("visibilitychange", refreshIfStale);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", refreshIfStale);
+      document.removeEventListener("visibilitychange", refreshIfStale);
+    };
   }, [isSignedIn]);
 
   // Track active admin time in the Google Sheet. A shared localStorage marker
