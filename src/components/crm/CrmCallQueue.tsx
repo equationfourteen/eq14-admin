@@ -10,7 +10,6 @@ import {
   Mail,
   MessageSquarePlus,
   Phone,
-  SkipForward,
   Sparkles,
 } from "lucide-react";
 import { adminActions } from "@/lib/adminStore";
@@ -282,8 +281,8 @@ export function CrmCallQueue({
             onClick={() => selectLeadAtIndex(currentIndex + 1)}
             className="adm-surface-muted inline-flex h-9 cursor-pointer items-center gap-1 rounded-xl border px-3 text-xs font-semibold disabled:opacity-45"
           >
-            <span>Skip / Next</span>
-            <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Next</span>
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -490,37 +489,25 @@ export function CrmCallQueue({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--eq-border)] pt-4">
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--eq-border)] pt-4">
               <button
                 type="button"
-                disabled={saving}
-                onClick={() => selectLeadAtIndex(currentIndex + 1)}
-                className="adm-surface-muted inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border px-4 text-xs font-semibold disabled:opacity-50"
+                disabled={!canCallAction || saving}
+                onClick={() => void handleSaveCall(false)}
+                className="adm-surface-muted inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border px-4 text-xs font-semibold hover:border-[var(--eq-accent)] disabled:opacity-50"
               >
-                <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Skip Lead</span>
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                <span>{saving ? "Saving..." : "Save Current"}</span>
               </button>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={!canCallAction || saving}
-                  onClick={() => void handleSaveCall(false)}
-                  className="adm-surface-muted inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border px-4 text-xs font-semibold hover:border-[var(--eq-accent)] disabled:opacity-50"
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
-                  <span>{saving ? "Saving..." : "Save Current"}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={!canCallAction || saving}
-                  onClick={() => void handleSaveCall(true)}
-                  className="adm-btn-primary inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl px-5 text-xs font-semibold disabled:opacity-50"
-                >
-                  <span>{saving ? "Saving..." : "Save & Next Lead"}</span>
-                  <ArrowRight className="h-4 w-4 text-[var(--eq-gold)]" aria-hidden="true" />
-                </button>
-              </div>
+              <button
+                type="button"
+                disabled={!canCallAction || saving}
+                onClick={() => void handleSaveCall(true)}
+                className="adm-btn-primary inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl px-5 text-xs font-semibold disabled:opacity-50"
+              >
+                <span>{saving ? "Saving..." : "Save & Next Lead"}</span>
+                <ArrowRight className="h-4 w-4 text-[var(--eq-gold)]" aria-hidden="true" />
+              </button>
             </div>
           </div>
         </div>

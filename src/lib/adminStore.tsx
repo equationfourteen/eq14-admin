@@ -576,7 +576,14 @@ export const adminActions = {
         writeState(prevState);
         return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
       }
-      await adminActions.refresh();
+      if (json.lead) {
+        const currState = readState();
+        writeState({
+          ...currState,
+          crmLeads: currState.crmLeads.map((l) => (l.id === id ? json.lead! : l)),
+        });
+      }
+      await adminActions.refresh(true);
       return { ok: true, lead: json.lead };
     } catch (error) {
       writeState(prevState);
@@ -624,7 +631,14 @@ export const adminActions = {
         writeState(prevState);
         return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
       }
-      await adminActions.refresh();
+      if (json.lead) {
+        const currState = readState();
+        writeState({
+          ...currState,
+          crmLeads: currState.crmLeads.map((l) => (l.id === id ? json.lead! : l)),
+        });
+      }
+      await adminActions.refresh(true);
       return { ok: true, lead: json.lead };
     } catch (error) {
       writeState(prevState);

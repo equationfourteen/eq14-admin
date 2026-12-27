@@ -170,6 +170,7 @@ export default function CrmPage() {
   const [newNoteInput, setNewNoteInput] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
   const [savingCallId, setSavingCallId] = useState<string | null>(null);
+  const [savingStatusId, setSavingStatusId] = useState<string | null>(null);
   const [savingNote, setSavingNote] = useState(false);
 
   const [updatingAccessUserId, setUpdatingAccessUserId] = useState<string | null>(null);
@@ -520,6 +521,36 @@ export default function CrmPage() {
     });
   };
 
+  const handleQuickStatusChange = async (
+    item: CrmLeadRecord,
+    nextStatus: CrmStatus
+  ) => {
+    if (!canCallAction) return;
+    setSavingStatusId(item.id);
+    setBanner(null);
+    const res = canWrite
+      ? await adminActions.updateCrmLead(item.id, { status: nextStatus })
+      : await adminActions.updateCrmCallStatus(item.id, {
+          callStatus: item.callStatus || "Not Called",
+          status: nextStatus,
+        });
+    setSavingStatusId(null);
+    if (!res.ok) {
+      setBanner({
+        tone: "error",
+        text: res.error || `Failed to update stage for ${item.fullName}.`,
+      });
+      return;
+    }
+    if (selected?.id === item.id) {
+      setEditStatus(nextStatus);
+    }
+    setBanner({
+      tone: "success",
+      text: `Updated stage to "${nextStatus}" for ${item.fullName} (${item.id}).`,
+    });
+  };
+
   const handleSaveViewCallAction = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selected || !canCallAction) return;
@@ -529,6 +560,7 @@ export default function CrmPage() {
     const cleanNote = newNoteInput.trim();
     const res = await adminActions.updateCrmCallStatus(selected.id, {
       callStatus: editCallStatus,
+      status: editStatus,
       ...(cleanNote ? { appendNote: cleanNote } : {}),
     });
     setSavingCallId(null);
@@ -544,8 +576,8 @@ export default function CrmPage() {
     setBanner({
       tone: "success",
       text: cleanNote
-        ? `Saved call status "${editCallStatus}" and note for ${selected.fullName}.`
-        : `Saved call status "${editCallStatus}" for ${selected.fullName}.`,
+        ? `Saved "${editCallStatus}", stage "${editStatus}", and note for ${selected.fullName}.`
+        : `Saved "${editCallStatus}" and stage "${editStatus}" for ${selected.fullName}.`,
     });
   };
 
@@ -1156,7 +1188,29 @@ export default function CrmPage() {
                             )}
                           </td>
                           <td className="px-4 py-3.5 align-middle whitespace-nowrap">
-                            <StatusBadge status={item.status} />
+                            {canCallAction ? (
+                              <select
+                                aria-label={`Lead stage for ${item.fullName}`}
+                                disabled={savingStatusId === item.id}
+                                value={item.status}
+                                onChange={(e) =>
+                                  void handleQuickStatusChange(item, e.target.value as CrmStatus)
+                                }
+                                className="adm-surface-muted h-8 cursor-pointer rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap disabled:opacity-60"
+                              >
+                                {CRM_STATUS_OPTIONS.map((st) => (
+                                  <option
+                                    key={st}
+                                    value={st}
+                                    className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100"
+                                  >
+                                    {savingStatusId === item.id ? "Saving..." : st}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
+                              <StatusBadge status={item.status} />
+                            )}
                           </td>
                           <td className="px-4 py-3.5 text-right align-middle whitespace-nowrap">
                             <div className="inline-flex flex-nowrap items-center justify-end gap-2">
@@ -1871,7 +1925,7 @@ export default function CrmPage() {
                         </a>
                       )}
                     </div>
-                    <div className="grid grid-cols-1 gap-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div>
                         <label className="adm-text-subtle text-xs font-semibold">Call Status</label>
                         <select
@@ -1894,18 +1948,36 @@ export default function CrmPage() {
                         </select>
                       </div>
                       <div>
-                        <label htmlFor="crm-view-call-note" className="adm-text-subtle text-xs font-semibold">
-                          Call Remark / Note (Optional)
-                        </label>
-                        <textarea
-                          id="crm-view-call-note"
-                          rows={2}
-                          placeholder="Add quick summary of call or callback time..."
-                          value={newNoteInput}
-                          onChange={(e) => setNewNoteInput(e.target.value)}
-                          className="adm-surface-muted mt-1 w-full rounded-xl border p-2.5 text-sm"
-                        />
+                        <label className="adm-text-subtle text-xs font-semibold">Lead Stage</label>
+                        <select
+                          value={editStatus}
+                          onChange={(e) => setEditStatus(e.target.value as CrmStatus)}
+                          className="adm-surface-muted mt-1 h-9 w-full rounded-xl border px-3 text-xs font-semibold"
+                        >
+                          {CRM_STATUS_OPTIONS.map((st) => (
+                            <option
+                              key={st}
+                              value={st}
+                              className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100"
+                            >
+                              {st}
+                            </option>
+                          ))}
+                        </select>
                       </div>
+                    </div>
+                    <div>
+                      <label htmlFor="crm-view-call-note" className="adm-text-subtle text-xs font-semibold">
+                        Call Remark / Note (Optional)
+                      </label>
+                      <textarea
+                        id="crm-view-call-note"
+                        rows={2}
+                        placeholder="Add quick summary of call or callback time..."
+                        value={newNoteInput}
+                        onChange={(e) => setNewNoteInput(e.target.value)}
+                        className="adm-surface-muted mt-1 w-full rounded-xl border p-2.5 text-sm"
+                      />
                     </div>
                     <div className="flex justify-end">
                       <button
