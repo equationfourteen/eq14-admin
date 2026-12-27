@@ -444,6 +444,7 @@ export const adminActions = {
     source?: string;
     status?: CrmStatus;
     callStatus?: import("@/types/admin").CrmCallStatus;
+    assignedToUserId?: string;
     notes?: string;
   }): Promise<{ ok: boolean; lead?: CrmLeadRecord; error?: string }> {
     try {
@@ -482,6 +483,7 @@ export const adminActions = {
       notes?: string;
     }>;
     skipDuplicateEmails?: boolean;
+    assignedToUserId?: string;
     fileName?: string;
   }): Promise<{
     ok: boolean;
@@ -535,6 +537,7 @@ export const adminActions = {
       source?: string;
       status?: CrmStatus;
       callStatus?: import("@/types/admin").CrmCallStatus;
+      assignedToUserId?: string;
       notes?: string;
       appendNote?: string;
     }
@@ -625,6 +628,35 @@ export const adminActions = {
       return { ok: true, lead: json.lead };
     } catch (error) {
       writeState(prevState);
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async assignCrmLeads(
+    leadIds: string[],
+    assignedToUserId: string
+  ): Promise<{ ok: boolean; updatedCount?: number; error?: string }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/crm/assign`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ leadIds, assignedToUserId }),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        updatedCount?: number;
+        error?: string;
+      };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      await adminActions.refresh();
+      return { ok: true, updatedCount: json.updatedCount ?? leadIds.length };
+    } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : "Network error." };
     }
   },

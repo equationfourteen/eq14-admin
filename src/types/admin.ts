@@ -38,6 +38,9 @@ export interface CrmLeadRecord {
   createdByEmail: string;
   updatedByName: string;
   updatedByEmail: string;
+  assignedToId?: string;
+  assignedToName?: string;
+  assignedToEmail?: string;
   createdAt: string;
   updatedAt: string;
 }

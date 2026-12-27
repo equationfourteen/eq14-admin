@@ -131,6 +131,11 @@ export default function CrmPage() {
   const [statusFilter, setStatusFilter] = useState<string>("All");
   const [callFilter, setCallFilter] = useState<string>("All");
   const [actorFilter, setActorFilter] = useState<string>("All");
+  const [assignFilter, setAssignFilter] = useState<string>("All");
+
+  const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
+  const [bulkAssignUserId, setBulkAssignUserId] = useState<string>("");
+  const [bulkAssigning, setBulkAssigning] = useState(false);
 
   const [importOpen, setImportOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
@@ -140,6 +145,7 @@ export default function CrmPage() {
   const [newEmail, setNewEmail] = useState("");
   const [newSource, setNewSource] = useState("External");
   const [newStatus, setNewStatus] = useState<CrmStatus>("New");
+  const [newAssignedUserId, setNewAssignedUserId] = useState("");
   const [newNotes, setNewNotes] = useState("");
   const [creating, setCreating] = useState(false);
 
@@ -151,6 +157,7 @@ export default function CrmPage() {
   const [editSource, setEditSource] = useState("External");
   const [editStatus, setEditStatus] = useState<CrmStatus>("New");
   const [editCallStatus, setEditCallStatus] = useState<CrmCallStatus>("Not Called");
+  const [editAssignedUserId, setEditAssignedUserId] = useState("");
   const [newNoteInput, setNewNoteInput] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
   const [savingCallId, setSavingCallId] = useState<string | null>(null);
@@ -161,6 +168,11 @@ export default function CrmPage() {
 
   const selected: CrmLeadRecord | null =
     crmLeads.find((l) => l.id === selectedId) ?? null;
+
+  const assignableUsers = useMemo(
+    () => adminUsers.filter((u) => u.isActive && !u.isRoot && u.roleName !== "super_admin"),
+    [adminUsers]
+  );
 
   const existingLeadEmails = useMemo(() => {
     const set = new Set<string>();
@@ -193,10 +205,22 @@ export default function CrmPage() {
 
   const filteredLeads = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const myEmail = String(currentUser?.email || "").trim().toLowerCase();
     return crmLeads.filter((item) => {
       if (statusFilter !== "All" && item.status !== statusFilter) return false;
       const itemCallStatus = item.callStatus || "Not Called";
       if (callFilter !== "All" && itemCallStatus !== callFilter) return false;
+      const assigneeEmailLower = String(item.assignedToEmail || "").trim().toLowerCase();
+      if (assignFilter === "Unassigned" && assigneeEmailLower) return false;
+      if (assignFilter === "Mine" && assigneeEmailLower !== myEmail) return false;
+      if (
+        assignFilter !== "All" &&
+        assignFilter !== "Unassigned" &&
+        assignFilter !== "Mine" &&
+        assigneeEmailLower !== assignFilter.toLowerCase()
+      ) {
+        return false;
+      }
       if (actorFilter !== "All") {
         const actorLower = actorFilter.toLowerCase();
         const matchesCreator = item.createdByEmail.toLowerCase() === actorLower;
@@ -215,10 +239,12 @@ export default function CrmPage() {
         item.notes.toLowerCase().includes(q) ||
         item.id.toLowerCase().includes(q) ||
         item.createdByName.toLowerCase().includes(q) ||
-        item.createdByEmail.toLowerCase().includes(q)
+        item.createdByEmail.toLowerCase().includes(q) ||
+        String(item.assignedToName || "").toLowerCase().includes(q) ||
+        String(item.assignedToEmail || "").toLowerCase().includes(q)
       );
     });
-  }, [crmLeads, query, statusFilter, callFilter, actorFilter]);
+  }, [crmLeads, query, statusFilter, callFilter, assignFilter, actorFilter, currentUser?.email]);
 
   const stats = useMemo(() => {
     const total = crmLeads.length;
@@ -349,7 +375,48 @@ export default function CrmPage() {
     setEditSource(item.source || "External");
     setEditStatus(item.status);
     setEditCallStatus(item.callStatus || "Not Called");
+    setEditAssignedUserId(item.assignedToId || "");
     setNewNoteInput("");
+  };
+
+  const handleToggleLeadSelect = (leadId: string) => {
+    setSelectedLeadIds((prev) =>
+      prev.includes(leadId) ? prev.filter((id) => id !== leadId) : [...prev, leadId]
+    );
+  };
+
+  const allVisibleSelected =
+    filteredLeads.length > 0 &&
+    filteredLeads.every((lead) => selectedLeadIds.includes(lead.id));
+
+  const handleToggleSelectAllVisible = () => {
+    if (allVisibleSelected) {
+      const visibleSet = new Set(filteredLeads.map((l) => l.id));
+      setSelectedLeadIds((prev) => prev.filter((id) => !visibleSet.has(id)));
+    } else {
+      const merged = new Set([...selectedLeadIds, ...filteredLeads.map((l) => l.id)]);
+      setSelectedLeadIds([...merged]);
+    }
+  };
+
+  const handleBulkAssignLeads = async () => {
+    if (!isSuperAdmin || selectedLeadIds.length === 0) return;
+    setBulkAssigning(true);
+    setBanner(null);
+    const res = await adminActions.assignCrmLeads(selectedLeadIds, bulkAssignUserId);
+    setBulkAssigning(false);
+    if (!res.ok) {
+      setBanner({ tone: "error", text: res.error || "Failed to assign selected CRM leads." });
+      return;
+    }
+    const targetUser = assignableUsers.find((u) => u.id === bulkAssignUserId);
+    setBanner({
+      tone: "success",
+      text: targetUser
+        ? `Assigned ${res.updatedCount ?? selectedLeadIds.length} lead(s) to ${targetUser.fullName} (${targetUser.email}).`
+        : `Unassigned ${res.updatedCount ?? selectedLeadIds.length} lead(s) back to shared pool.`,
+    });
+    setSelectedLeadIds([]);
   };
 
   const handleCreateLead = async (e: React.FormEvent) => {
@@ -367,6 +434,7 @@ export default function CrmPage() {
       email: newEmail.trim(),
       source: newSource,
       status: newStatus,
+      ...(isSuperAdmin && newAssignedUserId ? { assignedToUserId: newAssignedUserId } : {}),
       notes: newNotes.trim(),
     });
     setCreating(false);
@@ -380,6 +448,7 @@ export default function CrmPage() {
     setNewEmail("");
     setNewSource("External");
     setNewStatus("New");
+    setNewAssignedUserId("");
     setNewNotes("");
     setCreateOpen(false);
     setBanner({
@@ -405,6 +474,7 @@ export default function CrmPage() {
       source: editSource,
       status: editStatus,
       callStatus: editCallStatus,
+      ...(isSuperAdmin ? { assignedToUserId: editAssignedUserId } : {}),
     });
     setSavingEdit(false);
     if (!res.ok) {
@@ -802,6 +872,21 @@ export default function CrmPage() {
             {isSuperAdmin && (
               <>
                 <select
+                  aria-label="Filter by assigned IAM user"
+                  value={assignFilter}
+                  onChange={(e) => setAssignFilter(e.target.value)}
+                  className="adm-surface-muted h-9 rounded-xl border px-3 text-xs font-semibold"
+                >
+                  <option value="All">All Assignments</option>
+                  <option value="Unassigned">Unassigned (Shared)</option>
+                  {assignableUsers.map((u) => (
+                    <option key={u.id} value={u.email}>
+                      Assigned: {u.fullName}
+                    </option>
+                  ))}
+                </select>
+
+                <select
                   aria-label="Filter by IAM contributor"
                   value={actorFilter}
                   onChange={(e) => setActorFilter(e.target.value)}
@@ -846,6 +931,22 @@ export default function CrmPage() {
             </div>
 
             <div className="flex flex-wrap gap-1.5">
+              {!isSuperAdmin && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAssignFilter((prev) => (prev === "Mine" ? "All" : "Mine"))
+                  }
+                  className={cn(
+                    "cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-all",
+                    assignFilter === "Mine"
+                      ? "border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                      : "adm-surface-muted adm-text-muted hover:border-[var(--eq-accent)]"
+                  )}
+                >
+                  Assigned to Me
+                </button>
+              )}
               {(["All", ...CRM_STATUS_OPTIONS] as const).map((st) => (
                 <button
                   key={st}
@@ -865,6 +966,46 @@ export default function CrmPage() {
           </div>
         )}
       </div>
+
+      {/* Bulk Assign Toolbar (Super Admin) */}
+      {isSuperAdmin && selectedLeadIds.length > 0 && viewTab === "leads" && (
+        <div className="adm-card flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-500/40 bg-sky-500/8 px-4 py-3">
+          <div className="flex items-center gap-2 text-xs font-bold">
+            <UserCheck className="h-4 w-4 text-[var(--eq-accent)]" aria-hidden="true" />
+            <span>{selectedLeadIds.length} lead(s) selected</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Select IAM user to assign leads"
+              value={bulkAssignUserId}
+              onChange={(e) => setBulkAssignUserId(e.target.value)}
+              className="adm-card h-9 rounded-xl border px-3 text-xs font-semibold"
+            >
+              <option value="">Unassign (Shared Pool)</option>
+              {assignableUsers.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.fullName} ({u.email})
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={bulkAssigning}
+              onClick={() => void handleBulkAssignLeads()}
+              className="adm-btn-primary inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-4 text-xs font-semibold disabled:opacity-60"
+            >
+              <span>{bulkAssigning ? "Assigning..." : "Assign Selected"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedLeadIds([])}
+              className="adm-surface-muted h-9 cursor-pointer rounded-xl border px-3 text-xs font-semibold"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* TAB 1: EXTERNAL LEADS */}
       {(!isSuperAdmin || viewTab === "leads") && (
@@ -898,14 +1039,25 @@ export default function CrmPage() {
           ) : (
             <>
               <div className="adm-card hidden overflow-x-auto rounded-2xl border md:block">
-                <table className="w-full min-w-[980px] border-collapse text-left text-sm">
+                <table className="w-full min-w-[1020px] border-collapse text-left text-sm">
                   <thead className="adm-surface-muted adm-text-subtle border-b border-[var(--eq-border)] text-[11px] font-bold tracking-wider uppercase">
                     <tr>
+                      {isSuperAdmin && (
+                        <th className="w-10 px-3 py-3.5 text-center">
+                          <input
+                            type="checkbox"
+                            aria-label="Select all visible leads"
+                            checked={allVisibleSelected}
+                            onChange={handleToggleSelectAllVisible}
+                            className="h-4 w-4 cursor-pointer accent-[var(--eq-accent)]"
+                          />
+                        </th>
+                      )}
                       <th className="px-4 py-3.5 whitespace-nowrap">ID &amp; Date</th>
                       <th className="px-4 py-3.5 whitespace-nowrap">Lead Name &amp; Email</th>
                       <th className="px-4 py-3.5 whitespace-nowrap">Company &amp; Number</th>
                       <th className="px-4 py-3.5 whitespace-nowrap">Latest Note</th>
-                      <th className="px-4 py-3.5 whitespace-nowrap">Added / Updated By</th>
+                      <th className="px-4 py-3.5 whitespace-nowrap">Assigned &amp; Owner</th>
                       <th className="px-4 py-3.5 whitespace-nowrap">Status</th>
                       <th className="px-4 py-3.5 text-right whitespace-nowrap">Call &amp; Action</th>
                     </tr>
@@ -914,8 +1066,30 @@ export default function CrmPage() {
                     {filteredLeads.map((item) => {
                       const dialPhone = getDialablePhone(item.phone);
                       const currentCallStatus = item.callStatus || "Not Called";
+                      const isChecked = selectedLeadIds.includes(item.id);
+                      const isAssignedToMe =
+                        Boolean(item.assignedToEmail) &&
+                        item.assignedToEmail?.toLowerCase() ===
+                          String(currentUser?.email || "").trim().toLowerCase();
                       return (
-                        <tr key={item.id} className="transition-colors hover:bg-sky-500/5">
+                        <tr
+                          key={item.id}
+                          className={cn(
+                            "transition-colors hover:bg-sky-500/5",
+                            isChecked && "bg-sky-500/8"
+                          )}
+                        >
+                          {isSuperAdmin && (
+                            <td className="px-3 py-3.5 text-center align-top">
+                              <input
+                                type="checkbox"
+                                aria-label={`Select ${item.fullName}`}
+                                checked={isChecked}
+                                onChange={() => handleToggleLeadSelect(item.id)}
+                                className="mt-0.5 h-4 w-4 cursor-pointer accent-[var(--eq-accent)]"
+                              />
+                            </td>
+                          )}
                           <td className="px-4 py-3.5 align-top">
                             <span className="font-mono-num block text-xs font-bold">{item.id}</span>
                             <span className="adm-text-subtle text-[11px] whitespace-nowrap">
@@ -942,18 +1116,22 @@ export default function CrmPage() {
                             </span>
                           </td>
                           <td className="px-4 py-3.5 align-top">
-                            <p className="text-xs font-semibold">
-                              {item.createdByName || "Admin Desk"}
-                            </p>
-                            <p className="adm-text-subtle text-[11px]">
-                              {item.createdByEmail || "—"}
-                            </p>
-                            {item.updatedByEmail &&
-                              item.updatedByEmail !== item.createdByEmail && (
-                                <p className="mt-0.5 text-[10.5px] font-medium text-[var(--eq-accent)]">
-                                  Last edit: {item.updatedByName || item.updatedByEmail}
-                                </p>
-                              )}
+                            {item.assignedToEmail ? (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-sky-500/35 bg-sky-500/12 px-2 py-0.5 text-[10.5px] font-bold text-sky-700 dark:text-sky-300">
+                                {isAssignedToMe
+                                  ? "Assigned to You"
+                                  : `Assigned: ${item.assignedToName || item.assignedToEmail}`}
+                              </span>
+                            ) : (
+                              <span className="adm-surface-muted adm-text-subtle inline-flex items-center rounded-full border px-2 py-0.5 text-[10.5px] font-semibold">
+                                Unassigned (Shared)
+                              </span>
+                            )}
+                            {isSuperAdmin && (
+                              <p className="adm-text-subtle mt-1 text-[10.5px]">
+                                By {item.createdByName || item.createdByEmail || "Admin Desk"}
+                              </p>
+                            )}
                           </td>
                           <td className="px-4 py-3.5 align-middle whitespace-nowrap">
                             <StatusBadge status={item.status} />
@@ -1371,24 +1549,45 @@ export default function CrmPage() {
               </select>
             </div>
 
-            <div>
-              <label htmlFor="crm-new-status" className="adm-text-subtle text-xs font-semibold">
-                Initial Status
-              </label>
-              <select
-                id="crm-new-status"
-                value={newStatus}
-                onChange={(e) => setNewStatus(e.target.value as CrmStatus)}
-                className="adm-surface-muted mt-1 h-10 w-full rounded-xl border px-3 text-sm font-medium"
-              >
-                {CRM_STATUS_OPTIONS.map((st) => (
-                  <option key={st} value={st}>
-                    {st}
-                  </option>
-                ))}
-              </select>
+              <div>
+                <label htmlFor="crm-new-status" className="adm-text-subtle text-xs font-semibold">
+                  Initial Status
+                </label>
+                <select
+                  id="crm-new-status"
+                  value={newStatus}
+                  onChange={(e) => setNewStatus(e.target.value as CrmStatus)}
+                  className="adm-surface-muted mt-1 h-10 w-full rounded-xl border px-3 text-sm font-medium"
+                >
+                  {CRM_STATUS_OPTIONS.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {isSuperAdmin && assignableUsers.length > 0 && (
+                <div className="sm:col-span-2">
+                  <label htmlFor="crm-new-assignee" className="adm-text-subtle text-xs font-semibold">
+                    Assign to IAM User (Optional)
+                  </label>
+                  <select
+                    id="crm-new-assignee"
+                    value={newAssignedUserId}
+                    onChange={(e) => setNewAssignedUserId(e.target.value)}
+                    className="adm-surface-muted mt-1 h-10 w-full rounded-xl border px-3 text-sm font-medium"
+                  >
+                    <option value="">Unassigned (Shared Pool)</option>
+                    {assignableUsers.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.fullName} ({u.email})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
-          </div>
 
           <div>
             <label htmlFor="crm-new-notes" className="adm-text-subtle text-xs font-semibold">
@@ -1581,6 +1780,25 @@ export default function CrmPage() {
                       ))}
                     </select>
                   </div>
+                  {isSuperAdmin && (
+                    <div className="sm:col-span-2">
+                      <label className="adm-text-subtle text-xs font-semibold">
+                        Assigned IAM User
+                      </label>
+                      <select
+                        value={editAssignedUserId}
+                        onChange={(e) => setEditAssignedUserId(e.target.value)}
+                        className="adm-surface-muted mt-1 h-9 w-full rounded-xl border px-3 text-xs font-semibold"
+                      >
+                        <option value="">Unassigned (Shared Pool)</option>
+                        {assignableUsers.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.fullName} ({u.email})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex justify-end">
@@ -1774,6 +1992,7 @@ export default function CrmPage() {
         open={importOpen}
         onClose={() => setImportOpen(false)}
         existingEmails={existingLeadEmails}
+        assignableUsers={isSuperAdmin ? assignableUsers : undefined}
         onImported={({ importedCount, skippedCount, fileName }) => {
           setImportOpen(false);
           setBanner({

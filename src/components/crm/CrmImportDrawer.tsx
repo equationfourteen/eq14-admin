@@ -213,6 +213,7 @@ interface CrmImportDrawerProps {
   open: boolean;
   onClose: () => void;
   existingEmails: Set<string>;
+  assignableUsers?: Array<{ id: string; fullName: string; email: string }>;
   onImported: (summary: {
     importedCount: number;
     skippedCount: number;
@@ -224,6 +225,7 @@ export function CrmImportDrawer({
   open,
   onClose,
   existingEmails,
+  assignableUsers,
   onImported,
 }: CrmImportDrawerProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -242,6 +244,7 @@ export function CrmImportDrawer({
   });
   const [defaultSource, setDefaultSource] = useState("Excel / CSV Import");
   const [defaultStatus, setDefaultStatus] = useState<CrmStatus>("New");
+  const [assignToUserId, setAssignToUserId] = useState("");
   const [skipDuplicates, setSkipDuplicates] = useState(true);
   const [parseError, setParseError] = useState("");
   const [importing, setImporting] = useState(false);
@@ -442,6 +445,7 @@ export function CrmImportDrawer({
         notes: r.notes,
       })),
       skipDuplicateEmails: skipDuplicates,
+      assignedToUserId: assignToUserId || undefined,
       fileName: fileName || "Excel/CSV",
     });
 
@@ -610,6 +614,26 @@ export function CrmImportDrawer({
                   ))}
                 </select>
               </div>
+
+              {assignableUsers && assignableUsers.length > 0 && (
+                <div>
+                  <label className="adm-text-subtle mb-1 block text-[11px] font-semibold">
+                    Assign Batch To (Optional)
+                  </label>
+                  <select
+                    value={assignToUserId}
+                    onChange={(e) => setAssignToUserId(e.target.value)}
+                    className="adm-input h-9 w-full rounded-xl border px-2.5 text-xs"
+                  >
+                    <option value="">Unassigned (Shared Pool)</option>
+                    {assignableUsers.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.fullName} ({u.email})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
 
             <div className="adm-surface-muted space-y-2.5 rounded-xl border p-3">
