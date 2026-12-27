@@ -103,9 +103,12 @@ function getUserCrmAccess(
 }
 
 export default function CrmPage() {
-  const { crmLeads, adminUsers, auditLog } = useAdminState();
+  const { crmLeads, adminUsers, auditLog, currentUser } = useAdminState();
   const canWrite = usePermission("crm:write");
   const canManageIam = usePermission("iam:manage");
+  const isSuperAdmin = Boolean(
+    currentUser?.isRoot || currentUser?.roleName === "super_admin" || canManageIam
+  );
 
   const [viewTab, setViewTab] = useState<"leads" | "activity">("leads");
   const [query, setQuery] = useState("");
@@ -618,7 +621,12 @@ export default function CrmPage() {
       )}
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div
+        className={cn(
+          "grid grid-cols-2 gap-3",
+          isSuperAdmin ? "lg:grid-cols-4" : "lg:grid-cols-3"
+        )}
+      >
         <div className="adm-card rounded-2xl border p-4">
           <p className="adm-text-subtle text-xs font-medium">Total CRM Leads</p>
           <p className="font-mono-num mt-1 text-2xl font-bold">{stats.total}</p>
@@ -638,13 +646,15 @@ export default function CrmPage() {
           </p>
           <p className="adm-text-muted mt-0.5 text-[11px]">Closed deals from external leads</p>
         </div>
-        <div className="adm-card rounded-2xl border p-4">
-          <p className="adm-text-subtle text-xs font-medium">Team Notes &amp; Actions</p>
-          <p className="font-mono-num mt-1 text-2xl font-bold">{stats.totalActions}</p>
-          <p className="adm-text-muted mt-0.5 text-[11px]">
-            {contributors.length} active IAM contributor{contributors.length === 1 ? "" : "s"}
-          </p>
-        </div>
+        {isSuperAdmin && (
+          <div className="adm-card rounded-2xl border p-4">
+            <p className="adm-text-subtle text-xs font-medium">Team Notes &amp; Actions</p>
+            <p className="font-mono-num mt-1 text-2xl font-bold">{stats.totalActions}</p>
+            <p className="adm-text-muted mt-0.5 text-[11px]">
+              {contributors.length} active IAM contributor{contributors.length === 1 ? "" : "s"}
+            </p>
+          </div>
+        )}
       </div>
 
       {/* View Switcher + Filter Toolbar */}
@@ -656,7 +666,7 @@ export default function CrmPage() {
               onClick={() => setViewTab("leads")}
               className={cn(
                 "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition-all",
-                viewTab === "leads"
+                (!isSuperAdmin || viewTab === "leads")
                   ? "adm-pill-active"
                   : "adm-surface-muted adm-text-muted border hover:border-[var(--eq-accent)]"
               )}
@@ -664,25 +674,27 @@ export default function CrmPage() {
               <Contact2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>External Leads ({crmLeads.length})</span>
             </button>
-            <button
-              type="button"
-              onClick={() => setViewTab("activity")}
-              className={cn(
-                "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition-all",
-                viewTab === "activity"
-                  ? "adm-pill-active"
-                  : "adm-surface-muted adm-text-muted border hover:border-[var(--eq-accent)]"
-              )}
-            >
-              <History className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>
-                {canManageIam ? "IAM Activity & Access" : "Team Notes & Activity"} ({teamActivityFeed.length})
-              </span>
-            </button>
+            {isSuperAdmin && (
+              <button
+                type="button"
+                onClick={() => setViewTab("activity")}
+                className={cn(
+                  "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition-all",
+                  viewTab === "activity"
+                    ? "adm-pill-active"
+                    : "adm-surface-muted adm-text-muted border hover:border-[var(--eq-accent)]"
+                )}
+              >
+                <History className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  IAM Activity &amp; Access ({teamActivityFeed.length})
+                </span>
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {viewTab === "leads" && (
+            {(!isSuperAdmin || viewTab === "leads") && (
               <select
                 aria-label="Filter by call status"
                 value={callFilter}
@@ -698,32 +710,36 @@ export default function CrmPage() {
               </select>
             )}
 
-            <select
-              aria-label="Filter by IAM contributor"
-              value={actorFilter}
-              onChange={(e) => setActorFilter(e.target.value)}
-              className="adm-surface-muted h-9 rounded-xl border px-3 text-xs font-semibold"
-            >
-              <option value="All">All IAM Users</option>
-              {contributors.map((c) => (
-                <option key={c.email} value={c.email}>
-                  {c.name} ({c.email})
-                </option>
-              ))}
-            </select>
+            {isSuperAdmin && (
+              <>
+                <select
+                  aria-label="Filter by IAM contributor"
+                  value={actorFilter}
+                  onChange={(e) => setActorFilter(e.target.value)}
+                  className="adm-surface-muted h-9 rounded-xl border px-3 text-xs font-semibold"
+                >
+                  <option value="All">All IAM Users</option>
+                  {contributors.map((c) => (
+                    <option key={c.email} value={c.email}>
+                      {c.name} ({c.email})
+                    </option>
+                  ))}
+                </select>
 
-            <button
-              type="button"
-              onClick={handleExportCsv}
-              className="adm-surface-muted inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold hover:border-[var(--eq-accent)]"
-            >
-              <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Export CSV</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  className="adm-surface-muted inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold hover:border-[var(--eq-accent)]"
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Export CSV</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
 
-        {viewTab === "leads" && (
+        {(!isSuperAdmin || viewTab === "leads") && (
           <div className="flex flex-col gap-3 border-t border-[var(--eq-border)] pt-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="relative flex-1 sm:max-w-sm">
               <Search
@@ -762,7 +778,7 @@ export default function CrmPage() {
       </div>
 
       {/* TAB 1: EXTERNAL LEADS */}
-      {viewTab === "leads" && (
+      {(!isSuperAdmin || viewTab === "leads") && (
         <>
           {filteredLeads.length === 0 ? (
             <EmptyState
@@ -988,7 +1004,7 @@ export default function CrmPage() {
       )}
 
       {/* TAB 2: IAM ACTIVITY & ACCESS */}
-      {viewTab === "activity" && (
+      {isSuperAdmin && viewTab === "activity" && (
         <div className="space-y-5">
           {canManageIam && (
             <section className="adm-card space-y-4 rounded-2xl border p-5">
@@ -1340,27 +1356,34 @@ export default function CrmPage() {
               </div>
             </div>
 
-            <div className="adm-surface-muted grid grid-cols-1 gap-2 rounded-xl border p-3.5 text-xs sm:grid-cols-2">
-              <div>
-                <p className="adm-text-muted text-[10.5px] font-semibold uppercase">Created By</p>
-                <p className="mt-0.5 font-semibold">
-                  {selected.createdByName || "Admin Desk"}
-                </p>
-                <p className="adm-text-subtle text-[11px]">
-                  {selected.createdByEmail || "—"} · {formatIstDateTime(selected.createdAt)}
-                </p>
+            {isSuperAdmin ? (
+              <div className="adm-surface-muted grid grid-cols-1 gap-2 rounded-xl border p-3.5 text-xs sm:grid-cols-2">
+                <div>
+                  <p className="adm-text-muted text-[10.5px] font-semibold uppercase">Created By</p>
+                  <p className="mt-0.5 font-semibold">
+                    {selected.createdByName || "Admin Desk"}
+                  </p>
+                  <p className="adm-text-subtle text-[11px]">
+                    {selected.createdByEmail || "—"} · {formatIstDateTime(selected.createdAt)}
+                  </p>
+                </div>
+                <div>
+                  <p className="adm-text-muted text-[10.5px] font-semibold uppercase">Last Updated By</p>
+                  <p className="mt-0.5 font-semibold">
+                    {selected.updatedByName || selected.createdByName || "Admin Desk"}
+                  </p>
+                  <p className="adm-text-subtle text-[11px]">
+                    {selected.updatedByEmail || selected.createdByEmail || "—"} ·{" "}
+                    {formatIstDateTime(selected.updatedAt)}
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="adm-text-muted text-[10.5px] font-semibold uppercase">Last Updated By</p>
-                <p className="mt-0.5 font-semibold">
-                  {selected.updatedByName || selected.createdByName || "Admin Desk"}
-                </p>
-                <p className="adm-text-subtle text-[11px]">
-                  {selected.updatedByEmail || selected.createdByEmail || "—"} ·{" "}
-                  {formatIstDateTime(selected.updatedAt)}
-                </p>
+            ) : selected.notes ? (
+              <div className="adm-surface-muted rounded-xl border p-3.5 text-xs">
+                <p className="adm-text-muted text-[10.5px] font-semibold uppercase">Latest Notes</p>
+                <p className="mt-1 leading-relaxed">{selected.notes}</p>
               </div>
-            </div>
+            ) : null}
 
             {/* Lead Fields Form */}
             {canWrite ? (
@@ -1504,44 +1527,46 @@ export default function CrmPage() {
               </form>
             )}
 
-            {/* Notes & IAM Activity Timeline */}
-            <div className="space-y-3 border-t border-[var(--eq-border)] pt-4">
-              <div className="flex items-center gap-1.5">
-                <Clock3 className="h-3.5 w-3.5 text-[var(--eq-accent)]" aria-hidden="true" />
-                <h4 className="text-xs font-bold tracking-wider uppercase">
-                  Notes &amp; IAM Activity History ({selected.noteHistory?.length || 0})
-                </h4>
-              </div>
+            {/* Notes & IAM Activity Timeline (Super Admin only) */}
+            {isSuperAdmin && (
+              <div className="space-y-3 border-t border-[var(--eq-border)] pt-4">
+                <div className="flex items-center gap-1.5">
+                  <Clock3 className="h-3.5 w-3.5 text-[var(--eq-accent)]" aria-hidden="true" />
+                  <h4 className="text-xs font-bold tracking-wider uppercase">
+                    Notes &amp; IAM Activity History ({selected.noteHistory?.length || 0})
+                  </h4>
+                </div>
 
-              {!selected.noteHistory || selected.noteHistory.length === 0 ? (
-                <p className="adm-surface-muted adm-text-muted rounded-xl border p-3 text-xs">
-                  {selected.notes || "No activity history yet."}
-                </p>
-              ) : (
-                <ol className="space-y-2.5">
-                  {selected.noteHistory.map((h) => (
-                    <li
-                      key={h.id}
-                      className="adm-surface-muted space-y-1 rounded-xl border p-3 text-xs"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-semibold">
-                          {h.authorName}{" "}
-                          <span className="adm-text-muted font-mono text-[10.5px]">
-                            ({h.authorEmail})
+                {!selected.noteHistory || selected.noteHistory.length === 0 ? (
+                  <p className="adm-surface-muted adm-text-muted rounded-xl border p-3 text-xs">
+                    {selected.notes || "No activity history yet."}
+                  </p>
+                ) : (
+                  <ol className="space-y-2.5">
+                    {selected.noteHistory.map((h) => (
+                      <li
+                        key={h.id}
+                        className="adm-surface-muted space-y-1 rounded-xl border p-3 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold">
+                            {h.authorName}{" "}
+                            <span className="adm-text-muted font-mono text-[10.5px]">
+                              ({h.authorEmail})
+                            </span>
                           </span>
-                        </span>
-                        <span className="font-mono-num adm-text-subtle text-[10.5px]">
-                          {formatIstDateTime(h.createdAt)}
-                        </span>
-                      </div>
-                      <p className="font-medium text-[var(--eq-accent)]">{h.action}</p>
-                      {h.note && <p className="leading-relaxed">{h.note}</p>}
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </div>
+                          <span className="font-mono-num adm-text-subtle text-[10.5px]">
+                            {formatIstDateTime(h.createdAt)}
+                          </span>
+                        </div>
+                        <p className="font-medium text-[var(--eq-accent)]">{h.action}</p>
+                        {h.note && <p className="leading-relaxed">{h.note}</p>}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </div>
+            )}
 
             {canWrite && (
               <div className="flex justify-end border-t border-[var(--eq-border)] pt-4">
