@@ -102,9 +102,25 @@ function getUserCrmAccess(
   return "none";
 }
 
+function getDialablePhone(rawPhone?: string): string {
+  const raw = String(rawPhone || "").trim();
+  if (!raw) return "";
+  const parts = raw
+    .split(/[,/;]+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const mobileFirst = parts.find((p) => {
+    const digits = p.replace(/\D/g, "");
+    return digits.length >= 10;
+  });
+  const chosen = mobileFirst || parts[0] || "";
+  return chosen.replace(/[^\d+]/g, "");
+}
+
 export default function CrmPage() {
   const { crmLeads, adminUsers, auditLog, currentUser } = useAdminState();
   const canWrite = usePermission("crm:write");
+  const canCallAction = usePermission("crm:read") || canWrite;
   const canManageIam = usePermission("iam:manage");
   const isSuperAdmin = Boolean(
     currentUser?.isRoot || currentUser?.roleName === "super_admin" || canManageIam
@@ -402,12 +418,12 @@ export default function CrmPage() {
     item: CrmLeadRecord,
     nextCallStatus: CrmCallStatus
   ) => {
-    if (!canWrite) return;
+    if (!canCallAction) return;
     setSavingCallId(item.id);
     setBanner(null);
-    const res = await adminActions.updateCrmLead(item.id, {
-      callStatus: nextCallStatus,
-    });
+    const res = canWrite
+      ? await adminActions.updateCrmLead(item.id, { callStatus: nextCallStatus })
+      : await adminActions.updateCrmCallStatus(item.id, { callStatus: nextCallStatus });
     setSavingCallId(null);
     if (!res.ok) {
       setBanner({
@@ -422,6 +438,35 @@ export default function CrmPage() {
     setBanner({
       tone: "success",
       text: `Saved call status "${nextCallStatus}" for ${item.fullName} (${item.id}).`,
+    });
+  };
+
+  const handleSaveViewCallAction = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selected || !canCallAction) return;
+    setSavingCallId(selected.id);
+    setSavingNote(true);
+    setBanner(null);
+    const cleanNote = newNoteInput.trim();
+    const res = await adminActions.updateCrmCallStatus(selected.id, {
+      callStatus: editCallStatus,
+      ...(cleanNote ? { appendNote: cleanNote } : {}),
+    });
+    setSavingCallId(null);
+    setSavingNote(false);
+    if (!res.ok) {
+      setBanner({
+        tone: "error",
+        text: res.error || `Failed to save call update for ${selected.fullName}.`,
+      });
+      return;
+    }
+    setNewNoteInput("");
+    setBanner({
+      tone: "success",
+      text: cleanNote
+        ? `Saved call status "${editCallStatus}" and note for ${selected.fullName}.`
+        : `Saved call status "${editCallStatus}" for ${selected.fullName}.`,
     });
   };
 
@@ -853,194 +898,218 @@ export default function CrmPage() {
           ) : (
             <>
               <div className="adm-card hidden overflow-x-auto rounded-2xl border md:block">
-                <table className="w-full min-w-[820px] border-collapse text-left text-sm">
+                <table className="w-full min-w-[980px] border-collapse text-left text-sm">
                   <thead className="adm-surface-muted adm-text-subtle border-b border-[var(--eq-border)] text-[11px] font-bold tracking-wider uppercase">
                     <tr>
-                      <th className="px-4 py-3.5">ID &amp; Date</th>
-                      <th className="px-4 py-3.5">Lead Name &amp; Email</th>
-                      <th className="px-4 py-3.5">Company &amp; Number</th>
-                      <th className="px-4 py-3.5">Latest Note</th>
-                      <th className="px-4 py-3.5">Added / Updated By</th>
-                      <th className="px-4 py-3.5">Status</th>
-                      <th className="px-4 py-3.5 text-right">Call &amp; Action</th>
+                      <th className="px-4 py-3.5 whitespace-nowrap">ID &amp; Date</th>
+                      <th className="px-4 py-3.5 whitespace-nowrap">Lead Name &amp; Email</th>
+                      <th className="px-4 py-3.5 whitespace-nowrap">Company &amp; Number</th>
+                      <th className="px-4 py-3.5 whitespace-nowrap">Latest Note</th>
+                      <th className="px-4 py-3.5 whitespace-nowrap">Added / Updated By</th>
+                      <th className="px-4 py-3.5 whitespace-nowrap">Status</th>
+                      <th className="px-4 py-3.5 text-right whitespace-nowrap">Call &amp; Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--eq-border)]">
-                    {filteredLeads.map((item) => (
-                      <tr key={item.id} className="transition-colors hover:bg-sky-500/5">
-                        <td className="px-4 py-3.5 align-top">
-                          <span className="font-mono-num block text-xs font-bold">{item.id}</span>
-                          <span className="adm-text-subtle text-[11px]">
-                            {formatShortDate(item.createdAt)}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3.5 align-top">
-                          <p className="font-semibold">{item.fullName}</p>
-                          <p className="adm-text-subtle text-xs">{item.email || "—"}</p>
-                        </td>
-                        <td className="px-4 py-3.5 align-top">
-                          <p className="font-medium">{item.company || "—"}</p>
-                          <p className="font-mono-num adm-text-subtle text-xs">
-                            {item.phone || "—"}
-                          </p>
-                        </td>
-                        <td className="max-w-xs px-4 py-3.5 align-top">
-                          <p className="line-clamp-2 text-xs leading-relaxed">
-                            {item.notes || "No note written yet"}
-                          </p>
-                          <span className="adm-text-muted mt-0.5 block text-[10.5px]">
-                            {item.noteHistory?.length || 1} timeline event
-                            {(item.noteHistory?.length || 1) === 1 ? "" : "s"} · {item.source}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3.5 align-top">
-                          <p className="text-xs font-semibold">
-                            {item.createdByName || "Admin Desk"}
-                          </p>
-                          <p className="adm-text-subtle text-[11px]">
-                            {item.createdByEmail || "—"}
-                          </p>
-                          {item.updatedByEmail &&
-                            item.updatedByEmail !== item.createdByEmail && (
-                              <p className="mt-0.5 text-[10.5px] font-medium text-[var(--eq-accent)]">
-                                Last edit: {item.updatedByName || item.updatedByEmail}
-                              </p>
-                            )}
-                        </td>
-                        <td className="px-4 py-3.5 align-top">
-                          <StatusBadge status={item.status} />
-                        </td>
-                        <td className="px-4 py-3.5 text-right align-top">
-                          <div className="flex flex-nowrap items-center justify-end gap-2">
-                            {canWrite ? (
-                              <select
-                                aria-label={`Call status for ${item.fullName}`}
-                                disabled={savingCallId === item.id}
-                                value={item.callStatus || "Not Called"}
-                                onChange={(e) =>
-                                  void handleQuickCallStatusChange(
-                                    item,
-                                    e.target.value as CrmCallStatus
-                                  )
-                                }
-                                className={cn(
-                                  "h-8 cursor-pointer rounded-lg border px-2 text-xs font-semibold transition-colors disabled:opacity-60",
-                                  callStatusToneClass(item.callStatus || "Not Called")
-                                )}
+                    {filteredLeads.map((item) => {
+                      const dialPhone = getDialablePhone(item.phone);
+                      const currentCallStatus = item.callStatus || "Not Called";
+                      return (
+                        <tr key={item.id} className="transition-colors hover:bg-sky-500/5">
+                          <td className="px-4 py-3.5 align-top">
+                            <span className="font-mono-num block text-xs font-bold">{item.id}</span>
+                            <span className="adm-text-subtle text-[11px] whitespace-nowrap">
+                              {formatShortDate(item.createdAt)}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3.5 align-top">
+                            <p className="font-semibold">{item.fullName}</p>
+                            <p className="adm-text-subtle text-xs">{item.email || "—"}</p>
+                          </td>
+                          <td className="px-4 py-3.5 align-top">
+                            <p className="font-medium">{item.company || "—"}</p>
+                            <p className="font-mono-num adm-text-subtle text-xs">
+                              {item.phone || "—"}
+                            </p>
+                          </td>
+                          <td className="max-w-xs px-4 py-3.5 align-top">
+                            <p className="line-clamp-2 text-xs leading-relaxed">
+                              {item.notes || "No note written yet"}
+                            </p>
+                            <span className="adm-text-muted mt-0.5 block text-[10.5px]">
+                              {item.noteHistory?.length || 1} timeline event
+                              {(item.noteHistory?.length || 1) === 1 ? "" : "s"} · {item.source}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3.5 align-top">
+                            <p className="text-xs font-semibold">
+                              {item.createdByName || "Admin Desk"}
+                            </p>
+                            <p className="adm-text-subtle text-[11px]">
+                              {item.createdByEmail || "—"}
+                            </p>
+                            {item.updatedByEmail &&
+                              item.updatedByEmail !== item.createdByEmail && (
+                                <p className="mt-0.5 text-[10.5px] font-medium text-[var(--eq-accent)]">
+                                  Last edit: {item.updatedByName || item.updatedByEmail}
+                                </p>
+                              )}
+                          </td>
+                          <td className="px-4 py-3.5 align-middle whitespace-nowrap">
+                            <StatusBadge status={item.status} />
+                          </td>
+                          <td className="px-4 py-3.5 text-right align-middle whitespace-nowrap">
+                            <div className="inline-flex flex-nowrap items-center justify-end gap-2">
+                              {dialPhone && (
+                                <a
+                                  href={`tel:${dialPhone}`}
+                                  title={`Call ${dialPhone}`}
+                                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 text-xs font-semibold whitespace-nowrap text-emerald-700 transition-colors hover:bg-emerald-500/20 dark:text-emerald-300"
+                                >
+                                  <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>Call</span>
+                                </a>
+                              )}
+                              {canCallAction ? (
+                                <select
+                                  aria-label={`Call status for ${item.fullName}`}
+                                  disabled={savingCallId === item.id}
+                                  value={currentCallStatus}
+                                  onChange={(e) =>
+                                    void handleQuickCallStatusChange(
+                                      item,
+                                      e.target.value as CrmCallStatus
+                                    )
+                                  }
+                                  className={cn(
+                                    "h-8 w-[148px] shrink-0 cursor-pointer rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap transition-colors disabled:opacity-60",
+                                    callStatusToneClass(currentCallStatus)
+                                  )}
+                                >
+                                  {CRM_CALL_STATUS_OPTIONS.map((opt) => (
+                                    <option
+                                      key={opt}
+                                      value={opt}
+                                      className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100"
+                                    >
+                                      {savingCallId === item.id ? "Saving..." : opt}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <span
+                                  className={cn(
+                                    "inline-flex h-8 shrink-0 items-center rounded-lg border px-2.5 text-[11px] font-semibold whitespace-nowrap",
+                                    callStatusToneClass(currentCallStatus)
+                                  )}
+                                >
+                                  {currentCallStatus}
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => openDetail(item)}
+                                className="adm-surface-muted inline-flex h-8 shrink-0 cursor-pointer items-center rounded-lg border px-3 text-xs font-semibold whitespace-nowrap transition-colors hover:border-[var(--eq-accent)] hover:text-[var(--eq-accent)]"
                               >
-                                {CRM_CALL_STATUS_OPTIONS.map((opt) => (
-                                  <option
-                                    key={opt}
-                                    value={opt}
-                                    className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100"
-                                  >
-                                    {savingCallId === item.id ? "Saving..." : opt}
-                                  </option>
-                                ))}
-                              </select>
-                            ) : (
-                              <span
-                                className={cn(
-                                  "inline-flex h-8 items-center rounded-lg border px-2.5 text-[11px] font-semibold",
-                                  callStatusToneClass(item.callStatus || "Not Called")
-                                )}
-                              >
-                                {item.callStatus || "Not Called"}
-                              </span>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => openDetail(item)}
-                              className="adm-surface-muted h-8 cursor-pointer whitespace-nowrap rounded-lg border px-3 text-xs font-semibold transition-colors hover:border-[var(--eq-accent)] hover:text-[var(--eq-accent)]"
-                            >
-                              {canWrite ? "Manage & Notes" : "View"}
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                                {canWrite ? "Manage & Notes" : "View"}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
 
               {/* Mobile Cards */}
               <div className="space-y-3 md:hidden">
-                {filteredLeads.map((item) => (
-                  <div
-                    key={item.id}
-                    className="adm-card block w-full rounded-2xl border p-4 text-left"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => openDetail(item)}
-                      className="block w-full cursor-pointer text-left"
+                {filteredLeads.map((item) => {
+                  const dialPhone = getDialablePhone(item.phone);
+                  const currentCallStatus = item.callStatus || "Not Called";
+                  return (
+                    <div
+                      key={item.id}
+                      className="adm-card block w-full rounded-2xl border p-4 text-left"
                     >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <span className="font-mono-num text-[11px] font-bold text-[var(--eq-accent)]">
-                            {item.id} · {formatShortDate(item.createdAt)}
-                          </span>
-                          <h3 className="mt-0.5 truncate font-semibold">{item.fullName}</h3>
-                          <p className="adm-text-subtle truncate text-xs">
-                            {item.company || "External"} · {item.phone || item.email || "No contact"}
-                          </p>
-                        </div>
-                        <StatusBadge status={item.status} />
-                      </div>
-                      {item.notes && (
-                        <p className="adm-text-muted mt-2 line-clamp-2 text-xs">{item.notes}</p>
-                      )}
-                      <p className="adm-text-subtle mt-2 text-[11px]">
-                        Added by <strong>{item.createdByName || item.createdByEmail}</strong>
-                      </p>
-                    </button>
-                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-[var(--eq-border)] pt-2.5">
-                      {canWrite ? (
-                        <select
-                          aria-label={`Call status for ${item.fullName}`}
-                          disabled={savingCallId === item.id}
-                          value={item.callStatus || "Not Called"}
-                          onChange={(e) =>
-                            void handleQuickCallStatusChange(
-                              item,
-                              e.target.value as CrmCallStatus
-                            )
-                          }
-                          className={cn(
-                            "h-8 flex-1 cursor-pointer rounded-lg border px-2 text-xs font-semibold transition-colors disabled:opacity-60",
-                            callStatusToneClass(item.callStatus || "Not Called")
-                          )}
-                        >
-                          {CRM_CALL_STATUS_OPTIONS.map((opt) => (
-                            <option
-                              key={opt}
-                              value={opt}
-                              className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100"
-                            >
-                              {opt}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <span
-                          className={cn(
-                            "inline-flex h-8 items-center rounded-lg border px-2.5 text-[11px] font-semibold",
-                            callStatusToneClass(item.callStatus || "Not Called")
-                          )}
-                        >
-                          {item.callStatus || "Not Called"}
-                        </span>
-                      )}
                       <button
                         type="button"
                         onClick={() => openDetail(item)}
-                        className="adm-surface-muted h-8 cursor-pointer rounded-lg border px-3 text-xs font-semibold"
+                        className="block w-full cursor-pointer text-left"
                       >
-                        {canWrite ? "Manage & Notes" : "View"}
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <span className="font-mono-num text-[11px] font-bold text-[var(--eq-accent)]">
+                              {item.id} · {formatShortDate(item.createdAt)}
+                            </span>
+                            <h3 className="mt-0.5 truncate font-semibold">{item.fullName}</h3>
+                            <p className="adm-text-subtle truncate text-xs">
+                              {item.company || "External"} · {item.phone || item.email || "No contact"}
+                            </p>
+                          </div>
+                          <StatusBadge status={item.status} />
+                        </div>
+                        {item.notes && (
+                          <p className="adm-text-muted mt-2 line-clamp-2 text-xs">{item.notes}</p>
+                        )}
                       </button>
+                      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--eq-border)] pt-2.5">
+                        {dialPhone && (
+                          <a
+                            href={`tel:${dialPhone}`}
+                            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 text-xs font-semibold whitespace-nowrap text-emerald-700 dark:text-emerald-300"
+                          >
+                            <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Call</span>
+                          </a>
+                        )}
+                        {canCallAction ? (
+                          <select
+                            aria-label={`Call status for ${item.fullName}`}
+                            disabled={savingCallId === item.id}
+                            value={currentCallStatus}
+                            onChange={(e) =>
+                              void handleQuickCallStatusChange(
+                                item,
+                                e.target.value as CrmCallStatus
+                              )
+                            }
+                            className={cn(
+                              "h-8 min-w-[140px] flex-1 cursor-pointer rounded-lg border px-2 text-xs font-semibold whitespace-nowrap transition-colors disabled:opacity-60",
+                              callStatusToneClass(currentCallStatus)
+                            )}
+                          >
+                            {CRM_CALL_STATUS_OPTIONS.map((opt) => (
+                              <option
+                                key={opt}
+                                value={opt}
+                                className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100"
+                              >
+                                {savingCallId === item.id ? "Saving..." : opt}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span
+                            className={cn(
+                              "inline-flex h-8 items-center rounded-lg border px-2.5 text-[11px] font-semibold whitespace-nowrap",
+                              callStatusToneClass(currentCallStatus)
+                            )}
+                          >
+                            {currentCallStatus}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => openDetail(item)}
+                          className="adm-surface-muted inline-flex h-8 shrink-0 cursor-pointer items-center rounded-lg border px-3 text-xs font-semibold whitespace-nowrap"
+                        >
+                          {canWrite ? "Manage & Notes" : "View"}
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </>
           )}
@@ -1525,22 +1594,95 @@ export default function CrmPage() {
                 </div>
               </form>
             ) : (
-              <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
-                <div className="adm-surface-muted rounded-xl border p-3">
-                  <p className="adm-text-subtle text-[11px] font-semibold">Company</p>
-                  <p className="mt-0.5 flex items-center gap-1.5 font-medium">
-                    <Building2 className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />
-                    <span>{selected.company || "—"}</span>
-                  </p>
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+                  <div className="adm-surface-muted rounded-xl border p-3">
+                    <p className="adm-text-subtle text-[11px] font-semibold">Company</p>
+                    <p className="mt-0.5 flex items-center gap-1.5 font-medium">
+                      <Building2 className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />
+                      <span>{selected.company || "—"}</span>
+                    </p>
+                  </div>
+                  <div className="adm-surface-muted rounded-xl border p-3">
+                    <p className="adm-text-subtle text-[11px] font-semibold">Number</p>
+                    <p className="font-mono-num mt-0.5 font-medium">{selected.phone || "—"}</p>
+                  </div>
                 </div>
-                <div className="adm-surface-muted rounded-xl border p-3">
-                  <p className="adm-text-subtle text-[11px] font-semibold">Number</p>
-                  <p className="font-mono-num mt-0.5 font-medium">{selected.phone || "—"}</p>
-                </div>
+
+                {canCallAction && (
+                  <form
+                    onSubmit={handleSaveViewCallAction}
+                    className="space-y-3 rounded-xl border border-[var(--eq-border)] p-3.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-bold tracking-wider uppercase">
+                        Call-to-Action &amp; Log Call Outcome
+                      </p>
+                      {getDialablePhone(selected.phone) && (
+                        <a
+                          href={`tel:${getDialablePhone(selected.phone)}`}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 text-xs font-semibold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+                        >
+                          <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Call {getDialablePhone(selected.phone)}</span>
+                        </a>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-1 gap-3">
+                      <div>
+                        <label className="adm-text-subtle text-xs font-semibold">Call Status</label>
+                        <select
+                          value={editCallStatus}
+                          onChange={(e) => setEditCallStatus(e.target.value as CrmCallStatus)}
+                          className={cn(
+                            "mt-1 h-9 w-full rounded-xl border px-3 text-xs font-semibold",
+                            callStatusToneClass(editCallStatus)
+                          )}
+                        >
+                          {CRM_CALL_STATUS_OPTIONS.map((cs) => (
+                            <option
+                              key={cs}
+                              value={cs}
+                              className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100"
+                            >
+                              {cs}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label htmlFor="crm-view-call-note" className="adm-text-subtle text-xs font-semibold">
+                          Call Remark / Note (Optional)
+                        </label>
+                        <textarea
+                          id="crm-view-call-note"
+                          rows={2}
+                          placeholder="Add quick summary of call or callback time..."
+                          value={newNoteInput}
+                          onChange={(e) => setNewNoteInput(e.target.value)}
+                          className="adm-surface-muted mt-1 w-full rounded-xl border p-2.5 text-sm"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={savingNote || savingCallId === selected.id}
+                        className="adm-btn-primary inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-4 text-xs font-semibold disabled:opacity-60"
+                      >
+                        <span>
+                          {savingNote || savingCallId === selected.id
+                            ? "Saving..."
+                            : "Save Call Outcome"}
+                        </span>
+                      </button>
+                    </div>
+                  </form>
+                )}
               </div>
             )}
 
-            {/* Add Timestamped Note */}
+            {/* Add Timestamped Note (Full Access) */}
             {canWrite && (
               <form
                 onSubmit={handleAddNote}
@@ -1572,27 +1714,6 @@ export default function CrmPage() {
             )}
 
             {/* Notes & IAM Activity Timeline (Super Admin only) */}
-            {(!isSuperAdmin && canWrite) && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setImportOpen(true)}
-                  className="adm-surface-muted inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors hover:border-[var(--eq-accent)]"
-                >
-                  <Upload className="h-3.5 w-3.5 text-[var(--eq-accent)]" aria-hidden="true" />
-                  <span>Import Excel / CSV</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCreateOpen(true)}
-                  className="adm-btn-primary inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold"
-                >
-                  <Plus className="h-3.5 w-3.5 text-[var(--eq-gold)]" aria-hidden="true" />
-                  <span>Add External Lead</span>
-                </button>
-              </>
-            )}
-
             {isSuperAdmin && (
               <div className="space-y-3 border-t border-[var(--eq-border)] pt-4">
                 <div className="flex items-center gap-1.5">

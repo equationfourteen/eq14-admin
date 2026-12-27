@@ -581,6 +581,54 @@ export const adminActions = {
     }
   },
 
+  async updateCrmCallStatus(
+    id: string,
+    payload: {
+      callStatus: import("@/types/admin").CrmCallStatus;
+      status?: CrmStatus;
+      appendNote?: string;
+    }
+  ): Promise<{ ok: boolean; lead?: CrmLeadRecord; error?: string }> {
+    const prevState = readState();
+    writeState({
+      ...prevState,
+      crmLeads: prevState.crmLeads.map((l) =>
+        l.id === id
+          ? {
+              ...l,
+              callStatus: payload.callStatus,
+              ...(payload.status !== undefined ? { status: payload.status } : {}),
+            }
+          : l
+      ),
+    });
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/crm/${encodeURIComponent(id)}/call`, {
+        method: "PATCH",
+        headers: authHeaders(),
+        body: JSON.stringify(payload),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        lead?: CrmLeadRecord;
+        error?: string;
+      };
+      if (!res.ok || !json.ok) {
+        writeState(prevState);
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      await adminActions.refresh();
+      return { ok: true, lead: json.lead };
+    } catch (error) {
+      writeState(prevState);
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
   async deleteCrmLead(id: string): Promise<{ ok: boolean; error?: string }> {
     try {
       const res = await fetch(`${getApiBaseUrl()}/api/admin/crm/${encodeURIComponent(id)}`, {
