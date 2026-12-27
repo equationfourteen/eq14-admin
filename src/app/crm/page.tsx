@@ -25,6 +25,7 @@ import { adminActions, useAdminState, usePermission } from "@/lib/adminStore";
 import { ALL_PERMISSION_KEYS, ROLE_POLICY_META } from "@/lib/permissions";
 import { cn, downloadCsv, formatShortDate } from "@/lib/utils";
 import type { CrmCallStatus, CrmLeadRecord, CrmStatus, PermissionKey } from "@/types/admin";
+import { CrmCallQueue } from "@/components/crm/CrmCallQueue";
 import { CrmImportDrawer } from "@/components/crm/CrmImportDrawer";
 import { DetailDrawer } from "@/components/ui/DetailDrawer";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -126,7 +127,15 @@ export default function CrmPage() {
     currentUser?.isRoot || currentUser?.roleName === "super_admin" || canManageIam
   );
 
-  const [viewTab, setViewTab] = useState<"leads" | "activity">("leads");
+  const [viewTab, setViewTab] = useState<"auto" | "queue" | "leads" | "activity">("auto");
+  const activeViewTab: "queue" | "leads" | "activity" =
+    viewTab === "auto"
+      ? isSuperAdmin
+        ? "leads"
+        : "queue"
+      : !isSuperAdmin && viewTab === "activity"
+        ? "queue"
+        : viewTab;
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("All");
   const [callFilter, setCallFilter] = useState<string>("All");
@@ -569,6 +578,7 @@ export default function CrmPage() {
       return;
     }
     setSelectedId(null);
+    setSelectedLeadIds((prev) => prev.filter((itemId) => itemId !== id));
     setBanner({ tone: "success", text: `Removed CRM lead ${name} (${id}).` });
   };
 
@@ -780,45 +790,37 @@ export default function CrmPage() {
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
+              onClick={() => setViewTab("queue")}
+              className={cn(
+                "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition-all",
+                activeViewTab === "queue"
+                  ? "adm-pill-active"
+                  : "adm-surface-muted adm-text-muted border hover:border-[var(--eq-accent)]"
+              )}
+            >
+              <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Call Queue (1-by-1)</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setViewTab("leads")}
               className={cn(
                 "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition-all",
-                (!isSuperAdmin || viewTab === "leads")
+                activeViewTab === "leads"
                   ? "adm-pill-active"
                   : "adm-surface-muted adm-text-muted border hover:border-[var(--eq-accent)]"
               )}
             >
               <Contact2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>External Leads ({crmLeads.length})</span>
+              <span>{isSuperAdmin ? "External Leads" : "All Leads"} ({crmLeads.length})</span>
             </button>
-            {(!isSuperAdmin && canWrite) && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setImportOpen(true)}
-                  className="adm-surface-muted inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors hover:border-[var(--eq-accent)]"
-                >
-                  <Upload className="h-3.5 w-3.5 text-[var(--eq-accent)]" aria-hidden="true" />
-                  <span>Import Excel / CSV</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCreateOpen(true)}
-                  className="adm-btn-primary inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold"
-                >
-                  <Plus className="h-3.5 w-3.5 text-[var(--eq-gold)]" aria-hidden="true" />
-                  <span>Add External Lead</span>
-                </button>
-              </>
-            )}
-
             {isSuperAdmin && (
               <button
                 type="button"
                 onClick={() => setViewTab("activity")}
                 className={cn(
                   "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition-all",
-                  viewTab === "activity"
+                  activeViewTab === "activity"
                     ? "adm-pill-active"
                     : "adm-surface-muted adm-text-muted border hover:border-[var(--eq-accent)]"
                 )}
@@ -832,7 +834,7 @@ export default function CrmPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {(!isSuperAdmin || viewTab === "leads") && (
+            {activeViewTab === "leads" && (
               <select
                 aria-label="Filter by call status"
                 value={callFilter}
@@ -913,7 +915,7 @@ export default function CrmPage() {
           </div>
         </div>
 
-        {(!isSuperAdmin || viewTab === "leads") && (
+        {activeViewTab === "leads" && (
           <div className="flex flex-col gap-3 border-t border-[var(--eq-border)] pt-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="relative flex-1 sm:max-w-sm">
               <Search
@@ -968,7 +970,7 @@ export default function CrmPage() {
       </div>
 
       {/* Bulk Assign Toolbar (Super Admin) */}
-      {isSuperAdmin && selectedLeadIds.length > 0 && viewTab === "leads" && (
+      {isSuperAdmin && selectedLeadIds.length > 0 && activeViewTab === "leads" && (
         <div className="adm-card flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-500/40 bg-sky-500/8 px-4 py-3">
           <div className="flex items-center gap-2 text-xs font-bold">
             <UserCheck className="h-4 w-4 text-[var(--eq-accent)]" aria-hidden="true" />
@@ -1007,8 +1009,28 @@ export default function CrmPage() {
         </div>
       )}
 
+      {/* TAB 0: 1-BY-1 CALL QUEUE */}
+      {activeViewTab === "queue" && (
+        <CrmCallQueue
+          leads={crmLeads}
+          currentUserEmail={currentUser?.email || ""}
+          canWrite={canWrite}
+          canCallAction={canCallAction}
+          onSavedCall={({ leadName, callStatus, advanced, note }) => {
+            setBanner({
+              tone: "success",
+              text: `Saved "${callStatus}"${note ? " + call note" : ""} for ${leadName}${
+                advanced ? " and moved to next lead." : "."
+              }`,
+            });
+          }}
+          onError={(msg) => setBanner({ tone: "error", text: msg })}
+          onSwitchToAllLeads={() => setViewTab("leads")}
+        />
+      )}
+
       {/* TAB 1: EXTERNAL LEADS */}
-      {(!isSuperAdmin || viewTab === "leads") && (
+      {activeViewTab === "leads" && (
         <>
           {filteredLeads.length === 0 ? (
             <EmptyState
@@ -1295,7 +1317,7 @@ export default function CrmPage() {
       )}
 
       {/* TAB 2: IAM ACTIVITY & ACCESS */}
-      {isSuperAdmin && viewTab === "activity" && (
+      {isSuperAdmin && activeViewTab === "activity" && (
         <div className="space-y-5">
           {canManageIam && (
             <section className="adm-card space-y-4 rounded-2xl border p-5">
@@ -1745,6 +1767,9 @@ export default function CrmPage() {
                       onChange={(e) => setEditSource(e.target.value)}
                       className="adm-surface-muted mt-1 h-9 w-full rounded-xl border px-3 text-xs font-semibold"
                     >
+                      {editSource && !CRM_SOURCES.includes(editSource) && (
+                        <option value={editSource}>{editSource}</option>
+                      )}
                       {CRM_SOURCES.map((src) => (
                         <option key={src} value={src}>
                           {src}
