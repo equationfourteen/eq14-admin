@@ -117,7 +117,10 @@ export default function IamUsersPage() {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const seenIds = new Set<string>();
     return adminUsers.filter((u) => {
+      if (seenIds.has(u.id)) return false;
+      seenIds.add(u.id);
       if (filterTab === "Active" && !u.isActive) return false;
       if (filterTab === "Suspended" && u.isActive) return false;
       if (filterTab === "Super Admin" && !u.isRoot && u.roleName !== "super_admin") return false;
@@ -534,12 +537,12 @@ export default function IamUsersPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--eq-border)]">
-                {filtered.map((user) => {
+                {filtered.map((user, idx) => {
                   const roleMeta = ROLE_POLICY_META[user.roleName] || ROLE_POLICY_META.custom;
                   const isSelf = user.id === currentUser?.id;
 
                   return (
-                    <tr key={user.id} className="transition-colors hover:bg-[var(--eq-accent-soft)]/50">
+                    <tr key={`${user.id}::${user.email}::${idx}`} className="transition-colors hover:bg-[var(--eq-accent-soft)]/50">
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-3">
                           <span

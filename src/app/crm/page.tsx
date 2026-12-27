@@ -858,13 +858,13 @@ export default function CrmPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--eq-border)]">
-                    {iamContributionRows.map(({ user, access, leadsAdded, notesAndUpdates, lastActivityAt }) => {
+                    {iamContributionRows.map(({ user, access, leadsAdded, notesAndUpdates, lastActivityAt }, idx) => {
                       const isSuper = user.isRoot || user.roleName === "super_admin";
                       const roleMeta = ROLE_POLICY_META[user.roleName] || ROLE_POLICY_META.custom;
                       const busy = updatingAccessUserId === user.id;
 
                       return (
-                        <tr key={user.id} className="hover:bg-slate-500/5">
+                        <tr key={`${user.id}::${user.email}::${idx}`} className="hover:bg-slate-500/5">
                           <td className="px-3.5 py-3">
                             <p className="font-semibold">{user.fullName}</p>
                             <p className="adm-text-subtle text-[11px]">{user.email}</p>
