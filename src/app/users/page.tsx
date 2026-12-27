@@ -81,12 +81,34 @@ function userAuditEntries(user: AdminUserRecord | null, entries: AuditEntry[]): 
 }
 
 export default function IamUsersPage() {
-  const { adminUsers, auditLog, currentUser } = useAdminState();
+  const { adminUsers, auditLog, crmLeads, currentUser } = useAdminState();
   const [query, setQuery] = useState("");
   const [filterTab, setFilterTab] = useState<string>("All");
   const [drawerMode, setDrawerMode] = useState<"create" | "edit" | null>(null);
   const [editingUser, setEditingUser] = useState<AdminUserRecord | null>(null);
   const [activityUser, setActivityUser] = useState<AdminUserRecord | null>(null);
+  const [remoteActivity, setRemoteActivity] = useState<{
+    userId: string;
+    loading: boolean;
+    auditEntries: AuditEntry[];
+    crmSummary?: {
+      assignedCount: number;
+      createdCount: number;
+      updatedCount: number;
+      callsLoggedCount: number;
+      notesCount: number;
+    };
+    crmActions: Array<{
+      id: string;
+      leadId: string;
+      leadName: string;
+      company: string;
+      callStatus: string;
+      action: string;
+      note: string;
+      createdAt: string;
+    }>;
+  } | null>(null);
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -137,10 +159,114 @@ export default function IamUsersPage() {
     });
   }, [adminUsers, query, filterTab]);
 
-  const userAudit = useMemo(
+  const localUserAudit = useMemo(
     () => userAuditEntries(activityUser, auditLog),
     [activityUser, auditLog]
   );
+
+  const localCrmActivity = useMemo(() => {
+    if (!activityUser) {
+      return {
+        summary: { assignedCount: 0, createdCount: 0, updatedCount: 0, callsLoggedCount: 0, notesCount: 0 },
+        actions: [] as Array<{
+          id: string;
+          leadId: string;
+          leadName: string;
+          company: string;
+          callStatus: string;
+          action: string;
+          note: string;
+          createdAt: string;
+        }>,
+      };
+    }
+    const emailLower = activityUser.email.trim().toLowerCase();
+    const assignedCount = crmLeads.filter(
+      (l) => String(l.assignedToEmail || "").trim().toLowerCase() === emailLower
+    ).length;
+    const createdCount = crmLeads.filter(
+      (l) => String(l.createdByEmail || "").trim().toLowerCase() === emailLower
+    ).length;
+    const updatedCount = crmLeads.filter(
+      (l) => String(l.updatedByEmail || "").trim().toLowerCase() === emailLower
+    ).length;
+
+    const actions: Array<{
+      id: string;
+      leadId: string;
+      leadName: string;
+      company: string;
+      callStatus: string;
+      action: string;
+      note: string;
+      createdAt: string;
+    }> = [];
+    for (const lead of crmLeads) {
+      for (const h of lead.noteHistory || []) {
+        if (String(h.authorEmail || "").trim().toLowerCase() === emailLower) {
+          actions.push({
+            id: `${lead.id}:${h.id}`,
+            leadId: lead.id,
+            leadName: lead.fullName,
+            company: lead.company,
+            callStatus: lead.callStatus || "Not Called",
+            action: h.action || "CRM Update",
+            note: h.note || "",
+            createdAt: h.createdAt || lead.updatedAt || lead.createdAt,
+          });
+        }
+      }
+    }
+    actions.sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
+    return {
+      summary: {
+        assignedCount,
+        createdCount,
+        updatedCount,
+        callsLoggedCount: actions.filter((a) => String(a.action).toLowerCase().includes("call")).length,
+        notesCount: actions.filter((a) => String(a.note || "").trim().length > 0).length,
+      },
+      actions,
+    };
+  }, [activityUser, crmLeads]);
+
+  const userAudit =
+    remoteActivity && activityUser && remoteActivity.userId === activityUser.id && !remoteActivity.loading
+      ? remoteActivity.auditEntries
+      : localUserAudit;
+
+  const userCrmSummary =
+    remoteActivity && activityUser && remoteActivity.userId === activityUser.id && !remoteActivity.loading && remoteActivity.crmSummary
+      ? remoteActivity.crmSummary
+      : localCrmActivity.summary;
+
+  const userCrmActions =
+    remoteActivity && activityUser && remoteActivity.userId === activityUser.id && !remoteActivity.loading
+      ? remoteActivity.crmActions
+      : localCrmActivity.actions;
+
+  const openActivityDrawer = (user: AdminUserRecord) => {
+    setActivityUser(user);
+    setRemoteActivity({
+      userId: user.id,
+      loading: true,
+      auditEntries: [],
+      crmActions: [],
+    });
+    void adminActions.fetchUserActivity(user.id).then((res) => {
+      if (res.ok) {
+        setRemoteActivity({
+          userId: user.id,
+          loading: false,
+          auditEntries: res.auditEntries ?? [],
+          crmSummary: res.crmSummary,
+          crmActions: res.crmActions ?? [],
+        });
+      } else {
+        setRemoteActivity(null);
+      }
+    });
+  };
 
   const activityPermissions = useMemo(() => {
     if (!activityUser) return [] as string[];
@@ -618,7 +744,7 @@ export default function IamUsersPage() {
                         <div className="inline-flex items-center gap-2">
                           <button
                             type="button"
-                            onClick={() => setActivityUser(user)}
+                            onClick={() => openActivityDrawer(user)}
                             title="Time spent, work done & access"
                             className="adm-surface-muted inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors hover:border-[var(--eq-accent)] hover:text-[var(--eq-accent)]"
                           >
@@ -1087,23 +1213,79 @@ export default function IamUsersPage() {
             <section className="space-y-3 border-t border-[var(--eq-border)] pt-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="adm-text-subtle text-[11px] font-bold tracking-wider uppercase">
-                  Work Done
+                  Work Done &amp; CRM Activity
                 </h3>
                 <span className="adm-text-subtle text-[10.5px] font-semibold">
-                  {userAudit.length} recent action{userAudit.length === 1 ? "" : "s"}
+                  {userAudit.length} audit + {userCrmActions.length} CRM action
+                  {userCrmActions.length === 1 ? "" : "s"}
                 </span>
               </div>
-              {userAudit.length === 0 ? (
-                <div className="adm-surface-muted rounded-xl border p-4 text-xs">
-                  <p className="font-semibold">No tracked actions yet.</p>
-                  <p className="adm-text-subtle mt-1 text-[11px]">
-                    Actions appear here after this user saves a form, edits content, uploads a file,
-                    or changes IAM policy.
+
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                <div className="adm-surface-muted rounded-xl border p-2.5">
+                  <p className="adm-text-subtle text-[10px] font-semibold uppercase">Assigned Leads</p>
+                  <p className="font-mono-num mt-0.5 text-base font-bold">
+                    {userCrmSummary.assignedCount}
                   </p>
                 </div>
-              ) : (
+                <div className="adm-surface-muted rounded-xl border p-2.5">
+                  <p className="adm-text-subtle text-[10px] font-semibold uppercase">Calls Logged</p>
+                  <p className="font-mono-num mt-0.5 text-base font-bold text-emerald-600 dark:text-emerald-400">
+                    {userCrmSummary.callsLoggedCount}
+                  </p>
+                </div>
+                <div className="adm-surface-muted rounded-xl border p-2.5">
+                  <p className="adm-text-subtle text-[10px] font-semibold uppercase">CRM Notes</p>
+                  <p className="font-mono-num mt-0.5 text-base font-bold text-sky-600 dark:text-sky-400">
+                    {userCrmSummary.notesCount}
+                  </p>
+                </div>
+                <div className="adm-surface-muted rounded-xl border p-2.5">
+                  <p className="adm-text-subtle text-[10px] font-semibold uppercase">Console Actions</p>
+                  <p className="font-mono-num mt-0.5 text-base font-bold">{userAudit.length}</p>
+                </div>
+              </div>
+
+              {userCrmActions.length > 0 && (
                 <div className="space-y-2">
-                  {userAudit.slice(0, 12).map((entry) => (
+                  <p className="adm-text-subtle text-[10.5px] font-bold tracking-wider uppercase">
+                    Recent CRM Calls &amp; Notes ({userCrmActions.length})
+                  </p>
+                  {userCrmActions.slice(0, 12).map((act) => (
+                    <div key={act.id} className="adm-surface-muted rounded-xl border p-3">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <p className="text-xs font-semibold">
+                          {act.action} — <span className="text-[var(--eq-accent)]">{act.leadName}</span>
+                        </p>
+                        <span className="adm-text-subtle font-mono-num text-[10.5px]">
+                          {formatAuditTime(act.createdAt)}
+                        </span>
+                      </div>
+                      <p className="adm-text-subtle mt-0.5 text-[11px]">
+                        {act.company || "External"} · Call: {act.callStatus}
+                      </p>
+                      {act.note && <p className="mt-1 text-xs leading-relaxed">{act.note}</p>}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {userAudit.length === 0 && userCrmActions.length === 0 ? (
+                <div className="adm-surface-muted rounded-xl border p-4 text-xs">
+                  <p className="font-semibold">
+                    {remoteActivity?.loading ? "Loading user activity..." : "No tracked actions yet."}
+                  </p>
+                  <p className="adm-text-subtle mt-1 text-[11px]">
+                    Actions appear here when this user signs in, logs CRM call outcomes/notes,
+                    saves forms, edits content, uploads a file, or updates records.
+                  </p>
+                </div>
+              ) : userAudit.length > 0 ? (
+                <div className="space-y-2">
+                  <p className="adm-text-subtle text-[10.5px] font-bold tracking-wider uppercase">
+                    Admin Console Audit Trail ({userAudit.length})
+                  </p>
+                  {userAudit.slice(0, 20).map((entry) => (
                     <div
                       key={`${entry.id}-${entry.timestamp}`}
                       className="adm-surface-muted rounded-xl border p-3"
@@ -1120,10 +1302,11 @@ export default function IamUsersPage() {
                     </div>
                   ))}
                 </div>
-              )}
+              ) : null}
               <p className="adm-text-subtle text-[10.5px] leading-relaxed">
-                Based on the latest 40 audit events. Time is counted only while an admin tab is
-                visible; multiple open tabs are counted once.
+                Pulls full server-side history across up to 100 audit events and all CRM calls/notes
+                for this user. Time is counted only while an admin tab is visible; multiple open
+                tabs are counted once.
               </p>
             </section>
 

@@ -1124,6 +1124,73 @@ export const adminActions = {
     }
   },
 
+  async fetchUserActivity(userId: string): Promise<{
+    ok: boolean;
+    auditEntries?: import("@/types/admin").AuditEntry[];
+    crmSummary?: {
+      assignedCount: number;
+      createdCount: number;
+      updatedCount: number;
+      callsLoggedCount: number;
+      notesCount: number;
+    };
+    crmActions?: Array<{
+      id: string;
+      leadId: string;
+      leadName: string;
+      company: string;
+      callStatus: string;
+      action: string;
+      note: string;
+      createdAt: string;
+    }>;
+    error?: string;
+  }> {
+    try {
+      const res = await fetch(
+        `${getApiBaseUrl()}/api/admin/users/${encodeURIComponent(userId)}/activity`,
+        { headers: authHeaders() }
+      );
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        auditEntries?: import("@/types/admin").AuditEntry[];
+        crmSummary?: {
+          assignedCount: number;
+          createdCount: number;
+          updatedCount: number;
+          callsLoggedCount: number;
+          notesCount: number;
+        };
+        crmActions?: Array<{
+          id: string;
+          leadId: string;
+          leadName: string;
+          company: string;
+          callStatus: string;
+          action: string;
+          note: string;
+          createdAt: string;
+        }>;
+        error?: string;
+      };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      return {
+        ok: true,
+        auditEntries: json.auditEntries ?? [],
+        crmSummary: json.crmSummary,
+        crmActions: json.crmActions ?? [],
+      };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
   async triggerSeoRebuild(): Promise<{ ok: boolean; status?: number; error?: string }> {
     try {
       const res = await fetch(`${getApiBaseUrl()}/api/admin/seo/trigger-rebuild`, {
