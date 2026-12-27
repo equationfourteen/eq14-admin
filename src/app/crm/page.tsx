@@ -539,65 +539,67 @@ export default function CrmPage() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-5 pb-10">
-      {/* Header Bar */}
-      <div className="adm-card relative flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-5 sm:p-6">
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 top-0 h-[3px] rounded-t-2xl"
-          style={{
-            backgroundImage:
-              "linear-gradient(90deg, var(--eq-accent), var(--eq-secondary), var(--eq-gold))",
-          }}
-        />
-        <div className="flex items-start gap-3.5 sm:items-center">
-          <span className="adm-accent-soft inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
-            <Contact2 className="h-5 w-5" aria-hidden="true" />
-          </span>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-bold tracking-tight">CRM — External Leads &amp; Notes</h2>
-              <span className="rounded-full border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
-                {canWrite ? "Full Add & Notes Access" : "Read-Only View"}
-              </span>
+      {/* Header Bar (Super Admin only) */}
+      {isSuperAdmin && (
+        <div className="adm-card relative flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-5 sm:p-6">
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-0 top-0 h-[3px] rounded-t-2xl"
+            style={{
+              backgroundImage:
+                "linear-gradient(90deg, var(--eq-accent), var(--eq-secondary), var(--eq-gold))",
+            }}
+          />
+          <div className="flex items-start gap-3.5 sm:items-center">
+            <span className="adm-accent-soft inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
+              <Contact2 className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-lg font-bold tracking-tight">CRM — External Leads &amp; Notes</h2>
+                <span className="rounded-full border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                  {canWrite ? "Full Add & Notes Access" : "Read-Only View"}
+                </span>
+              </div>
+              <p className="adm-text-subtle mt-1 text-xs leading-relaxed sm:text-sm">
+                Track external leads brought in by your team (Name, Company, Number, Email &amp; Notes) with full IAM attribution and audit visibility.
+              </p>
             </div>
-            <p className="adm-text-subtle mt-1 text-xs leading-relaxed sm:text-sm">
-              Track external leads brought in by your team (Name, Company, Number, Email &amp; Notes) with full IAM attribution and audit visibility.
-            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {canManageIam && (
+              <Link
+                href="/users"
+                className="adm-surface-muted inline-flex h-10 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition-colors hover:border-[var(--eq-accent)]"
+              >
+                <KeyRound className="h-3.5 w-3.5 text-[var(--eq-accent)]" aria-hidden="true" />
+                <span>IAM Users</span>
+              </Link>
+            )}
+            {canWrite && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setImportOpen(true)}
+                  className="adm-surface-muted inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition-colors hover:border-[var(--eq-accent)]"
+                >
+                  <Upload className="h-3.5 w-3.5 text-[var(--eq-accent)]" aria-hidden="true" />
+                  <span>Import Excel / CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCreateOpen(true)}
+                  className="adm-btn-primary inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl px-4 text-xs font-semibold"
+                >
+                  <Plus className="h-4 w-4 text-[var(--eq-gold)]" aria-hidden="true" />
+                  <span>Add External Lead</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {canManageIam && (
-            <Link
-              href="/users"
-              className="adm-surface-muted inline-flex h-10 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition-colors hover:border-[var(--eq-accent)]"
-            >
-              <KeyRound className="h-3.5 w-3.5 text-[var(--eq-accent)]" aria-hidden="true" />
-              <span>IAM Users</span>
-            </Link>
-          )}
-          {canWrite && (
-            <>
-              <button
-                type="button"
-                onClick={() => setImportOpen(true)}
-                className="adm-surface-muted inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition-colors hover:border-[var(--eq-accent)]"
-              >
-                <Upload className="h-3.5 w-3.5 text-[var(--eq-accent)]" aria-hidden="true" />
-                <span>Import Excel / CSV</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setCreateOpen(true)}
-                className="adm-btn-primary inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl px-4 text-xs font-semibold"
-              >
-                <Plus className="h-4 w-4 text-[var(--eq-gold)]" aria-hidden="true" />
-                <span>Add External Lead</span>
-              </button>
-            </>
-          )}
-        </div>
-      </div>
+      )}
 
       {banner && (
         <div
@@ -674,6 +676,27 @@ export default function CrmPage() {
               <Contact2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>External Leads ({crmLeads.length})</span>
             </button>
+            {(!isSuperAdmin && canWrite) && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setImportOpen(true)}
+                  className="adm-surface-muted inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors hover:border-[var(--eq-accent)]"
+                >
+                  <Upload className="h-3.5 w-3.5 text-[var(--eq-accent)]" aria-hidden="true" />
+                  <span>Import Excel / CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCreateOpen(true)}
+                  className="adm-btn-primary inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold"
+                >
+                  <Plus className="h-3.5 w-3.5 text-[var(--eq-gold)]" aria-hidden="true" />
+                  <span>Add External Lead</span>
+                </button>
+              </>
+            )}
+
             {isSuperAdmin && (
               <button
                 type="button"
@@ -708,6 +731,27 @@ export default function CrmPage() {
                   </option>
                 ))}
               </select>
+            )}
+
+            {(!isSuperAdmin && canWrite) && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setImportOpen(true)}
+                  className="adm-surface-muted inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors hover:border-[var(--eq-accent)]"
+                >
+                  <Upload className="h-3.5 w-3.5 text-[var(--eq-accent)]" aria-hidden="true" />
+                  <span>Import Excel / CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCreateOpen(true)}
+                  className="adm-btn-primary inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold"
+                >
+                  <Plus className="h-3.5 w-3.5 text-[var(--eq-gold)]" aria-hidden="true" />
+                  <span>Add External Lead</span>
+                </button>
+              </>
             )}
 
             {isSuperAdmin && (
@@ -1528,6 +1572,27 @@ export default function CrmPage() {
             )}
 
             {/* Notes & IAM Activity Timeline (Super Admin only) */}
+            {(!isSuperAdmin && canWrite) && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setImportOpen(true)}
+                  className="adm-surface-muted inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors hover:border-[var(--eq-accent)]"
+                >
+                  <Upload className="h-3.5 w-3.5 text-[var(--eq-accent)]" aria-hidden="true" />
+                  <span>Import Excel / CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCreateOpen(true)}
+                  className="adm-btn-primary inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold"
+                >
+                  <Plus className="h-3.5 w-3.5 text-[var(--eq-gold)]" aria-hidden="true" />
+                  <span>Add External Lead</span>
+                </button>
+              </>
+            )}
+
             {isSuperAdmin && (
               <div className="space-y-3 border-t border-[var(--eq-border)] pt-4">
                 <div className="flex items-center gap-1.5">

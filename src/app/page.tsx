@@ -26,7 +26,9 @@ export default function AdminOverviewPage() {
   const canWriteContent = usePermission("content:write");
   const canReadSettings = usePermission("settings:read");
   const canManageIam = usePermission("iam:manage");
-  const canViewAudit = canViewOverview || canManageIam;
+  const canViewAudit = Boolean(
+    state.currentUser?.isRoot || state.currentUser?.roleName === "super_admin" || canManageIam
+  );
 
   const trainingInquiries = canReadInquiries ? state.trainingInquiries : [];
   const generalInquiries = canReadMessages ? state.generalInquiries : [];
@@ -207,7 +209,11 @@ export default function AdminOverviewPage() {
       {canReadMessages && <ContactMessagesChart messages={generalInquiries} />}
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-        <section className="adm-card rounded-2xl border p-5 sm:p-6 xl:col-span-7">
+        <section
+          className={`adm-card rounded-2xl border p-5 sm:p-6 ${
+            canViewAudit ? "xl:col-span-7" : "xl:col-span-12"
+          }`}
+        >
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-semibold tracking-tight">Recent submissions</h2>
