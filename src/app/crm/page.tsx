@@ -24,7 +24,7 @@ import {
 import { adminActions, useAdminState, usePermission } from "@/lib/adminStore";
 import { ALL_PERMISSION_KEYS, ROLE_POLICY_META } from "@/lib/permissions";
 import { cn, downloadCsv, formatShortDate } from "@/lib/utils";
-import type { CrmLeadRecord, CrmStatus, PermissionKey } from "@/types/admin";
+import type { CrmCallStatus, CrmLeadRecord, CrmStatus, PermissionKey } from "@/types/admin";
 import { CrmImportDrawer } from "@/components/crm/CrmImportDrawer";
 import { DetailDrawer } from "@/components/ui/DetailDrawer";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -38,6 +38,32 @@ const CRM_STATUS_OPTIONS: CrmStatus[] = [
   "Converted",
   "Lost",
 ];
+
+const CRM_CALL_STATUS_OPTIONS: CrmCallStatus[] = [
+  "Not Called",
+  "Call Connected",
+  "Call Not Connected",
+  "No Answer",
+  "Busy / Callback",
+  "Switched Off",
+  "Wrong Number",
+];
+
+function callStatusToneClass(callStatus?: string): string {
+  switch (callStatus) {
+    case "Call Connected":
+      return "border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300";
+    case "Call Not Connected":
+    case "Wrong Number":
+      return "border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300";
+    case "No Answer":
+    case "Busy / Callback":
+    case "Switched Off":
+      return "border-amber-500/40 bg-amber-500/12 text-amber-800 dark:text-amber-300";
+    default:
+      return "adm-surface-muted adm-text-muted border-[var(--eq-border)]";
+  }
+}
 
 const CRM_SOURCES = [
   "External",
@@ -84,6 +110,7 @@ export default function CrmPage() {
   const [viewTab, setViewTab] = useState<"leads" | "activity">("leads");
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("All");
+  const [callFilter, setCallFilter] = useState<string>("All");
   const [actorFilter, setActorFilter] = useState<string>("All");
 
   const [importOpen, setImportOpen] = useState(false);
@@ -104,8 +131,10 @@ export default function CrmPage() {
   const [editEmail, setEditEmail] = useState("");
   const [editSource, setEditSource] = useState("External");
   const [editStatus, setEditStatus] = useState<CrmStatus>("New");
+  const [editCallStatus, setEditCallStatus] = useState<CrmCallStatus>("Not Called");
   const [newNoteInput, setNewNoteInput] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
+  const [savingCallId, setSavingCallId] = useState<string | null>(null);
   const [savingNote, setSavingNote] = useState(false);
 
   const [updatingAccessUserId, setUpdatingAccessUserId] = useState<string | null>(null);
@@ -147,6 +176,8 @@ export default function CrmPage() {
     const q = query.trim().toLowerCase();
     return crmLeads.filter((item) => {
       if (statusFilter !== "All" && item.status !== statusFilter) return false;
+      const itemCallStatus = item.callStatus || "Not Called";
+      if (callFilter !== "All" && itemCallStatus !== callFilter) return false;
       if (actorFilter !== "All") {
         const actorLower = actorFilter.toLowerCase();
         const matchesCreator = item.createdByEmail.toLowerCase() === actorLower;
@@ -168,7 +199,7 @@ export default function CrmPage() {
         item.createdByEmail.toLowerCase().includes(q)
       );
     });
-  }, [crmLeads, query, statusFilter, actorFilter]);
+  }, [crmLeads, query, statusFilter, callFilter, actorFilter]);
 
   const stats = useMemo(() => {
     const total = crmLeads.length;
@@ -298,6 +329,7 @@ export default function CrmPage() {
     setEditEmail(item.email);
     setEditSource(item.source || "External");
     setEditStatus(item.status);
+    setEditCallStatus(item.callStatus || "Not Called");
     setNewNoteInput("");
   };
 
@@ -353,6 +385,7 @@ export default function CrmPage() {
       email: editEmail.trim(),
       source: editSource,
       status: editStatus,
+      callStatus: editCallStatus,
     });
     setSavingEdit(false);
     if (!res.ok) {
@@ -360,6 +393,33 @@ export default function CrmPage() {
       return;
     }
     setBanner({ tone: "success", text: `Saved updates for ${editName.trim()} (${selected.id}).` });
+  };
+
+  const handleQuickCallStatusChange = async (
+    item: CrmLeadRecord,
+    nextCallStatus: CrmCallStatus
+  ) => {
+    if (!canWrite) return;
+    setSavingCallId(item.id);
+    setBanner(null);
+    const res = await adminActions.updateCrmLead(item.id, {
+      callStatus: nextCallStatus,
+    });
+    setSavingCallId(null);
+    if (!res.ok) {
+      setBanner({
+        tone: "error",
+        text: res.error || `Failed to save call status for ${item.fullName}.`,
+      });
+      return;
+    }
+    if (selected?.id === item.id) {
+      setEditCallStatus(nextCallStatus);
+    }
+    setBanner({
+      tone: "success",
+      text: `Saved call status "${nextCallStatus}" for ${item.fullName} (${item.id}).`,
+    });
   };
 
   const handleAddNote = async (e: React.FormEvent) => {
@@ -451,6 +511,7 @@ export default function CrmPage() {
         "Email",
         "Source",
         "Status",
+        "Call Status",
         "Latest Notes",
         "Added By",
         "Last Updated By",
@@ -464,6 +525,7 @@ export default function CrmPage() {
         r.email,
         r.source,
         r.status,
+        r.callStatus || "Not Called",
         r.notes,
         r.createdByEmail ? `${r.createdByName} (${r.createdByEmail})` : r.createdByName,
         r.updatedByEmail ? `${r.updatedByName} (${r.updatedByEmail})` : r.updatedByName,
@@ -620,6 +682,22 @@ export default function CrmPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {viewTab === "leads" && (
+              <select
+                aria-label="Filter by call status"
+                value={callFilter}
+                onChange={(e) => setCallFilter(e.target.value)}
+                className="adm-surface-muted h-9 rounded-xl border px-3 text-xs font-semibold"
+              >
+                <option value="All">All Calls</option>
+                {CRM_CALL_STATUS_OPTIONS.map((cs) => (
+                  <option key={cs} value={cs}>
+                    {cs}
+                  </option>
+                ))}
+              </select>
+            )}
+
             <select
               aria-label="Filter by IAM contributor"
               value={actorFilter}
@@ -724,7 +802,7 @@ export default function CrmPage() {
                       <th className="px-4 py-3.5">Latest Note</th>
                       <th className="px-4 py-3.5">Added / Updated By</th>
                       <th className="px-4 py-3.5">Status</th>
-                      <th className="px-4 py-3.5 text-right">Action</th>
+                      <th className="px-4 py-3.5 text-right">Call &amp; Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--eq-border)]">
@@ -773,13 +851,51 @@ export default function CrmPage() {
                           <StatusBadge status={item.status} />
                         </td>
                         <td className="px-4 py-3.5 text-right align-top">
-                          <button
-                            type="button"
-                            onClick={() => openDetail(item)}
-                            className="adm-surface-muted cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors hover:border-[var(--eq-accent)] hover:text-[var(--eq-accent)]"
-                          >
-                            {canWrite ? "Manage & Notes" : "View"}
-                          </button>
+                          <div className="flex flex-nowrap items-center justify-end gap-2">
+                            {canWrite ? (
+                              <select
+                                aria-label={`Call status for ${item.fullName}`}
+                                disabled={savingCallId === item.id}
+                                value={item.callStatus || "Not Called"}
+                                onChange={(e) =>
+                                  void handleQuickCallStatusChange(
+                                    item,
+                                    e.target.value as CrmCallStatus
+                                  )
+                                }
+                                className={cn(
+                                  "h-8 cursor-pointer rounded-lg border px-2 text-xs font-semibold transition-colors disabled:opacity-60",
+                                  callStatusToneClass(item.callStatus || "Not Called")
+                                )}
+                              >
+                                {CRM_CALL_STATUS_OPTIONS.map((opt) => (
+                                  <option
+                                    key={opt}
+                                    value={opt}
+                                    className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100"
+                                  >
+                                    {savingCallId === item.id ? "Saving..." : opt}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
+                              <span
+                                className={cn(
+                                  "inline-flex h-8 items-center rounded-lg border px-2.5 text-[11px] font-semibold",
+                                  callStatusToneClass(item.callStatus || "Not Called")
+                                )}
+                              >
+                                {item.callStatus || "Not Called"}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => openDetail(item)}
+                              className="adm-surface-muted h-8 cursor-pointer whitespace-nowrap rounded-lg border px-3 text-xs font-semibold transition-colors hover:border-[var(--eq-accent)] hover:text-[var(--eq-accent)]"
+                            >
+                              {canWrite ? "Manage & Notes" : "View"}
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -790,31 +906,80 @@ export default function CrmPage() {
               {/* Mobile Cards */}
               <div className="space-y-3 md:hidden">
                 {filteredLeads.map((item) => (
-                  <button
+                  <div
                     key={item.id}
-                    type="button"
-                    onClick={() => openDetail(item)}
-                    className="adm-card block w-full cursor-pointer rounded-2xl border p-4 text-left"
+                    className="adm-card block w-full rounded-2xl border p-4 text-left"
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <span className="font-mono-num text-[11px] font-bold text-[var(--eq-accent)]">
-                          {item.id} · {formatShortDate(item.createdAt)}
-                        </span>
-                        <h3 className="mt-0.5 truncate font-semibold">{item.fullName}</h3>
-                        <p className="adm-text-subtle truncate text-xs">
-                          {item.company || "External"} · {item.phone || item.email || "No contact"}
-                        </p>
+                    <button
+                      type="button"
+                      onClick={() => openDetail(item)}
+                      className="block w-full cursor-pointer text-left"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <span className="font-mono-num text-[11px] font-bold text-[var(--eq-accent)]">
+                            {item.id} · {formatShortDate(item.createdAt)}
+                          </span>
+                          <h3 className="mt-0.5 truncate font-semibold">{item.fullName}</h3>
+                          <p className="adm-text-subtle truncate text-xs">
+                            {item.company || "External"} · {item.phone || item.email || "No contact"}
+                          </p>
+                        </div>
+                        <StatusBadge status={item.status} />
                       </div>
-                      <StatusBadge status={item.status} />
+                      {item.notes && (
+                        <p className="adm-text-muted mt-2 line-clamp-2 text-xs">{item.notes}</p>
+                      )}
+                      <p className="adm-text-subtle mt-2 text-[11px]">
+                        Added by <strong>{item.createdByName || item.createdByEmail}</strong>
+                      </p>
+                    </button>
+                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-[var(--eq-border)] pt-2.5">
+                      {canWrite ? (
+                        <select
+                          aria-label={`Call status for ${item.fullName}`}
+                          disabled={savingCallId === item.id}
+                          value={item.callStatus || "Not Called"}
+                          onChange={(e) =>
+                            void handleQuickCallStatusChange(
+                              item,
+                              e.target.value as CrmCallStatus
+                            )
+                          }
+                          className={cn(
+                            "h-8 flex-1 cursor-pointer rounded-lg border px-2 text-xs font-semibold transition-colors disabled:opacity-60",
+                            callStatusToneClass(item.callStatus || "Not Called")
+                          )}
+                        >
+                          {CRM_CALL_STATUS_OPTIONS.map((opt) => (
+                            <option
+                              key={opt}
+                              value={opt}
+                              className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100"
+                            >
+                              {opt}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span
+                          className={cn(
+                            "inline-flex h-8 items-center rounded-lg border px-2.5 text-[11px] font-semibold",
+                            callStatusToneClass(item.callStatus || "Not Called")
+                          )}
+                        >
+                          {item.callStatus || "Not Called"}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => openDetail(item)}
+                        className="adm-surface-muted h-8 cursor-pointer rounded-lg border px-3 text-xs font-semibold"
+                      >
+                        {canWrite ? "Manage & Notes" : "View"}
+                      </button>
                     </div>
-                    {item.notes && (
-                      <p className="adm-text-muted mt-2 line-clamp-2 text-xs">{item.notes}</p>
-                    )}
-                    <p className="adm-text-subtle mt-2 text-[11px]">
-                      Added by <strong>{item.createdByName || item.createdByEmail}</strong>
-                    </p>
-                  </button>
+                  </div>
                 ))}
               </div>
             </>
@@ -1262,6 +1427,20 @@ export default function CrmPage() {
                       {CRM_STATUS_OPTIONS.map((st) => (
                         <option key={st} value={st}>
                           {st}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="adm-text-subtle text-xs font-semibold">Call Status</label>
+                    <select
+                      value={editCallStatus}
+                      onChange={(e) => setEditCallStatus(e.target.value as CrmCallStatus)}
+                      className="adm-surface-muted mt-1 h-9 w-full rounded-xl border px-3 text-xs font-semibold"
+                    >
+                      {CRM_CALL_STATUS_OPTIONS.map((cs) => (
+                        <option key={cs} value={cs}>
+                          {cs}
                         </option>
                       ))}
                     </select>

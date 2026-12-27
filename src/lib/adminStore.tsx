@@ -443,6 +443,7 @@ export const adminActions = {
     email?: string;
     source?: string;
     status?: CrmStatus;
+    callStatus?: import("@/types/admin").CrmCallStatus;
     notes?: string;
   }): Promise<{ ok: boolean; lead?: CrmLeadRecord; error?: string }> {
     try {
@@ -533,10 +534,26 @@ export const adminActions = {
       email?: string;
       source?: string;
       status?: CrmStatus;
+      callStatus?: import("@/types/admin").CrmCallStatus;
       notes?: string;
       appendNote?: string;
     }
   ): Promise<{ ok: boolean; lead?: CrmLeadRecord; error?: string }> {
+    const prevState = readState();
+    if (patch.callStatus !== undefined || patch.status !== undefined) {
+      writeState({
+        ...prevState,
+        crmLeads: prevState.crmLeads.map((l) =>
+          l.id === id
+            ? {
+                ...l,
+                ...(patch.callStatus !== undefined ? { callStatus: patch.callStatus } : {}),
+                ...(patch.status !== undefined ? { status: patch.status } : {}),
+              }
+            : l
+        ),
+      });
+    }
     try {
       const res = await fetch(`${getApiBaseUrl()}/api/admin/crm/${encodeURIComponent(id)}`, {
         method: "PATCH",
@@ -553,11 +570,13 @@ export const adminActions = {
         error?: string;
       };
       if (!res.ok || !json.ok) {
+        writeState(prevState);
         return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
       }
       await adminActions.refresh();
       return { ok: true, lead: json.lead };
     } catch (error) {
+      writeState(prevState);
       return { ok: false, error: error instanceof Error ? error.message : "Network error." };
     }
   },

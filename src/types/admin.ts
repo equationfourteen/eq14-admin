@@ -3,6 +3,14 @@ export type GeneralInquiryStatus = "New" | "Replied" | "Archived";
 export type EventStatus = "New" | "Scoping" | "Venue Hold" | "Confirmed" | "Archived";
 export type FacultyStatus = "Pending Review" | "Shortlisted" | "Interviewed" | "Onboarded" | "Declined";
 export type CrmStatus = "New" | "Contacted" | "Qualified" | "Proposal Sent" | "Converted" | "Lost";
+export type CrmCallStatus =
+  | "Not Called"
+  | "Call Connected"
+  | "Call Not Connected"
+  | "No Answer"
+  | "Busy / Callback"
+  | "Switched Off"
+  | "Wrong Number";
 export type DocsCategory = "Article" | "Blog" | "News" | "Achievement" | "Update";
 
 export interface CrmNoteEntry {
@@ -22,6 +30,7 @@ export interface CrmLeadRecord {
   email: string;
   source: string;
   status: CrmStatus;
+  callStatus?: CrmCallStatus;
   notes: string;
   noteHistory: CrmNoteEntry[];
   createdById: string;
