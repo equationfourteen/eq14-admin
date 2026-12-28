@@ -96,10 +96,12 @@ function clearPendingDraftBackup(): void {
 
 const DEFAULT_TREND_SEEDS = [
   "corporate training india",
-  "leadership development workshop",
-  "ai skills training corporate",
+  "leadership development program",
+  "ai training corporate india",
+  "executive coaching india",
+  "corporate event management india",
   "corporate retreat india",
-  "executive coaching cxo",
+  "employee engagement workshop",
 ];
 
 function normalizePathKey(raw: string): string {
@@ -1569,6 +1571,102 @@ export default function SeoAeoGeoPage() {
     }
   };
 
+  const handleBulkReplaceWeakWithTrends = async () => {
+    if (!canWrite) return;
+    let poolList = trendsResult?.suggestions ?? [];
+    if (poolList.length === 0) {
+      const fetched = await adminActions.fetchMarketTrends(DEFAULT_TREND_SEEDS, trendCountry);
+      if (fetched.ok && fetched.suggestions) {
+        poolList = fetched.suggestions;
+        setTrendsResult({
+          fetchedAt: fetched.fetchedAt || new Date().toISOString(),
+          suggestions: poolList,
+        });
+      }
+    }
+    if (poolList.length === 0) {
+      setStatusBanner({ tone: "error", text: "No trending keywords loaded yet — try refreshing trends." });
+      return;
+    }
+
+    const weakKeysByPage = new Map<string, Set<string>>();
+    for (const r of tagMonitorRows) {
+      if (r.configuredOnPage && r.verdict === "weak") {
+        const norm = normalizePathKey(r.pagePath);
+        const set = weakKeysByPage.get(norm) || new Set<string>();
+        set.add(r.keyword.trim().toLowerCase());
+        weakKeysByPage.set(norm, set);
+      }
+    }
+
+    const base = draftRef.current;
+    let replacedCount = 0;
+    const nowIso = new Date().toISOString();
+
+    const nextPages = base.pages.map((page) => {
+      const norm = normalizePathKey(page.path);
+      const isPolicyPage = norm === "/privacy/" || norm === "/cookies/";
+      if (isPolicyPage) return page;
+      const weakSet = weakKeysByPage.get(norm) || new Set<string>();
+      if (weakSet.size === 0) return page;
+
+      const keptSet = new Set(
+        page.keywords
+          .filter((k) => !weakSet.has(k.keyword.trim().toLowerCase()) && k.status !== "underperforming")
+          .map((k) => k.keyword.trim().toLowerCase())
+      );
+
+      const candidates = poolList
+        .map((s) => s.keyword.trim())
+        .filter((kw) => kw && !keptSet.has(kw.toLowerCase()));
+      let cursor = 0;
+
+      const nextKeywords: SeoKeywordEntry[] = [];
+      for (const kw of page.keywords) {
+        const kwLower = kw.keyword.trim().toLowerCase();
+        const isWeak = weakSet.has(kwLower) || kw.status === "underperforming";
+        if (!isWeak) {
+          nextKeywords.push(kw);
+          continue;
+        }
+        while (cursor < candidates.length && keptSet.has(candidates[cursor].toLowerCase())) {
+          cursor += 1;
+        }
+        const replacement = candidates[cursor];
+        if (!replacement) {
+          // If no unused trend remains for this slot, keep or drop duplicates cleanly
+          continue;
+        }
+        cursor += 1;
+        keptSet.add(replacement.toLowerCase());
+        replacedCount += 1;
+        nextKeywords.push({
+          keyword: replacement,
+          status: "active",
+          source: "trend",
+          impressions: 0,
+          clicks: 0,
+          position: null,
+          ctr: 0,
+          updatedAt: nowIso,
+        });
+      }
+
+      return { ...page, keywords: nextKeywords };
+    });
+
+    if (replacedCount === 0) {
+      setStatusBanner({ tone: "info", text: "No replaceable weak keywords found on active pages." });
+      return;
+    }
+
+    const nextConfig: SeoConfig = { ...base, pages: nextPages };
+    setDraft(nextConfig);
+    await persistSeoSerialized(nextConfig, {
+      successBanner: `Replaced ${replacedCount} weak tags with live trending keywords & saved to Google Sheets.`,
+    });
+  };
+
   const handleSwapWeakestOnPage = (targetPath: string, newKeyword: string) => {
     const clean = newKeyword.trim();
     if (!clean) return;
@@ -2874,16 +2972,30 @@ export default function SeoAeoGeoPage() {
                   {allStats.trackingCount} Tracking
                 </button>
                 {canWrite && (
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={handleAutoEvaluateAllTags}
-                    className="adm-btn-primary inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold disabled:opacity-50"
-                    title="Evaluate all tags using live traffic, Title/Meta presence, GSC & Trends and save statuses to Google Sheets"
-                  >
-                    <Sparkles className="h-3 w-3 text-[var(--eq-gold)]" aria-hidden="true" />
-                    <span>Evaluate &amp; Save All</span>
-                  </button>
+                  <>
+                    {allStats.weakCount > 0 && (
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => void handleBulkReplaceWeakWithTrends()}
+                        className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-3 text-[11px] font-semibold text-amber-800 hover:bg-amber-500/25 disabled:opacity-50 dark:text-amber-300"
+                        title="Replace all Weak tags on main pages with unused live trending keywords"
+                      >
+                        <ArrowLeftRight className="h-3 w-3" aria-hidden="true" />
+                        <span>Replace Weak with Trends ({allStats.weakCount})</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={handleAutoEvaluateAllTags}
+                      className="adm-btn-primary inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold disabled:opacity-50"
+                      title="Evaluate all tags using live traffic, Title/Meta presence, GSC & Trends and save statuses to Google Sheets"
+                    >
+                      <Sparkles className="h-3 w-3 text-[var(--eq-gold)]" aria-hidden="true" />
+                      <span>Evaluate &amp; Save All</span>
+                    </button>
+                  </>
                 )}
               </div>
             </div>
