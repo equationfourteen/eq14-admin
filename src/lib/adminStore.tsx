@@ -936,31 +936,54 @@ export const adminActions = {
   },
 
   async saveSeoConfig(nextSeoConfig: SeoConfig): Promise<{ ok: boolean; error?: string; seoConfig?: SeoConfig }> {
-    try {
-      const res = await fetch(`${getApiBaseUrl()}/api/admin/seo`, {
-        method: "PUT",
-        headers: authHeaders(),
-        body: JSON.stringify(nextSeoConfig),
-      });
-      if (res.status === 401) {
-        clearSession();
-        return { ok: false, error: "Session expired." };
-      }
-      const json = (await res.json()) as { ok?: boolean; error?: string; seoConfig?: SeoConfig };
-      if (!res.ok || !json.ok) {
-        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
-      }
-      if (json.seoConfig) {
-        writeState({
-          ...readState(),
-          seoConfig: json.seoConfig,
-          lastSyncedAt: new Date().toISOString(),
+    const apiBase = getApiBaseUrl();
+    const payload = JSON.stringify(nextSeoConfig);
+    const retryDelays = [1200, 2800];
+    let lastErr = "Network error.";
+
+    for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
+      try {
+        const res = await fetch(`${apiBase}/api/admin/seo`, {
+          method: "PUT",
+          headers: authHeaders(),
+          body: payload,
         });
+        if (res.status === 401) {
+          clearSession();
+          return { ok: false, error: "Session expired." };
+        }
+        if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt < retryDelays.length) {
+          lastErr = `Backend temporarily unavailable (HTTP ${res.status}).`;
+          await new Promise((r) => setTimeout(r, retryDelays.at(attempt) ?? 1500));
+          continue;
+        }
+        const json = (await res.json()) as { ok?: boolean; error?: string; seoConfig?: SeoConfig };
+        if (!res.ok || !json.ok) {
+          return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+        }
+        if (json.seoConfig) {
+          writeState({
+            ...readState(),
+            seoConfig: json.seoConfig,
+            lastSyncedAt: new Date().toISOString(),
+          });
+        }
+        return { ok: true, seoConfig: json.seoConfig };
+      } catch (error) {
+        lastErr = error instanceof Error ? error.message : "Network error.";
+        if (attempt < retryDelays.length) {
+          // Ping backend health to wake sleeping instances / bridge brief restarts before retrying PUT
+          void fetch(`${apiBase}/api/ping`, { cache: "no-store" }).catch(() => {});
+          await new Promise((r) => setTimeout(r, retryDelays.at(attempt) ?? 1500));
+          continue;
+        }
       }
-      return { ok: true, seoConfig: json.seoConfig };
-    } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
     }
+
+    return {
+      ok: false,
+      error: `${lastErr} (Backend unreachable at ${apiBase} — kept safely in draft)`,
+    };
   },
 
   async fetchSeoInsights(): Promise<{ ok: boolean; insights?: SeoInsightsSummary; error?: string }> {

@@ -513,6 +513,13 @@ export default function SeoAeoGeoPage() {
   const trendCountryRef = useRef<"in" | "us" | "gb" | "ae" | "sg">("in");
   const saveQueueRef = useRef<Promise<boolean>>(Promise.resolve(true));
   const autoSaveTimerRef = useRef<number | null>(null);
+  const persistSeoRef = useRef<
+    | ((
+        nextConfig: SeoConfig,
+        options?: { successBanner?: string; quickKey?: string; trendSuccessText?: string }
+      ) => Promise<boolean>)
+    | null
+  >(null);
   const hasHydratedWorkspaceRef = useRef(false);
 
   const isDirty = useMemo(
@@ -682,6 +689,19 @@ export default function SeoAeoGeoPage() {
               text: `Updated in draft, but publish failed: ${errMsg}`,
             });
           }
+          if (/fetch|network|unreachable|502|503|504/i.test(errMsg)) {
+            if (autoSaveTimerRef.current !== null) {
+              window.clearTimeout(autoSaveTimerRef.current);
+            }
+            autoSaveTimerRef.current = window.setTimeout(() => {
+              if (JSON.stringify(draftRef.current) === JSON.stringify(nextConfig)) {
+                void persistSeoRef.current?.(draftRef.current, {
+                  successBanner: options?.successBanner || "Retried and published live to Google Sheets.",
+                  trendSuccessText: options?.trendSuccessText,
+                });
+              }
+            }, 8000);
+          }
           return false;
         }
 
@@ -706,6 +726,10 @@ export default function SeoAeoGeoPage() {
     },
     [canWrite]
   );
+
+  useEffect(() => {
+    persistSeoRef.current = persistSeoSerialized;
+  }, [persistSeoSerialized]);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
