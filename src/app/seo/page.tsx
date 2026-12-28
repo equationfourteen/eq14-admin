@@ -776,6 +776,22 @@ export default function SeoAeoGeoPage() {
         nextRefreshAtRef.current = now + AUTO_REFRESH_INTERVAL_MS;
         setNextRefreshAtMs(nextRefreshAtRef.current);
         setLastLiveSyncAt(new Date(now).toISOString());
+
+        const ga4 = seoInsightsRef.current?.ga4Insights;
+        const gsc = seoInsightsRef.current?.gscInsights;
+        const ga4AgeMs = ga4?.fetchedAt ? now - Date.parse(ga4.fetchedAt) : Infinity;
+        const gscAgeMs = gsc?.fetchedAt ? now - Date.parse(gsc.fetchedAt) : Infinity;
+        const needsFreshAnalytics =
+          !ga4 ||
+          !Array.isArray(ga4.countries) ||
+          !Number.isFinite(ga4AgeMs) ||
+          ga4AgeMs > 15 * 60 * 1000 ||
+          !gsc ||
+          !Number.isFinite(gscAgeMs) ||
+          gscAgeMs > 15 * 60 * 1000;
+        if (needsFreshAnalytics && canWrite) {
+          void runLiveAutoSync(false);
+        }
       }
     }
     void loadWorkspace();
@@ -783,7 +799,7 @@ export default function SeoAeoGeoPage() {
       active = false;
       window.clearTimeout(restoreUiTimer);
     };
-  }, [canWrite, persistSeoSerialized]);
+  }, [canWrite, persistSeoSerialized, runLiveAutoSync]);
 
   // Persist activeTab and selectedPath per browser tab so F5 keeps user on the same screen.
   useEffect(() => {

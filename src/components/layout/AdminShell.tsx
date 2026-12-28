@@ -242,7 +242,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!isSignedIn) return;
-    void adminActions.refresh();
+    void adminActions.refresh(true);
 
     let lastAutoRefreshAt = Date.now();
     const refreshIfStale = () => {
