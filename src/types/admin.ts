@@ -399,6 +399,19 @@ export interface Ga4InsightsSummary {
     sessions: number;
     activeUsers: number;
   }>;
+  countries?: Array<{
+    country: string;
+    sessions: number;
+    activeUsers: number;
+    pageViews: number;
+  }>;
+  dailyTrend?: Array<{
+    dateKey: string;
+    label: string;
+    sessions: number;
+    activeUsers: number;
+    pageViews: number;
+  }>;
 }
 
 export interface SeoKeywordMetricRow {
@@ -456,6 +469,8 @@ export interface GscInsightsSummary {
 export interface SeoInsightsSummary {
   keywordMetrics: SeoKeywordMetricRow[];
   referrerBreakdown: Array<{ channel: string; sessions: number; leads: number }>;
+  countryBreakdown?: Array<{ country: string; sessions: number; leads: number; topCity: string }>;
+  dailySessions?: Array<{ dateKey: string; label: string; sessions: number; leads: number }>;
   pagePerformance: Array<{ pagePath: string; views: number; avgTimeSeconds: number; leads: number }>;
   capturedQueries: Array<{ query: string; pagePath: string; source: string; hits: number; leads: number }>;
   totalTrackedSessions: number;

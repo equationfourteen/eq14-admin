@@ -40,6 +40,7 @@ import {
 import { DEFAULT_LLMS_TXT } from "@/lib/defaults";
 import { downloadExcelWorkbook, type ExcelWorksheetSpec } from "@/lib/excelExport";
 import { cn } from "@/lib/utils";
+import { SeoVisualCharts } from "@/components/seo/SeoVisualCharts";
 import type {
   MarketTrendSuggestion,
   SeoConfig,
@@ -1761,6 +1762,27 @@ export default function SeoAeoGeoPage() {
       ]),
     };
 
+    const countryVisitorsSheet: ExcelWorksheetSpec = {
+      name: "Visitor Countries",
+      headers: ["Source", "Country", "Top City / Users", "Sessions", "Leads / Page Views"],
+      rows: [
+        ...(seoInsights?.ga4Insights?.countries ?? []).map((c) => [
+          "GA4 Live",
+          c.country,
+          `${c.activeUsers} active users`,
+          c.sessions,
+          c.pageViews,
+        ]),
+        ...(seoInsights?.countryBreakdown ?? []).map((c) => [
+          "Website Visitor Logs",
+          c.country,
+          c.topCity || "—",
+          c.sessions,
+          c.leads,
+        ]),
+      ],
+    };
+
     const aeoBrandSheet: ExcelWorksheetSpec = {
       name: "AEO Brand Profile",
       headers: ["Field", "Value"],
@@ -1833,6 +1855,7 @@ export default function SeoAeoGeoPage() {
         label: "Complete SEO, AEO & GEO Excel Report",
         sheets: [
           executiveSummarySheet,
+          countryVisitorsSheet,
           pageAuditSheet,
           tagsVerdictSheet,
           ga4ChannelsSheet,
@@ -1847,7 +1870,7 @@ export default function SeoAeoGeoPage() {
       analysis: {
         file: `eq14-az-monitor-report-${dateStamp}.xlsx`,
         label: "A–Z Monitor Excel Report",
-        sheets: [executiveSummarySheet, pageAuditSheet, tagsVerdictSheet, integrationHealthSheet],
+        sheets: [executiveSummarySheet, countryVisitorsSheet, pageAuditSheet, tagsVerdictSheet, integrationHealthSheet],
       },
       seo: {
         file: `eq14-pages-keywords-report-${dateStamp}.xlsx`,
@@ -1857,7 +1880,7 @@ export default function SeoAeoGeoPage() {
       rankings: {
         file: `eq14-ga4-gsc-trends-report-${dateStamp}.xlsx`,
         label: "GA4, GSC & Trends Excel Report",
-        sheets: [ga4ChannelsSheet, ga4TopPagesSheet, gscQueriesSheet, trendsSheet],
+        sheets: [countryVisitorsSheet, ga4ChannelsSheet, ga4TopPagesSheet, gscQueriesSheet, trendsSheet],
       },
       aeo: {
         file: `eq14-aeo-brand-faqs-report-${dateStamp}.xlsx`,
@@ -2217,6 +2240,30 @@ export default function SeoAeoGeoPage() {
       {/* TAB 0: A-Z MONITOR */}
       {activeTab === "analysis" && (
         <div className="space-y-5">
+          {/* Visual Graphs & Country Visitor Analytics */}
+          <SeoVisualCharts
+            seoInsights={seoInsights}
+            ga4Insights={seoInsights?.ga4Insights}
+            pageAudits={pageAudits.map((row) => ({
+              path: row.page.path,
+              label: row.page.label,
+              score: row.score,
+              views: row.primaryViews,
+              visibilityLabel: row.growthPlan.visibilityTier,
+            }))}
+            keywordCounts={{
+              working: allStats.workingCount,
+              tracking: allStats.trackingCount,
+              weak: allStats.weakCount,
+              paused: allStats.pausedCount,
+            }}
+            onSyncGa4={() => setActiveTab("rankings")}
+            onSelectPage={(path) => {
+              setSelectedPath(path);
+              setActiveTab("seo");
+            }}
+          />
+
           {/* Section A: Connections & Live Endpoints */}
           <section className="adm-card rounded-2xl border p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -3849,6 +3896,43 @@ export default function SeoAeoGeoPage() {
                     </div>
                   </div>
                 </div>
+
+                {/* Visitors by Country (GA4 Live) */}
+                {(seoInsights.ga4Insights.countries?.length ?? 0) > 0 && (
+                  <div className="adm-surface-muted rounded-xl border p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="adm-text-subtle text-xs font-bold">
+                        Visitors by Country (GA4 Live)
+                      </p>
+                      <span className="adm-text-subtle text-[11px]">
+                        {seoInsights.ga4Insights.countries?.length} countries
+                      </span>
+                    </div>
+                    <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                      {(seoInsights.ga4Insights.countries ?? []).slice(0, 9).map((c) => {
+                        const maxC = Math.max(
+                          1,
+                          ...(seoInsights.ga4Insights?.countries ?? []).map((x) => x.sessions)
+                        );
+                        const w = Math.max(6, Math.round((c.sessions / maxC) * 100));
+                        return (
+                          <div key={c.country} className="rounded-lg border border-[var(--eq-border)] bg-[var(--eq-surface)] p-2.5">
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                              <span className="truncate font-semibold">{c.country}</span>
+                              <span className="font-mono-num font-bold">{c.sessions.toLocaleString()}</span>
+                            </div>
+                            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--eq-surface-muted)]">
+                              <div className="h-full rounded-full bg-[var(--eq-accent)]" style={{ width: `${w}%` }} />
+                            </div>
+                            <p className="adm-text-subtle mt-1 text-[10.5px]">
+                              {c.activeUsers.toLocaleString()} users · {c.pageViews.toLocaleString()} views
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="adm-surface-muted adm-text-subtle rounded-xl border p-3.5 text-xs leading-relaxed">
