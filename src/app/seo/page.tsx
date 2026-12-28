@@ -44,6 +44,7 @@ import { SeoVisualCharts } from "@/components/seo/SeoVisualCharts";
 import type {
   MarketTrendSuggestion,
   SeoConfig,
+  SeoEndpointVerification,
   SeoKeywordEntry,
   SeoKeywordStatus,
   SeoPageConfig,
@@ -497,6 +498,8 @@ export default function SeoAeoGeoPage() {
   const [isLiveSyncing, setIsLiveSyncing] = useState(false);
   const [inlineReplaceRowId, setInlineReplaceRowId] = useState<string | null>(null);
   const [inlineReplaceText, setInlineReplaceText] = useState("");
+  const [endpointVerification, setEndpointVerification] = useState<SeoEndpointVerification | null>(null);
+  const [verifyingEndpoints, setVerifyingEndpoints] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const draftRef = useRef<SeoConfig>(draft);
@@ -775,6 +778,11 @@ export default function SeoAeoGeoPage() {
           suggestions: trendsRes.suggestions || [],
         });
       }
+      void adminActions.verifySeoEndpoints().then((vRes) => {
+        if (active && vRes.ok && vRes.data) {
+          setEndpointVerification(vRes.data);
+        }
+      });
       if (active) {
         const now = Date.now();
         nextRefreshAtRef.current = now + AUTO_REFRESH_INTERVAL_MS;
@@ -1765,6 +1773,24 @@ export default function SeoAeoGeoPage() {
     });
   };
 
+  const handleVerifyLiveEndpoints = async () => {
+    setVerifyingEndpoints(true);
+    const res = await adminActions.verifySeoEndpoints();
+    setVerifyingEndpoints(false);
+    if (res.ok && res.data) {
+      setEndpointVerification(res.data);
+      setStatusBanner({
+        tone: "success",
+        text: `Live check complete (${res.data.siteOrigin}): robots.txt, llms.txt, sitemap & schemas verified.`,
+      });
+    } else {
+      setStatusBanner({
+        tone: "error",
+        text: res.error || "Could not verify live website endpoints.",
+      });
+    }
+  };
+
   const handleGscApiSync = async (e: React.FormEvent) => {
     e.preventDefault();
     await handleSyncGscRange(gscDays);
@@ -2725,6 +2751,9 @@ export default function SeoAeoGeoPage() {
             lastLiveSyncAt={lastLiveSyncAt}
             isLiveSyncing={isLiveSyncing}
             syncingGsc={syncingGsc}
+            endpointVerification={endpointVerification}
+            verifyingEndpoints={verifyingEndpoints}
+            onVerifyEndpoints={() => void handleVerifyLiveEndpoints()}
             onToggleAutoRefresh={() =>
               setAutoRefreshEnabled((prev) => {
                 const next = !prev;

@@ -492,6 +492,7 @@ export interface SeoInsightsSummary {
   cityBreakdown?: Array<{ city: string; country: string; sessions: number; leads: number }>;
   deviceBreakdown?: Array<{ device: string; sessions: number; leads: number }>;
   browserBreakdown?: Array<{ browser: string; sessions: number }>;
+  botBreakdown?: Array<{ bot: string; hits: number; category: "ai" | "search" | "automation" | string }>;
   hourlyActivity?: Array<{ hour: number; label: string; sessions: number }>;
   dailySessions?: Array<{ dateKey: string; label: string; sessions: number; leads: number }>;
   pagePerformance: Array<{ pagePath: string; views: number; avgTimeSeconds: number; leads: number }>;
@@ -500,6 +501,19 @@ export interface SeoInsightsSummary {
   ga4Insights?: Ga4InsightsSummary | null;
   gscInsights?: GscInsightsSummary | null;
   integrationHealth?: SeoIntegrationHealth;
+}
+
+export interface SeoEndpointVerification {
+  checkedAt: string;
+  siteOrigin: string;
+  checks: {
+    robotsTxt: { ok: boolean; status: number; allowedDirectives: number };
+    llmsTxt: { ok: boolean; status: number; bytes: number };
+    sitemapXml: { ok: boolean; status: number; urls: number };
+    faqSchema: { ok: boolean };
+    orgSchema: { ok: boolean };
+    ga4Tag: { ok: boolean };
+  };
 }
 
 export interface MarketTrendSuggestion {

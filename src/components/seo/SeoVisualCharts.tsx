@@ -5,11 +5,10 @@ import {
   Activity,
   BarChart3,
   Bot,
+  CheckCircle2,
   Clock,
   Eye,
-  Flame,
   Globe,
-  HelpCircle,
   Layers,
   MapPin,
   MonitorSmartphone,
@@ -23,7 +22,11 @@ import {
   Users,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { Ga4InsightsSummary, SeoInsightsSummary } from "@/types/admin";
+import type {
+  Ga4InsightsSummary,
+  SeoEndpointVerification,
+  SeoInsightsSummary,
+} from "@/types/admin";
 
 export interface PageAuditChartItem {
   path: string;
@@ -57,6 +60,9 @@ interface SeoVisualChartsProps {
   lastLiveSyncAt: string;
   isLiveSyncing: boolean;
   syncingGsc?: boolean;
+  endpointVerification?: SeoEndpointVerification | null;
+  verifyingEndpoints?: boolean;
+  onVerifyEndpoints?: () => void;
   onToggleAutoRefresh: () => void;
   onRefreshNow: () => void;
   onSyncGa4?: () => void;
@@ -305,6 +311,9 @@ export function SeoVisualCharts({
   lastLiveSyncAt,
   isLiveSyncing,
   syncingGsc,
+  endpointVerification,
+  verifyingEndpoints,
+  onVerifyEndpoints,
   onToggleAutoRefresh,
   onRefreshNow,
   onSyncGa4,
@@ -333,6 +342,7 @@ export function SeoVisualCharts({
   const gscPagesList = gscInsights?.topPages;
   const gscDailyList = gscInsights?.dailyTrend;
   const gscSitemapsList = gscInsights?.sitemaps;
+  const botBreakdownList = seoInsights?.botBreakdown;
 
   const hasGa4Countries = (ga4Countries?.length ?? 0) > 0;
   const hasGa4Daily = (ga4DailyTrend?.length ?? 0) > 0;
@@ -591,6 +601,33 @@ export function SeoVisualCharts({
     aeoGeoStats.totalBots > 0
       ? Math.round((aeoGeoStats.allowedBots / aeoGeoStats.totalBots) * 100)
       : 0;
+  const faqCoveragePct = Math.min(100, Math.round((totalFaqs / 9) * 100));
+  const readinessScore = Math.round((botAccessPct + faqCoveragePct + trendCoveragePct) / 3);
+
+  const readinessSlices = useMemo<DonutSlice[]>(
+    () => [
+      { label: "GEO AI Bots", value: botAccessPct, color: "#7C3AED" },
+      { label: "AEO FAQs", value: faqCoveragePct, color: "#0369A1" },
+      { label: "Trends Targeted", value: trendCoveragePct, color: "#059669" },
+    ],
+    [botAccessPct, faqCoveragePct, trendCoveragePct]
+  );
+
+  const faqBars = useMemo(
+    () => [
+      { label: "Home", count: aeoGeoStats.homeFaqs, color: "#0369A1" },
+      { label: "Training", count: aeoGeoStats.trainingFaqs, color: "#087F82" },
+      { label: "Canvas", count: aeoGeoStats.canvasFaqs, color: "#7C3AED" },
+    ],
+    [aeoGeoStats.homeFaqs, aeoGeoStats.trainingFaqs, aeoGeoStats.canvasFaqs]
+  );
+  const maxFaqBarCount = useMemo(
+    () => Math.max(1, ...faqBars.map((f) => f.count)),
+    [faqBars]
+  );
+
+  const botRows = useMemo(() => (botBreakdownList ?? []).slice(0, 5), [botBreakdownList]);
+  const maxBotHits = useMemo(() => Math.max(1, ...botRows.map((b) => b.hits)), [botRows]);
 
   return (
     <div className="space-y-4">
@@ -1379,92 +1416,186 @@ export function SeoVisualCharts({
         </section>
 
         <section className="adm-card rounded-2xl border p-5 xl:col-span-6">
-          <div className="mb-3">
-            <h4 className="flex items-center gap-1.5 text-sm font-bold">
-              <Bot className="h-4 w-4 text-violet-600 dark:text-violet-400" aria-hidden="true" />
-              <span>AEO, GEO AI Bots &amp; Trends Readiness</span>
-            </h4>
-            <p className="adm-text-subtle text-[11px]">
-              Answer Engine FAQs, AI crawler access, and trending keyword capture
-            </p>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="flex items-center gap-1.5 text-sm font-bold">
+                <Bot className="h-4 w-4 text-violet-600 dark:text-violet-400" aria-hidden="true" />
+                <span>AEO, GEO AI Bots &amp; Trends Readiness</span>
+              </h4>
+              <p className="adm-text-subtle text-[11px]">
+                Visual readiness score, FAQ schema distribution &amp; live AI/search bot checks
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {onOpenTrends ? (
+                <button
+                  type="button"
+                  onClick={onOpenTrends}
+                  className="adm-surface-muted inline-flex h-7 cursor-pointer items-center rounded-lg border px-2.5 text-[11px] font-semibold hover:border-[var(--eq-accent)]"
+                >
+                  Explore Trends
+                </button>
+              ) : null}
+              {onVerifyEndpoints ? (
+                <button
+                  type="button"
+                  disabled={verifyingEndpoints}
+                  onClick={onVerifyEndpoints}
+                  className="adm-surface-muted inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold hover:border-[var(--eq-accent)] disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={cn("h-3 w-3", verifyingEndpoints && "animate-spin")}
+                    aria-hidden="true"
+                  />
+                  <span>{verifyingEndpoints ? "Checking..." : "Check Live Site"}</span>
+                </button>
+              ) : null}
+            </div>
           </div>
 
-          <div className="space-y-3.5">
-            {/* AI Bots Gauge */}
-            <div className="adm-surface-muted rounded-xl border p-3">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="flex items-center gap-1.5 font-bold">
-                  <Bot className="h-3.5 w-3.5 text-violet-500" aria-hidden="true" />
-                  <span>GEO AI Crawlers Allowed (GPTBot, Claude, Perplexity)</span>
+          {/* Live Endpoint Verification Status Pills */}
+          {endpointVerification && (
+            <div className="mb-3 flex flex-wrap gap-1.5 text-[10.5px]">
+              {[
+                {
+                  label: `robots.txt (${endpointVerification.checks.robotsTxt.status || "—"})`,
+                  ok: endpointVerification.checks.robotsTxt.ok,
+                },
+                {
+                  label: `llms.txt (${Math.round(endpointVerification.checks.llmsTxt.bytes / 100) / 10}KB)`,
+                  ok: endpointVerification.checks.llmsTxt.ok,
+                },
+                {
+                  label: `sitemap (${endpointVerification.checks.sitemapXml.urls} URLs)`,
+                  ok: endpointVerification.checks.sitemapXml.ok,
+                },
+                {
+                  label: "FAQPage Schema",
+                  ok: endpointVerification.checks.faqSchema.ok,
+                },
+                {
+                  label: "Org Schema",
+                  ok: endpointVerification.checks.orgSchema.ok,
+                },
+                {
+                  label: "GA4 Tag",
+                  ok: endpointVerification.checks.ga4Tag.ok,
+                },
+              ].map((chk) => (
+                <span
+                  key={chk.label}
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold",
+                    chk.ok
+                      ? "border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                      : "border-rose-500/30 bg-rose-500/12 text-rose-700 dark:text-rose-300"
+                  )}
+                >
+                  <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                  <span>{chk.label}</span>
                 </span>
-                <span className="font-mono-num font-bold text-emerald-700 dark:text-emerald-300">
+              ))}
+            </div>
+          )}
+
+          {/* Graph 1: Combined Readiness Donut + 3 Pillar Bars */}
+          <div className="adm-surface-muted rounded-xl border p-3.5">
+            <SvgDonutRing
+              slices={readinessSlices}
+              centerValue={`${readinessScore}%`}
+              centerLabel="Readiness"
+            />
+            <div className="mt-3 grid grid-cols-3 gap-2 border-t border-[var(--eq-border)] pt-2.5 text-[11px]">
+              <div>
+                <span className="adm-text-subtle block text-[10px]">GEO AI Crawlers</span>
+                <strong className="font-mono-num text-violet-700 dark:text-violet-300">
                   {aeoGeoStats.allowedBots}/{aeoGeoStats.totalBots} ({botAccessPct}%)
-                </span>
+                </strong>
               </div>
-              <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-[var(--eq-border)]">
-                <div
-                  className="h-full rounded-full bg-violet-500 transition-all"
-                  style={{ width: `${Math.max(4, botAccessPct)}%` }}
-                />
+              <div>
+                <span className="adm-text-subtle block text-[10px]">AEO FAQs</span>
+                <strong className="font-mono-num text-sky-700 dark:text-sky-300">
+                  {totalFaqs} live
+                </strong>
               </div>
-            </div>
-
-            {/* AEO FAQs Bar */}
-            <div className="adm-surface-muted rounded-xl border p-3">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="flex items-center gap-1.5 font-bold">
-                  <HelpCircle className="h-3.5 w-3.5 text-sky-500" aria-hidden="true" />
-                  <span>AEO Schema FAQs Live on Website</span>
-                </span>
-                <span className="font-mono-num font-bold">{totalFaqs} FAQs</span>
-              </div>
-              <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
-                <div className="rounded-lg border border-[var(--eq-border)] bg-[var(--eq-surface)] px-2.5 py-1.5 text-center">
-                  <span className="adm-text-subtle block text-[10px]">Home</span>
-                  <strong className="font-mono-num">{aeoGeoStats.homeFaqs}</strong>
-                </div>
-                <div className="rounded-lg border border-[var(--eq-border)] bg-[var(--eq-surface)] px-2.5 py-1.5 text-center">
-                  <span className="adm-text-subtle block text-[10px]">Training</span>
-                  <strong className="font-mono-num">{aeoGeoStats.trainingFaqs}</strong>
-                </div>
-                <div className="rounded-lg border border-[var(--eq-border)] bg-[var(--eq-surface)] px-2.5 py-1.5 text-center">
-                  <span className="adm-text-subtle block text-[10px]">Canvas</span>
-                  <strong className="font-mono-num">{aeoGeoStats.canvasFaqs}</strong>
-                </div>
+              <div>
+                <span className="adm-text-subtle block text-[10px]">Trends Captured</span>
+                <strong className="font-mono-num text-emerald-700 dark:text-emerald-300">
+                  {aeoGeoStats.targetedTrends}/{totalTrends} ({trendCoveragePct}%)
+                </strong>
               </div>
             </div>
+          </div>
 
-            {/* Google Trends Capture Gauge */}
+          {/* Graph 2 & 3: AEO FAQ Column Chart + Live Bot Crawl Activity Graph */}
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {/* FAQ Vertical Bar Chart */}
             <div className="adm-surface-muted rounded-xl border p-3">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="flex items-center gap-1.5 font-bold">
-                  <Flame className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
-                  <span>Trending Market Capture</span>
-                </span>
-                <div className="flex items-center gap-2">
-                  <span className="font-mono-num text-[11px] font-bold">
-                    {aeoGeoStats.targetedTrends}/{totalTrends} targeted ·{" "}
-                    <span className="text-amber-600 dark:text-amber-400">
-                      {aeoGeoStats.newTrends} new
-                    </span>
-                  </span>
-                  {onOpenTrends ? (
-                    <button
-                      type="button"
-                      onClick={onOpenTrends}
-                      className="cursor-pointer rounded-md bg-[var(--eq-accent-soft)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--eq-accent)] hover:opacity-85"
+              <div className="mb-2 flex items-center justify-between text-[11px]">
+                <span className="font-bold">AEO FAQs by Page</span>
+                <span className="adm-text-subtle font-mono">{totalFaqs} total</span>
+              </div>
+              <div className="flex h-24 items-end gap-3 px-2 pt-3">
+                {faqBars.map((f) => {
+                  const pct = Math.max(18, Math.round((f.count / maxFaqBarCount) * 100));
+                  return (
+                    <div
+                      key={f.label}
+                      className="flex h-full flex-1 flex-col items-center justify-end gap-1"
                     >
-                      Explore
-                    </button>
-                  ) : null}
+                      <span className="font-mono-num text-[11px] font-bold">{f.count}</span>
+                      <div className="flex h-14 w-full items-end justify-center">
+                        <div
+                          className="w-full max-w-[34px] rounded-t-md transition-all"
+                          style={{ height: `${pct}%`, backgroundColor: f.color }}
+                        />
+                      </div>
+                      <span className="adm-text-subtle text-[10px] font-semibold">{f.label}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Live Bot & Crawler Hits Graph */}
+            <div className="adm-surface-muted rounded-xl border p-3">
+              <div className="mb-2 flex items-center justify-between text-[11px]">
+                <span className="font-bold">Live Bot &amp; Crawler Hits</span>
+                <span className="adm-text-subtle font-mono">
+                  {botRows.reduce((s, b) => s + b.hits, 0)} hits
+                </span>
+              </div>
+              {botRows.length === 0 ? (
+                <p className="adm-text-subtle py-4 text-center text-[11px]">
+                  No crawler visits logged yet.
+                </p>
+              ) : (
+                <div className="space-y-1.5">
+                  {botRows.map((b) => {
+                    const w = Math.max(10, Math.round((b.hits / maxBotHits) * 100));
+                    const barColor =
+                      b.category === "ai"
+                        ? "#7C3AED"
+                        : b.category === "search"
+                          ? "#059669"
+                          : "#0369A1";
+                    return (
+                      <div key={b.bot} className="space-y-0.5">
+                        <div className="flex items-center justify-between text-[10.5px]">
+                          <span className="truncate font-semibold">{b.bot}</span>
+                          <span className="font-mono-num font-bold">{b.hits}</span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--eq-border)]">
+                          <div
+                            className="h-full rounded-full"
+                            style={{ width: `${w}%`, backgroundColor: barColor }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-              </div>
-              <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-amber-500/25">
-                <div
-                  className="h-full rounded-full bg-emerald-500 transition-all"
-                  style={{ width: `${Math.max(4, trendCoveragePct)}%` }}
-                />
-              </div>
+              )}
             </div>
           </div>
         </section>

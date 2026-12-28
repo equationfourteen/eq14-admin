@@ -26,6 +26,7 @@ import type {
   ResourcePersonRecord,
   RoleName,
   SeoConfig,
+  SeoEndpointVerification,
   SeoInsightsSummary,
   SiteContent,
   TrainingInquiryRecord,
@@ -1136,6 +1137,39 @@ export const adminActions = {
         lastSyncedAt: new Date().toISOString(),
       });
       return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async verifySeoEndpoints(): Promise<{ ok: boolean; data?: SeoEndpointVerification; error?: string }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/seo/verify-endpoints`, {
+        cache: "no-store",
+        headers: authHeaders(),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        checkedAt?: string;
+        siteOrigin?: string;
+        checks?: SeoEndpointVerification["checks"];
+      };
+      if (!res.ok || !json.ok || !json.checks) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      return {
+        ok: true,
+        data: {
+          checkedAt: json.checkedAt || new Date().toISOString(),
+          siteOrigin: json.siteOrigin || "https://www.equation14.com",
+          checks: json.checks,
+        },
+      };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : "Network error." };
     }
