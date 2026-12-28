@@ -529,10 +529,35 @@ export function SeoVisualCharts({
     [topSearchQueries]
   );
 
-  const gscRankedPages = useMemo(
-    () => (gscPagesList ?? []).slice(0, 6),
-    [gscPagesList]
-  );
+  const gscRankedPages = useMemo(() => {
+    const merged = new Map<
+      string,
+      { pagePath: string; clicks: number; impressions: number; ctr: number; position: number | null }
+    >();
+    for (const p of gscPagesList ?? []) {
+      const key = p.pagePath === "/" ? "/" : `${p.pagePath.replace(/\/+$/, "")}/`;
+      const prev = merged.get(key);
+      if (!prev) {
+        merged.set(key, { ...p, pagePath: key });
+      } else {
+        const clicks = prev.clicks + p.clicks;
+        const impressions = prev.impressions + p.impressions;
+        merged.set(key, {
+          pagePath: key,
+          clicks,
+          impressions,
+          ctr: impressions > 0 ? Number(((clicks / impressions) * 100).toFixed(2)) : 0,
+          position:
+            prev.position !== null && p.position !== null
+              ? Number(((prev.position + p.position) / 2).toFixed(1))
+              : prev.position ?? p.position,
+        });
+      }
+    }
+    return [...merged.values()]
+      .sort((a, b) => b.clicks - a.clicks || b.impressions - a.impressions)
+      .slice(0, 6);
+  }, [gscPagesList]);
   const maxGscPageImpr = useMemo(
     () => Math.max(1, ...gscRankedPages.map((p) => p.impressions)),
     [gscRankedPages]
@@ -984,10 +1009,10 @@ export function SeoVisualCharts({
             <p className="adm-text-subtle py-4 text-xs">No page view data logged yet.</p>
           ) : (
             <div className="space-y-2.5">
-              {topVisitedPages.map((p) => {
+              {topVisitedPages.map((p, idx) => {
                 const w = Math.max(8, Math.round((p.views / maxPageViews) * 100));
                 return (
-                  <div key={p.path} className="space-y-1">
+                  <div key={`${p.path}-${idx}`} className="space-y-1">
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <span className="truncate font-mono text-[11px] font-semibold">{p.path}</span>
                       <div className="flex shrink-0 items-center gap-2">
@@ -1191,14 +1216,14 @@ export function SeoVisualCharts({
           {/* Queries OR Top Ranked Pages Fallback */}
           {topSearchQueries.length > 0 ? (
             <div className="space-y-2.5">
-              {topSearchQueries.map((q) => {
+              {topSearchQueries.map((q, idx) => {
                 const impW = Math.max(8, Math.round((q.impressions / maxQueryImpressions) * 100));
                 const clkW =
                   q.impressions > 0 && q.clicks > 0
                     ? Math.max(3, Math.round((q.clicks / maxQueryImpressions) * 100))
                     : 0;
                 return (
-                  <div key={`${q.keyword}-${q.pagePath}`} className="space-y-1">
+                  <div key={`${q.keyword}-${q.pagePath}-${idx}`} className="space-y-1">
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <span className="truncate font-semibold">{q.keyword}</span>
                       <div className="flex shrink-0 items-center gap-2 font-mono text-[11px]">
@@ -1239,14 +1264,14 @@ export function SeoVisualCharts({
                   Queries unlock automatically once clicks grow
                 </span>
               </div>
-              {gscRankedPages.map((p) => {
+              {gscRankedPages.map((p, idx) => {
                 const impW = Math.max(8, Math.round((p.impressions / maxGscPageImpr) * 100));
                 const clkW =
                   p.impressions > 0 && p.clicks > 0
                     ? Math.max(4, Math.round((p.clicks / maxGscPageImpr) * 100))
                     : 0;
                 return (
-                  <div key={p.pagePath} className="space-y-1">
+                  <div key={`${p.pagePath}-${idx}`} className="space-y-1">
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <span className="truncate font-mono text-[11px] font-semibold">
                         {p.pagePath}

@@ -4315,8 +4315,8 @@ export default function SeoAeoGeoPage() {
                               </td>
                             </tr>
                           ) : (
-                            seoInsights.ga4Insights.topPages.map((row) => (
-                              <tr key={row.pagePath}>
+                            seoInsights.ga4Insights.topPages.map((row, idx) => (
+                              <tr key={`${row.pagePath}-${idx}`}>
                                 <td className="px-3 py-2 font-mono text-[11px]">{row.pagePath}</td>
                                 <td className="px-3 py-2 text-right font-mono font-bold">
                                   {row.pageViews.toLocaleString()}
