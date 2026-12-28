@@ -493,6 +493,8 @@ export default function SeoAeoGeoPage() {
   const [nextRefreshAtMs, setNextRefreshAtMs] = useState<number>(0);
   const [lastLiveSyncAt, setLastLiveSyncAt] = useState<string>("");
   const [isLiveSyncing, setIsLiveSyncing] = useState(false);
+  const [inlineReplaceRowId, setInlineReplaceRowId] = useState<string | null>(null);
+  const [inlineReplaceText, setInlineReplaceText] = useState("");
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const draftRef = useRef<SeoConfig>(draft);
@@ -2942,6 +2944,12 @@ export default function SeoAeoGeoPage() {
               </div>
             </div>
 
+            {canWrite && (
+              <p className="adm-surface-muted adm-text-subtle rounded-xl border px-3.5 py-2 text-[11.5px]">
+                <strong>Weak tag replace karne ka tarika:</strong> Kisi bhi weak row me <strong>Swap Trend</strong> (1-click auto trending swap) ya <strong>Replace</strong> (apna keyword type karein ya trend chip choose karein) dabaiye — change turant live save ho jayega.
+              </p>
+            )}
+
             <div className="max-h-96 overflow-auto rounded-xl border border-[var(--eq-border)]">
               <table className="w-full border-collapse text-left text-xs">
                 <thead className="adm-surface-muted sticky top-0 z-10 border-b border-[var(--eq-border)] text-[11px] font-semibold">
@@ -2965,13 +2973,29 @@ export default function SeoAeoGeoPage() {
                   ) : (
                     filteredMonitorRows.map((row, rowIdx) => {
                       const badge = verdictBadgeMeta(row.verdict);
-                      const untargetedPool = (trendsResult?.suggestions ?? []).filter((s) => !s.alreadyTargeted);
+                      const targetPageObj = draft.pages.find(
+                        (p) => normalizePathKey(p.path) === normalizePathKey(row.pagePath)
+                      );
+                      const pageKwSet = new Set(
+                        (targetPageObj?.keywords ?? []).map((k) => k.keyword.trim().toLowerCase())
+                      );
+                      const untargetedGlobal = (trendsResult?.suggestions ?? []).filter(
+                        (s) => !s.alreadyTargeted
+                      );
+                      const pageTrendPool =
+                        untargetedGlobal.length > 0
+                          ? untargetedGlobal
+                          : (trendsResult?.suggestions ?? []).filter(
+                              (s) => !pageKwSet.has(s.keyword.trim().toLowerCase())
+                            );
                       const nextTrendIdea =
-                        untargetedPool.length > 0
-                          ? untargetedPool.at(rowIdx % untargetedPool.length) ?? untargetedPool[0]
+                        pageTrendPool.length > 0
+                          ? pageTrendPool.at(rowIdx % pageTrendPool.length) ?? pageTrendPool[0]
                           : undefined;
+                      const isInlineReplacing = inlineReplaceRowId === row.id;
                       return (
-                        <tr key={row.id} className="hover:bg-slate-500/5">
+                        <React.Fragment key={row.id}>
+                          <tr className="hover:bg-slate-500/5">
                           <td className="px-3.5 py-3 align-top">
                             <p className="font-semibold text-[var(--eq-fg)]">{row.keyword}</p>
                             <p className="adm-text-muted mt-0.5 text-[10.5px] uppercase">
@@ -3107,25 +3131,34 @@ export default function SeoAeoGeoPage() {
                                             nextTrendIdea.keyword
                                           )
                                         }
-                                        className="adm-surface-muted inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[11px] font-semibold hover:border-[var(--eq-accent)]"
-                                        title={`Swap with trending "${nextTrendIdea.keyword}"`}
+                                        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/12 px-2 text-[11px] font-semibold text-amber-800 hover:bg-amber-500/20 dark:text-amber-300"
+                                        title={`1-click swap with "${nextTrendIdea.keyword}"`}
                                       >
-                                        <ArrowLeftRight className="h-3 w-3 text-amber-600" aria-hidden="true" />
+                                        <ArrowLeftRight className="h-3 w-3" aria-hidden="true" />
                                         <span>Swap Trend</span>
                                       </button>
-                                    ) : (
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setSelectedPath(row.pagePath);
-                                          setSwapTargetKw(row.keyword);
-                                          setActiveTab("seo");
-                                        }}
-                                        className="adm-surface-muted inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[11px] font-semibold hover:border-[var(--eq-accent)]"
-                                      >
-                                        <span>Manage</span>
-                                      </button>
-                                    )}
+                                    ) : null}
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (isInlineReplacing) {
+                                          setInlineReplaceRowId(null);
+                                          setInlineReplaceText("");
+                                        } else {
+                                          setInlineReplaceRowId(row.id);
+                                          setInlineReplaceText(nextTrendIdea?.keyword || "");
+                                        }
+                                      }}
+                                      className={cn(
+                                        "inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[11px] font-semibold",
+                                        isInlineReplacing
+                                          ? "border-[var(--eq-accent)] bg-[var(--eq-accent)] text-white"
+                                          : "adm-surface-muted hover:border-[var(--eq-accent)]"
+                                      )}
+                                      title="Type your own replacement tag or pick a trending keyword"
+                                    >
+                                      <span>{isInlineReplacing ? "Close" : "Replace"}</span>
+                                    </button>
                                   </>
                                 )}
                                 {row.configuredOnPage && (
@@ -3179,7 +3212,87 @@ export default function SeoAeoGeoPage() {
                               </div>
                             </td>
                           )}
-                        </tr>
+                          </tr>
+                          {canWrite && isInlineReplacing && (
+                            <tr className="bg-[var(--eq-surface-muted)]/70">
+                              <td colSpan={7} className="px-4 py-3">
+                                <form
+                                  onSubmit={(e) => {
+                                    e.preventDefault();
+                                    if (!inlineReplaceText.trim()) return;
+                                    handleReplaceKeyword(
+                                      row.pagePath,
+                                      row.keyword,
+                                      inlineReplaceText
+                                    );
+                                    setInlineReplaceRowId(null);
+                                    setInlineReplaceText("");
+                                  }}
+                                  className="space-y-2"
+                                >
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="text-[11px] font-semibold">
+                                      Replace <strong>&ldquo;{row.keyword}&rdquo;</strong> on{" "}
+                                      {row.pageLabel}:
+                                    </span>
+                                    <input
+                                      type="text"
+                                      placeholder="Enter stronger keyword..."
+                                      value={inlineReplaceText}
+                                      onChange={(e) => setInlineReplaceText(e.target.value)}
+                                      className="adm-surface h-8 min-w-[220px] flex-1 rounded-lg border px-3 text-xs"
+                                      autoFocus
+                                    />
+                                    <button
+                                      type="submit"
+                                      disabled={!inlineReplaceText.trim()}
+                                      className="adm-btn-primary inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg px-3 text-[11px] font-semibold disabled:opacity-50"
+                                    >
+                                      <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                                      <span>Save Replace</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setInlineReplaceRowId(null);
+                                        setInlineReplaceText("");
+                                      }}
+                                      className="adm-surface inline-flex h-8 cursor-pointer items-center rounded-lg border px-2.5 text-[11px] font-semibold"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                  {pageTrendPool.length > 0 && (
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className="adm-text-subtle text-[10.5px] font-semibold">
+                                        Quick trending picks:
+                                      </span>
+                                      {pageTrendPool.slice(0, 6).map((t) => (
+                                        <button
+                                          key={t.keyword}
+                                          type="button"
+                                          onClick={() => {
+                                            handleReplaceKeyword(
+                                              row.pagePath,
+                                              row.keyword,
+                                              t.keyword
+                                            );
+                                            setInlineReplaceRowId(null);
+                                            setInlineReplaceText("");
+                                          }}
+                                          className="adm-surface inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10.5px] font-medium hover:border-[var(--eq-accent)] hover:text-[var(--eq-accent)]"
+                                        >
+                                          <Flame className="h-2.5 w-2.5 text-amber-500" aria-hidden="true" />
+                                          <span>{t.keyword}</span>
+                                        </button>
+                                      ))}
+                                    </div>
+                                  )}
+                                </form>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
                       );
                     })
                   )}
