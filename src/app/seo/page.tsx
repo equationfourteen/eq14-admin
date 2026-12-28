@@ -500,6 +500,7 @@ export default function SeoAeoGeoPage() {
   const [inlineReplaceText, setInlineReplaceText] = useState("");
   const [endpointVerification, setEndpointVerification] = useState<SeoEndpointVerification | null>(null);
   const [verifyingEndpoints, setVerifyingEndpoints] = useState(false);
+  const [pageTrafficSource, setPageTrafficSource] = useState<"auto" | "ga4" | "sheets">("auto");
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const draftRef = useRef<SeoConfig>(draft);
@@ -3573,88 +3574,215 @@ export default function SeoAeoGeoPage() {
 
             {/* GA4 + Website Page Traffic & Channels */}
             <section className="adm-card space-y-4 rounded-2xl border p-5 sm:p-6 xl:col-span-6">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-sm font-bold">Page Traffic &amp; Visitor Channels</h3>
-                  <p className="adm-text-subtle text-xs">
-                    {seoInsights?.ga4Insights
-                      ? `Live GA4 (${seoInsights.ga4Insights.days}d: ${seoInsights.ga4Insights.totals.pageViews} views) + Google Sheets (${seoInsights.totalTrackedSessions} sessions)`
-                      : `From ${seoInsights?.totalTrackedSessions ?? 0} tracked visitor sessions in Google Sheets`}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("rankings")}
-                  className="cursor-pointer text-xs font-semibold text-[var(--eq-accent)] hover:underline"
-                >
-                  Full Report →
-                </button>
-              </div>
+              {(() => {
+                const hasGa4Pages = (seoInsights?.ga4Insights?.topPages?.length ?? 0) > 0;
+                const useGa4 =
+                  pageTrafficSource === "ga4"
+                    ? hasGa4Pages
+                    : pageTrafficSource === "sheets"
+                      ? false
+                      : hasGa4Pages;
 
-              {/* Channel Pills */}
-              <div className="flex flex-wrap gap-2">
-                {(seoInsights?.ga4Insights?.channels.length
+                const channelItems = useGa4 && seoInsights?.ga4Insights?.channels?.length
                   ? seoInsights.ga4Insights.channels.map((c) => ({
-                      label: `${c.channel} (GA4)`,
-                      count: `${c.sessions} sessions`,
+                      label: c.channel,
+                      count: c.sessions,
+                      unit: "sessions",
                     }))
                   : (seoInsights?.referrerBreakdown ?? []).map((c) => ({
                       label: c.channel,
-                      count: `${c.sessions} visits`,
-                    }))
-                ).map((ch) => (
-                  <div
-                    key={ch.label}
-                    className="adm-surface-muted rounded-xl border px-3 py-1.5 text-xs"
-                  >
-                    <span className="font-semibold">{ch.label}:</span>{" "}
-                    <span className="font-mono-num">{ch.count}</span>
-                  </div>
-                ))}
-              </div>
+                      count: c.sessions,
+                      unit: "visits",
+                    }));
+                const totalChannelCount = channelItems.reduce((s, c) => s + c.count, 0);
+                const channelColors = ["#0369A1", "#087F82", "#7C3AED", "#D97706", "#059669", "#64748B"];
 
-              {/* Top Performing Pages */}
-              <div className="space-y-2.5">
-                {(() => {
-                  const sourceRows =
-                    seoInsights?.ga4Insights?.topPages && seoInsights.ga4Insights.topPages.length > 0
-                      ? seoInsights.ga4Insights.topPages.map((p) => ({
-                          path: p.pagePath,
-                          views: p.pageViews,
-                          sub: `${p.activeUsers} users · ${formatDurationLabel(p.avgDurationSec)} avg`,
-                        }))
-                      : (seoInsights?.pagePerformance ?? []).map((p) => ({
-                          path: p.pagePath,
-                          views: p.views,
-                          sub: `${formatDurationLabel(p.avgTimeSeconds)} avg · ${p.leads} leads`,
-                        }));
+                const rawPages =
+                  useGa4 && seoInsights?.ga4Insights?.topPages?.length
+                    ? seoInsights.ga4Insights.topPages.map((p) => ({
+                        path: p.pagePath,
+                        views: p.pageViews,
+                        avgSec: p.avgDurationSec,
+                        sub: `${p.activeUsers} users · ${formatDurationLabel(p.avgDurationSec)} avg`,
+                      }))
+                    : (seoInsights?.pagePerformance ?? []).map((p) => ({
+                        path: p.pagePath,
+                        views: p.views,
+                        avgSec: p.avgTimeSeconds,
+                        sub: `${formatDurationLabel(p.avgTimeSeconds)} avg · ${p.leads} leads`,
+                      }));
 
-                  const maxViews = Math.max(...sourceRows.map((r) => r.views), 1);
-                  if (sourceRows.length === 0) {
-                    return (
-                      <div className="adm-surface-muted adm-text-subtle rounded-xl border border-dashed p-6 text-center text-xs">
-                        No page traffic recorded yet. Sync GA4 or wait for visitor telemetry.
-                      </div>
-                    );
+                const dedupedMap = new Map<
+                  string,
+                  { path: string; views: number; avgSec: number; sub: string }
+                >();
+                for (const r of rawPages) {
+                  if (!r.path || r.path.startsWith("/api/") || r.path.startsWith("/_next/")) continue;
+                  const norm = normalizePathKey(r.path);
+                  const existing = dedupedMap.get(norm);
+                  if (!existing) {
+                    dedupedMap.set(norm, { ...r, path: norm });
+                  } else {
+                    const combinedViews = existing.views + r.views;
+                    dedupedMap.set(norm, {
+                      path: norm,
+                      views: combinedViews,
+                      avgSec: Math.round((existing.avgSec + r.avgSec) / 2),
+                      sub: `${formatDurationLabel(Math.round((existing.avgSec + r.avgSec) / 2))} avg`,
+                    });
                   }
-                  return sourceRows.slice(0, 7).map((row) => (
-                    <div key={row.path} className="space-y-1">
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="truncate font-mono font-semibold">{row.path}</span>
-                        <span className="font-mono-num adm-text-subtle shrink-0">
-                          <strong className="text-[var(--eq-fg)]">{row.views}</strong> views · {row.sub}
-                        </span>
+                }
+                const sourceRows = [...dedupedMap.values()]
+                  .sort((a, b) => b.views - a.views)
+                  .slice(0, 7);
+                const maxViews = Math.max(...sourceRows.map((r) => r.views), 1);
+
+                return (
+                  <>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-bold">Page Traffic &amp; Visitor Channels</h3>
+                        <p className="adm-text-subtle text-xs">
+                          {useGa4 && seoInsights?.ga4Insights
+                            ? `GA4 Live (${seoInsights.ga4Insights.days}d: ${seoInsights.ga4Insights.totals.pageViews.toLocaleString()} views) · Sheets: ${seoInsights.totalTrackedSessions} sessions`
+                            : `From ${seoInsights?.totalTrackedSessions ?? 0} tracked visitor sessions in Google Sheets`}
+                        </p>
                       </div>
-                      <div className="adm-surface-muted h-2 w-full overflow-hidden rounded-full">
-                        <div
-                          className="h-full rounded-full bg-[#0369A1]"
-                          style={{ width: `${Math.max((row.views / maxViews) * 100, 6)}%` }}
-                        />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="adm-surface-muted inline-flex rounded-lg border p-0.5 text-[10.5px] font-semibold">
+                          <button
+                            type="button"
+                            disabled={!hasGa4Pages}
+                            onClick={() => setPageTrafficSource("ga4")}
+                            className={cn(
+                              "cursor-pointer rounded-md px-2 py-0.5 disabled:opacity-45",
+                              useGa4
+                                ? "bg-[var(--eq-accent)] text-white"
+                                : "adm-text-subtle hover:text-[var(--eq-fg)]"
+                            )}
+                          >
+                            GA4
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPageTrafficSource("sheets")}
+                            className={cn(
+                              "cursor-pointer rounded-md px-2 py-0.5",
+                              !useGa4
+                                ? "bg-[var(--eq-accent)] text-white"
+                                : "adm-text-subtle hover:text-[var(--eq-fg)]"
+                            )}
+                          >
+                            Sheets
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab("rankings")}
+                          className="cursor-pointer text-xs font-semibold text-[var(--eq-accent)] hover:underline"
+                        >
+                          Full Report →
+                        </button>
                       </div>
                     </div>
-                  ));
-                })()}
-              </div>
+
+                    {/* Visual Stacked Channel Share Bar + Badges */}
+                    {channelItems.length > 0 && (
+                      <div className="space-y-2">
+                        <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--eq-surface-muted)]">
+                          {channelItems.map((ch, idx) => {
+                            const pct =
+                              totalChannelCount > 0
+                                ? Math.max(3, (ch.count / totalChannelCount) * 100)
+                                : 0;
+                            const color = channelColors.at(idx % channelColors.length) ?? "#0369A1";
+                            return (
+                              <div
+                                key={`${ch.label}-${idx}`}
+                                title={`${ch.label}: ${ch.count} ${ch.unit} (${Math.round(pct)}%)`}
+                                style={{ width: `${pct}%`, backgroundColor: color }}
+                                className="h-full border-r border-white/25 last:border-r-0"
+                              />
+                            );
+                          })}
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {channelItems.map((ch, idx) => {
+                            const pct =
+                              totalChannelCount > 0
+                                ? Math.round((ch.count / totalChannelCount) * 100)
+                                : 0;
+                            const color = channelColors.at(idx % channelColors.length) ?? "#0369A1";
+                            return (
+                              <div
+                                key={`${ch.label}-pill-${idx}`}
+                                className="adm-surface-muted inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs"
+                              >
+                                <span
+                                  className="h-2 w-2 rounded-full"
+                                  style={{ backgroundColor: color }}
+                                />
+                                <span className="font-semibold">{ch.label}:</span>
+                                <span className="font-mono-num font-bold">{ch.count}</span>
+                                <span className="adm-text-subtle font-mono-num text-[10.5px]">
+                                  ({pct}%)
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Top Performing Pages Visual Bars */}
+                    <div className="space-y-2.5">
+                      {sourceRows.length === 0 ? (
+                        <div className="adm-surface-muted adm-text-subtle rounded-xl border border-dashed p-6 text-center text-xs">
+                          No page traffic recorded yet. Sync GA4 or wait for visitor telemetry.
+                        </div>
+                      ) : (
+                        sourceRows.map((row, idx) => {
+                          const matchingConfigPage = draft.pages.find(
+                            (p) => normalizePathKey(p.path) === row.path
+                          );
+                          return (
+                            <div key={`${row.path}-${idx}`} className="space-y-1">
+                              <div className="flex items-center justify-between gap-2 text-xs">
+                                {matchingConfigPage ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedPath(matchingConfigPage.path);
+                                      setActiveTab("seo");
+                                    }}
+                                    className="cursor-pointer truncate font-mono font-semibold hover:text-[var(--eq-accent)] hover:underline"
+                                  >
+                                    {row.path}
+                                  </button>
+                                ) : (
+                                  <span className="truncate font-mono font-semibold">{row.path}</span>
+                                )}
+                                <span className="font-mono-num adm-text-subtle shrink-0">
+                                  <strong className="text-[var(--eq-fg)]">
+                                    {row.views.toLocaleString()}
+                                  </strong>{" "}
+                                  views · {row.sub}
+                                </span>
+                              </div>
+                              <div className="adm-surface-muted h-2 w-full overflow-hidden rounded-full">
+                                <div
+                                  className="h-full rounded-full bg-[#0369A1] transition-all"
+                                  style={{ width: `${Math.max((row.views / maxViews) * 100, 6)}%` }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </>
+                );
+              })()}
             </section>
           </div>
 
@@ -4843,8 +4971,8 @@ export default function SeoAeoGeoPage() {
                     {(seoInsights?.referrerBreakdown ?? []).length === 0 ? (
                       <p className="adm-text-muted text-xs">No tracked referrer sessions yet.</p>
                     ) : (
-                      (seoInsights?.referrerBreakdown ?? []).slice(0, 6).map((row) => (
-                        <div key={row.channel} className="flex items-center justify-between text-xs">
+                      (seoInsights?.referrerBreakdown ?? []).slice(0, 6).map((row, idx) => (
+                        <div key={`${row.channel}-${idx}`} className="flex items-center justify-between text-xs">
                           <span className="font-medium">{row.channel}</span>
                           <span className="font-mono">
                             {row.sessions} visits · {row.leads} leads
@@ -4861,14 +4989,17 @@ export default function SeoAeoGeoPage() {
                     {(seoInsights?.pagePerformance ?? []).length === 0 ? (
                       <p className="adm-text-muted text-xs">No page views recorded yet.</p>
                     ) : (
-                      (seoInsights?.pagePerformance ?? []).slice(0, 6).map((row) => (
-                        <div key={row.pagePath} className="flex items-center justify-between text-xs">
-                          <span className="truncate font-mono">{row.pagePath}</span>
-                          <span className="shrink-0 font-mono">
-                            {row.views}v · {formatDurationLabel(row.avgTimeSeconds)} · {row.leads}L
-                          </span>
-                        </div>
-                      ))
+                      (seoInsights?.pagePerformance ?? [])
+                        .filter((r) => !r.pagePath.startsWith("/api/") && !r.pagePath.startsWith("/_next/"))
+                        .slice(0, 6)
+                        .map((row, idx) => (
+                          <div key={`${row.pagePath}-${idx}`} className="flex items-center justify-between text-xs">
+                            <span className="truncate font-mono">{row.pagePath}</span>
+                            <span className="shrink-0 font-mono">
+                              {row.views}v · {formatDurationLabel(row.avgTimeSeconds)} · {row.leads}L
+                            </span>
+                          </div>
+                        ))
                     )}
                   </div>
                 </div>

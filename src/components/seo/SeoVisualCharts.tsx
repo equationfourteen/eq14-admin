@@ -503,20 +503,28 @@ export function SeoVisualCharts({
   );
 
   const topVisitedPages = useMemo(() => {
+    const isContentPath = (p: string) =>
+      p && !p.startsWith("/api/") && !p.startsWith("/_next/");
     if (effectiveSource === "ga4" && ga4TopPages && ga4TopPages.length > 0) {
-      return ga4TopPages.slice(0, 6).map((p) => ({
-        path: p.pagePath,
-        views: p.pageViews,
-        avgSec: p.avgDurationSec,
-        secondary: `${p.activeUsers} users`,
-      }));
+      return ga4TopPages
+        .filter((p) => isContentPath(p.pagePath))
+        .slice(0, 6)
+        .map((p) => ({
+          path: p.pagePath,
+          views: p.pageViews,
+          avgSec: p.avgDurationSec,
+          secondary: `${p.activeUsers} users`,
+        }));
     }
-    return (sheetsPagePerf ?? []).slice(0, 6).map((p) => ({
-      path: p.pagePath,
-      views: p.views,
-      avgSec: p.avgTimeSeconds,
-      secondary: p.leads > 0 ? `${p.leads} leads` : "Organic / Direct",
-    }));
+    return (sheetsPagePerf ?? [])
+      .filter((p) => isContentPath(p.pagePath))
+      .slice(0, 6)
+      .map((p) => ({
+        path: p.pagePath,
+        views: p.views,
+        avgSec: p.avgTimeSeconds,
+        secondary: p.leads > 0 ? `${p.leads} leads` : "Organic / Direct",
+      }));
   }, [effectiveSource, ga4TopPages, sheetsPagePerf]);
 
   const maxPageViews = useMemo(
