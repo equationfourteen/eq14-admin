@@ -56,9 +56,12 @@ interface SeoVisualChartsProps {
   nextRefreshAtMs: number;
   lastLiveSyncAt: string;
   isLiveSyncing: boolean;
+  syncingGsc?: boolean;
   onToggleAutoRefresh: () => void;
   onRefreshNow: () => void;
   onSyncGa4?: () => void;
+  onSyncGsc?: (days?: number) => void;
+  onResubmitSitemap?: () => void;
   onSelectPage?: (path: string) => void;
   onOpenTrends?: () => void;
 }
@@ -301,9 +304,12 @@ export function SeoVisualCharts({
   nextRefreshAtMs,
   lastLiveSyncAt,
   isLiveSyncing,
+  syncingGsc,
   onToggleAutoRefresh,
   onRefreshNow,
   onSyncGa4,
+  onSyncGsc,
+  onResubmitSitemap,
   onSelectPage,
   onOpenTrends,
 }: SeoVisualChartsProps) {
@@ -324,6 +330,9 @@ export function SeoVisualCharts({
   const sheetsPagePerf = seoInsights?.pagePerformance;
   const keywordMetrics = seoInsights?.keywordMetrics;
   const gscInsights = seoInsights?.gscInsights;
+  const gscPagesList = gscInsights?.topPages;
+  const gscDailyList = gscInsights?.dailyTrend;
+  const gscSitemapsList = gscInsights?.sitemaps;
 
   const hasGa4Countries = (ga4Countries?.length ?? 0) > 0;
   const hasGa4Daily = (ga4DailyTrend?.length ?? 0) > 0;
@@ -520,13 +529,34 @@ export function SeoVisualCharts({
     [topSearchQueries]
   );
 
+  const gscRankedPages = useMemo(
+    () => (gscPagesList ?? []).slice(0, 6),
+    [gscPagesList]
+  );
+  const maxGscPageImpr = useMemo(
+    () => Math.max(1, ...gscRankedPages.map((p) => p.impressions)),
+    [gscRankedPages]
+  );
+
+  const gscDailyBars = useMemo(
+    () => (gscDailyList ?? []).slice(-14),
+    [gscDailyList]
+  );
+  const maxGscDailyImpr = useMemo(
+    () => Math.max(1, ...gscDailyBars.map((d) => d.impressions)),
+    [gscDailyBars]
+  );
+
   const sitemapSummary = useMemo(() => {
-    const sitemaps = gscInsights?.sitemaps ?? [];
+    const sitemaps = gscSitemapsList ?? [];
     const submitted = sitemaps.reduce((s, x) => s + (x.submitted || 0), 0);
     const indexed = sitemaps.reduce((s, x) => s + (x.indexed || 0), 0);
+    const errors = sitemaps.reduce((s, x) => s + (x.errors || 0), 0);
+    const warnings = sitemaps.reduce((s, x) => s + (x.warnings || 0), 0);
+    const lastDownloaded = sitemaps[0]?.lastDownloaded || "";
     const pct = submitted > 0 ? Math.min(100, Math.round((indexed / submitted) * 100)) : 0;
-    return { submitted, indexed, pct };
-  }, [gscInsights]);
+    return { submitted, indexed, errors, warnings, lastDownloaded, pct, count: sitemaps.length };
+  }, [gscSitemapsList]);
 
   const totalFaqs = aeoGeoStats.homeFaqs + aeoGeoStats.trainingFaqs + aeoGeoStats.canvasFaqs;
   const totalTrends = aeoGeoStats.targetedTrends + aeoGeoStats.newTrends;
@@ -1105,21 +1135,61 @@ export function SeoVisualCharts({
                 <span>Google Search Console: Top Queries &amp; Sitemap</span>
               </h4>
               <p className="adm-text-subtle text-[11px]">
-                Visual impressions vs clicks and Google rank position
+                {gscInsights
+                  ? `${gscInsights.siteUrl} · Last ${gscInsights.days}d Google Search performance`
+                  : "Visual impressions vs clicks and Google rank position"}
               </p>
             </div>
-            {sitemapSummary.submitted > 0 && (
-              <span className="rounded-full border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-0.5 font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
-                Indexed {sitemapSummary.indexed}/{sitemapSummary.submitted} ({sitemapSummary.pct}%)
-              </span>
-            )}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {sitemapSummary.submitted > 0 && (
+                <span className="rounded-full border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-0.5 font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                  Indexed {sitemapSummary.indexed}/{sitemapSummary.submitted} ({sitemapSummary.pct}%)
+                </span>
+              )}
+              {onSyncGsc ? (
+                <button
+                  type="button"
+                  disabled={syncingGsc}
+                  onClick={() => onSyncGsc(90)}
+                  className="adm-surface-muted inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold hover:border-[var(--eq-accent)] disabled:opacity-50"
+                >
+                  <RefreshCw className={cn("h-3 w-3", syncingGsc && "animate-spin")} aria-hidden="true" />
+                  <span>{syncingGsc ? "Syncing..." : "Sync GSC (90d)"}</span>
+                </button>
+              ) : null}
+            </div>
           </div>
 
-          {topSearchQueries.length === 0 ? (
-            <div className="adm-surface-muted adm-text-subtle rounded-xl border border-dashed p-5 text-center text-xs">
-              Sync Google Search Console (or upload Search Console CSV in <strong>GA4, GSC &amp; Trends</strong>) to graph live query impressions and clicks.
+          {/* GSC Summary Strip */}
+          {gscInsights && (
+            <div className="mb-3 grid grid-cols-4 gap-2">
+              <div className="adm-surface-muted rounded-xl border px-2.5 py-2 text-center">
+                <span className="adm-text-subtle block text-[10px] font-semibold">Clicks</span>
+                <strong className="font-mono-num text-sm text-emerald-700 dark:text-emerald-300">
+                  {gscInsights.totals.clicks.toLocaleString()}
+                </strong>
+              </div>
+              <div className="adm-surface-muted rounded-xl border px-2.5 py-2 text-center">
+                <span className="adm-text-subtle block text-[10px] font-semibold">Impressions</span>
+                <strong className="font-mono-num text-sm">
+                  {gscInsights.totals.impressions.toLocaleString()}
+                </strong>
+              </div>
+              <div className="adm-surface-muted rounded-xl border px-2.5 py-2 text-center">
+                <span className="adm-text-subtle block text-[10px] font-semibold">Avg Rank</span>
+                <strong className="font-mono-num text-sm">
+                  {gscInsights.totals.position !== null ? `#${gscInsights.totals.position}` : "—"}
+                </strong>
+              </div>
+              <div className="adm-surface-muted rounded-xl border px-2.5 py-2 text-center">
+                <span className="adm-text-subtle block text-[10px] font-semibold">CTR</span>
+                <strong className="font-mono-num text-sm">{gscInsights.totals.ctr}%</strong>
+              </div>
             </div>
-          ) : (
+          )}
+
+          {/* Queries OR Top Ranked Pages Fallback */}
+          {topSearchQueries.length > 0 ? (
             <div className="space-y-2.5">
               {topSearchQueries.map((q) => {
                 const impW = Math.max(8, Math.round((q.impressions / maxQueryImpressions) * 100));
@@ -1137,7 +1207,7 @@ export function SeoVisualCharts({
                             #{q.position}
                           </span>
                         )}
-                        <span className="text-emerald-700 dark:text-emerald-300 font-bold">
+                        <span className="font-bold text-emerald-700 dark:text-emerald-300">
                           {q.clicks} clicks
                         </span>
                         <span className="adm-text-subtle">{q.impressions} impr</span>
@@ -1158,6 +1228,127 @@ export function SeoVisualCharts({
                   </div>
                 );
               })}
+            </div>
+          ) : gscRankedPages.length > 0 ? (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-bold text-sky-700 dark:text-sky-300">
+                  Ranked Pages in Google Search
+                </span>
+                <span className="adm-text-subtle">
+                  Queries unlock automatically once clicks grow
+                </span>
+              </div>
+              {gscRankedPages.map((p) => {
+                const impW = Math.max(8, Math.round((p.impressions / maxGscPageImpr) * 100));
+                const clkW =
+                  p.impressions > 0 && p.clicks > 0
+                    ? Math.max(4, Math.round((p.clicks / maxGscPageImpr) * 100))
+                    : 0;
+                return (
+                  <div key={p.pagePath} className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="truncate font-mono text-[11px] font-semibold">
+                        {p.pagePath}
+                      </span>
+                      <div className="flex shrink-0 items-center gap-2 font-mono text-[11px]">
+                        {p.position !== null && (
+                          <span className="adm-surface-muted rounded px-1.5 py-0.5 font-bold">
+                            #{p.position}
+                          </span>
+                        )}
+                        <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                          {p.clicks} clicks
+                        </span>
+                        <span className="adm-text-subtle">{p.impressions} impr</span>
+                      </div>
+                    </div>
+                    <div className="relative h-2 w-full overflow-hidden rounded-full bg-[var(--eq-surface-muted)]">
+                      <div
+                        className="h-full rounded-full bg-sky-500/45"
+                        style={{ width: `${impW}%` }}
+                      />
+                      {clkW > 0 && (
+                        <div
+                          className="absolute inset-y-0 left-0 rounded-full bg-emerald-500"
+                          style={{ width: `${clkW}%` }}
+                        />
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="adm-surface-muted adm-text-subtle rounded-xl border border-dashed p-5 text-center text-xs">
+              Click <strong>Sync GSC (90d)</strong> above (or upload Search Console CSV in <strong>GA4, GSC &amp; Trends</strong>) to load live query &amp; page rankings.
+            </div>
+          )}
+
+          {/* Mini Daily Search Impressions Trend + Sitemap Crawl Bar */}
+          {(gscDailyBars.length > 0 || sitemapSummary.count > 0) && (
+            <div className="mt-4 space-y-3 border-t border-[var(--eq-border)] pt-3">
+              {gscDailyBars.length > 0 && (
+                <div>
+                  <div className="mb-1 flex items-center justify-between text-[10.5px]">
+                    <span className="adm-text-subtle font-bold uppercase tracking-wider">
+                      Google Search Daily Impressions
+                    </span>
+                    <span className="adm-text-subtle font-mono">
+                      Last {gscDailyBars.length}d
+                    </span>
+                  </div>
+                  <div className="flex h-10 items-end gap-1 rounded-lg bg-[var(--eq-surface-muted)]/60 px-2 py-1">
+                    {gscDailyBars.map((d) => {
+                      const pct =
+                        d.impressions > 0
+                          ? Math.max(18, Math.round((d.impressions / maxGscDailyImpr) * 100))
+                          : 8;
+                      return (
+                        <div
+                          key={d.dateKey}
+                          title={`${d.label}: ${d.impressions} impressions, ${d.clicks} clicks`}
+                          className={cn(
+                            "flex-1 rounded-t-sm",
+                            d.clicks > 0
+                              ? "bg-emerald-500"
+                              : d.impressions > 0
+                                ? "bg-sky-500"
+                                : "bg-[var(--eq-border)]"
+                          )}
+                          style={{ height: `${pct}%` }}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {sitemapSummary.count > 0 && (
+                <div className="adm-surface-muted flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs">
+                  <div>
+                    <p className="font-bold">sitemap.xml Status</p>
+                    <p className="adm-text-subtle text-[10.5px]">
+                      {sitemapSummary.submitted} URLs submitted · {sitemapSummary.indexed} indexed ·{" "}
+                      {sitemapSummary.errors} errors
+                      {sitemapSummary.lastDownloaded
+                        ? ` · Downloaded ${sitemapSummary.lastDownloaded.slice(0, 10)}`
+                        : ""}
+                    </p>
+                  </div>
+                  {onResubmitSitemap ? (
+                    <button
+                      type="button"
+                      disabled={syncingGsc}
+                      onClick={onResubmitSitemap}
+                      className="adm-surface inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold hover:border-[var(--eq-accent)] disabled:opacity-50"
+                    >
+                      <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                      <span>Resubmit Sitemap</span>
+                    </button>
+                  ) : null}
+                </div>
+              )}
             </div>
           )}
         </section>

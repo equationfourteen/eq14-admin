@@ -1105,6 +1105,42 @@ export const adminActions = {
     }
   },
 
+  async resubmitGscSitemap(
+    siteUrl?: string,
+    sitemapUrl?: string
+  ): Promise<{ ok: boolean; error?: string }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/seo/gsc-resubmit-sitemap`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({
+          siteUrl: siteUrl || undefined,
+          sitemapUrl: sitemapUrl || undefined,
+        }),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        insights?: SeoInsightsSummary;
+      };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      writeState({
+        ...readState(),
+        seoInsights: json.insights ?? readState().seoInsights,
+        lastSyncedAt: new Date().toISOString(),
+      });
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
   async fetchMarketTrends(
     seeds: string[],
     country: "in" | "us" | "gb" | "ae" | "sg" = "in"

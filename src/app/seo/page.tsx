@@ -462,10 +462,10 @@ export default function SeoAeoGeoPage() {
   } | null>(null);
 
   const [gscSiteUrl, setGscSiteUrl] = useState(
-    seoConfig.gscConfig?.siteUrl || `${PUBLIC_SITE_ORIGIN}/`
+    seoConfig.gscConfig?.siteUrl || "sc-domain:equation14.com"
   );
   const [gscToken, setGscToken] = useState("");
-  const [gscDays, setGscDays] = useState(28);
+  const [gscDays, setGscDays] = useState(90);
   const [syncingGsc, setSyncingGsc] = useState(false);
 
   const [ga4PropertyId, setGa4PropertyId] = useState(
@@ -1615,11 +1615,20 @@ export default function SeoAeoGeoPage() {
     });
   };
 
-  const handleGscApiSync = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSyncGscRange = async (daysOverride?: number) => {
+    const daysToUse = daysOverride ?? gscDays;
+    if (daysOverride && daysOverride !== gscDays) {
+      setGscDays(daysOverride);
+    }
     setSyncingGsc(true);
     setStatusBanner(null);
-    const res = await adminActions.syncGscApi(gscSiteUrl, gscToken, gscDays);
+    const activeUrl = (
+      gscSiteUrl ||
+      seoInsights?.integrationHealth?.gscSiteUrl ||
+      draft.gscConfig?.siteUrl ||
+      "sc-domain:equation14.com"
+    ).trim();
+    const res = await adminActions.syncGscApi(activeUrl, gscToken, daysToUse);
     setSyncingGsc(false);
     if (!res.ok) {
       setStatusBanner({ tone: "error", text: res.error || "GSC sync failed." });
@@ -1627,8 +1636,38 @@ export default function SeoAeoGeoPage() {
     }
     setStatusBanner({
       tone: "success",
-      text: `Synced ${res.importedCount ?? 0} Search Console queries and updated keyword scores.`,
+      text: `Synced ${res.importedCount ?? 0} Search Console queries (${daysToUse}d) & updated sitemap status.`,
     });
+  };
+
+  const handleResubmitSitemap = async () => {
+    if (!canWrite) return;
+    setSyncingGsc(true);
+    setStatusBanner(null);
+    const activeUrl = (
+      gscSiteUrl ||
+      seoInsights?.integrationHealth?.gscSiteUrl ||
+      draft.gscConfig?.siteUrl ||
+      "sc-domain:equation14.com"
+    ).trim();
+    const res = await adminActions.resubmitGscSitemap(
+      activeUrl,
+      `${PUBLIC_SITE_ORIGIN}/sitemap.xml`
+    );
+    setSyncingGsc(false);
+    if (!res.ok) {
+      setStatusBanner({ tone: "error", text: res.error || "Could not resubmit sitemap." });
+      return;
+    }
+    setStatusBanner({
+      tone: "success",
+      text: "Resubmitted https://www.equation14.com/sitemap.xml to Google Search Console.",
+    });
+  };
+
+  const handleGscApiSync = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await handleSyncGscRange(gscDays);
   };
 
   const handleGa4ApiSync = async (e: React.FormEvent) => {
@@ -2585,6 +2624,7 @@ export default function SeoAeoGeoPage() {
             nextRefreshAtMs={nextRefreshAtMs}
             lastLiveSyncAt={lastLiveSyncAt}
             isLiveSyncing={isLiveSyncing}
+            syncingGsc={syncingGsc}
             onToggleAutoRefresh={() =>
               setAutoRefreshEnabled((prev) => {
                 const next = !prev;
@@ -2598,6 +2638,8 @@ export default function SeoAeoGeoPage() {
             }
             onRefreshNow={() => void runLiveAutoSync(true)}
             onSyncGa4={() => setActiveTab("rankings")}
+            onSyncGsc={(days) => void handleSyncGscRange(days)}
+            onResubmitSitemap={() => void handleResubmitSitemap()}
             onOpenTrends={() => setActiveTab("rankings")}
             onSelectPage={(path) => {
               setSelectedPath(path);

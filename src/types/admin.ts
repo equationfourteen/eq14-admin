@@ -466,6 +466,14 @@ export interface GscInsightsSummary {
     ctr: number;
     position: number | null;
   }>;
+  dailyTrend?: Array<{
+    dateKey: string;
+    label: string;
+    clicks: number;
+    impressions: number;
+    ctr: number;
+    position: number | null;
+  }>;
   sitemaps: Array<{
     path: string;
     lastSubmitted: string;
