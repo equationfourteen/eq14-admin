@@ -234,6 +234,8 @@ interface UnifiedTagMonitorRow {
   configuredOnPage: boolean;
   inTitle: boolean;
   inDesc: boolean;
+  matchesTrend: boolean;
+  visitorHits: number;
 }
 
 function verdictBadgeMeta(verdict: TagVerdict) {
@@ -948,59 +950,124 @@ export default function SeoAeoGeoPage() {
     });
   }, [draft.pages, draft.aeo.faqs, trafficByPath, trendsResult?.suggestions]);
 
-  // Unified A-Z Tag & Keyword Monitor across every configured tag + GSC metric + captured visitor query
+  const draftPages = draft.pages;
+  const seoKeywordMetrics = seoInsights?.keywordMetrics;
+  const seoCapturedQueries = seoInsights?.capturedQueries;
+  const trendSuggestions = trendsResult?.suggestions;
+
+  // Unified A-Z Tag & Keyword Monitor across every configured tag + GSC metric + captured visitor query + live market demand
   const tagMonitorRows = useMemo<UnifiedTagMonitorRow[]>(() => {
-    const metricLookup = new Map<string, (typeof seoInsights extends null | undefined ? never : NonNullable<typeof seoInsights>["keywordMetrics"][number])>();
-    for (const m of seoInsights?.keywordMetrics ?? []) {
-      const k = `${normalizePathKey(m.pagePath)}::${m.keyword.trim().toLowerCase()}`;
+    type KeywordMetricItem = NonNullable<typeof seoKeywordMetrics>[number];
+    const metricLookup = new Map<string, KeywordMetricItem>();
+    const metricByKeyword = new Map<string, KeywordMetricItem>();
+    for (const m of seoKeywordMetrics ?? []) {
+      const kwLower = m.keyword.trim().toLowerCase();
+      if (!kwLower) continue;
+      const k = `${normalizePathKey(m.pagePath)}::${kwLower}`;
       metricLookup.set(k, m);
+      const prev = metricByKeyword.get(kwLower);
+      if (!prev || Number(m.clicks || 0) > Number(prev.clicks || 0) || Number(m.impressions || 0) > Number(prev.impressions || 0)) {
+        metricByKeyword.set(kwLower, m);
+      }
     }
 
+    const visitorHitsByKeyword = new Map<string, { hits: number; leads: number }>();
+    for (const cq of seoCapturedQueries ?? []) {
+      const qLower = cq.query.trim().toLowerCase();
+      if (!qLower) continue;
+      const prev = visitorHitsByKeyword.get(qLower) || { hits: 0, leads: 0 };
+      prev.hits += Number(cq.hits || 0);
+      prev.leads += Number(cq.leads || 0);
+      visitorHitsByKeyword.set(qLower, prev);
+    }
+
+    const trendStrings = (trendSuggestions ?? []).map((t) => t.keyword.trim().toLowerCase());
+
     const pageLabelMap = new Map<string, string>();
-    for (const p of draft.pages) {
+    for (const p of draftPages) {
       pageLabelMap.set(normalizePathKey(p.path), p.label);
     }
 
     const rows: UnifiedTagMonitorRow[] = [];
     const seenKeys = new Set<string>();
 
-    for (const page of draft.pages) {
+    for (const page of draftPages) {
       const normPath = normalizePathKey(page.path);
       const traffic = trafficByPath.get(normPath);
       const pageViews = traffic ? (traffic.ga4Views > 0 ? traffic.ga4Views : traffic.sheetsViews) : 0;
+      const titleLower = page.title.toLowerCase();
+      const descLower = page.description.toLowerCase();
 
       for (const kw of page.keywords) {
-        const key = `${normPath}::${kw.keyword.trim().toLowerCase()}`;
+        const kwLower = kw.keyword.trim().toLowerCase();
+        const key = `${normPath}::${kwLower}`;
         seenKeys.add(key);
-        const liveMetric = metricLookup.get(key);
+
+        const liveMetric = metricLookup.get(key) ?? metricByKeyword.get(kwLower);
         const impressions = Number(liveMetric?.impressions ?? kw.impressions ?? 0);
         const clicks = Number(liveMetric?.clicks ?? kw.clicks ?? 0);
         const ctr = liveMetric?.ctr ?? kw.ctr ?? (impressions > 0 ? clicks / impressions : 0);
         const position = liveMetric?.position ?? kw.position ?? null;
 
+        let visitorHits = 0;
+        for (const [qLower, stats] of visitorHitsByKeyword.entries()) {
+          if (qLower === kwLower || qLower.includes(kwLower) || kwLower.includes(qLower)) {
+            visitorHits += stats.hits;
+          }
+        }
+
+        const inTitle = titleLower.includes(kwLower);
+        const inDesc = descLower.includes(kwLower);
+        const matchesTrend = trendStrings.some(
+          (t) => t === kwLower || t.includes(kwLower) || kwLower.includes(t)
+        );
+
         let verdict: TagVerdict = "tracking";
         let reason = "";
         if (kw.status === "paused") {
           verdict = "paused";
-          reason = "Paused by admin — resume or replace with a rising topic.";
-        } else if (kw.status === "underperforming" || (impressions >= 10 && clicks === 0)) {
+          reason = "Paused by admin — activate or replace with a rising topic.";
+        } else if (
+          kw.status === "underperforming" ||
+          (impressions >= 10 && clicks === 0) ||
+          (position !== null && position > 35 && clicks === 0) ||
+          (kw.status === "active" && !inTitle && !inDesc && clicks === 0 && visitorHits === 0 && !matchesTrend)
+        ) {
           verdict = "weak";
-          reason =
-            impressions >= 10
-              ? `${impressions} Google impressions but 0 clicks — rewrite page title/meta or swap this tag.`
-              : "Flagged as low-search — swap with a trending keyword.";
-        } else if (kw.status === "performing" || clicks > 0) {
+          if (impressions >= 10 && clicks === 0) {
+            reason = `${impressions} Google impressions but 0 clicks — rewrite Title/Meta or swap this tag.`;
+          } else if (position !== null && position > 35) {
+            reason = `Low Google rank (#${position}) with 0 clicks — replace with higher-demand keyword.`;
+          } else if (kw.status === "underperforming") {
+            reason = "Flagged as weak — swap with a trending keyword or strengthen Title/Meta.";
+          } else {
+            reason = "Meta-only tag with 0 Title/Desc match & no live trend demand — add to Title/Meta or swap.";
+          }
+        } else if (
+          kw.status === "performing" ||
+          clicks > 0 ||
+          visitorHits > 0 ||
+          (impressions >= 15 && position !== null && position <= 20) ||
+          ((inTitle || inDesc) && (matchesTrend || pageViews > 0))
+        ) {
           verdict = "working";
-          reason =
-            clicks > 0
-              ? `Driving ${clicks} Google clicks (${impressions} impr${position !== null ? `, avg #${position}` : ""}).`
-              : `Marked performing on ${page.label} (${pageViews} page views).`;
+          if (clicks > 0) {
+            reason = `Driving ${clicks} Google clicks (${impressions} impr${position !== null ? `, avg #${position}` : ""}).`;
+          } else if (visitorHits > 0) {
+            reason = `Bringing ${visitorHits} direct search/UTM visits to ${page.label}.`;
+          } else if (inTitle && matchesTrend) {
+            reason = `Placed in Google Title + matches live trending demand (${pageViews} page views).`;
+          } else if (inTitle || inDesc) {
+            reason = `Active in page ${inTitle ? "Title" : "Meta Desc"} with ${pageViews} live page views.`;
+          } else {
+            reason = `Marked working on ${page.label} (${pageViews} page views).`;
+          }
         } else {
           verdict = "tracking";
           reason =
-            pageViews > 0
-              ? `Active on ${page.label} (${pageViews} page views) — waiting for Search Console clicks.`
-              : `Configured on ${page.label} — sync Search Console after Google indexes more queries.`;
+            matchesTrend
+              ? `Matches live Google trend on ${page.label} — add to Title/Description to rank faster.`
+              : `Active in ${inTitle ? "Title" : inDesc ? "Desc" : "Meta"} on ${page.label} — monitoring clicks.`;
         }
 
         rows.push({
@@ -1018,15 +1085,18 @@ export default function SeoAeoGeoPage() {
           verdict,
           reason,
           configuredOnPage: true,
-          inTitle: page.title.toLowerCase().includes(kw.keyword.trim().toLowerCase()),
-          inDesc: page.description.toLowerCase().includes(kw.keyword.trim().toLowerCase()),
+          inTitle,
+          inDesc,
+          matchesTrend,
+          visitorHits,
         });
       }
     }
 
-    for (const m of seoInsights?.keywordMetrics ?? []) {
+    for (const m of seoKeywordMetrics ?? []) {
       const normPath = normalizePathKey(m.pagePath);
-      const key = `${normPath}::${m.keyword.trim().toLowerCase()}`;
+      const kwLower = m.keyword.trim().toLowerCase();
+      const key = `${normPath}::${kwLower}`;
       if (seenKeys.has(key)) continue;
       seenKeys.add(key);
 
@@ -1037,6 +1107,9 @@ export default function SeoAeoGeoPage() {
       const pageLabel = pageLabelMap.get(normPath) || normPath;
       const traffic = trafficByPath.get(normPath);
       const pageViews = traffic ? (traffic.ga4Views > 0 ? traffic.ga4Views : traffic.sheetsViews) : 0;
+      const matchesTrend = trendStrings.some(
+        (t) => t === kwLower || t.includes(kwLower) || kwLower.includes(t)
+      );
 
       rows.push({
         id: `metric-${m.id}`,
@@ -1053,11 +1126,13 @@ export default function SeoAeoGeoPage() {
         verdict,
         reason:
           clicks > 0
-            ? `Discovered via Search Console (${clicks} clicks, ${impressions} impr) — consider adding directly to page tags.`
+            ? `Discovered via Search Console (${clicks} clicks, ${impressions} impr) — click Track on Page to adopt.`
             : `Seen in Search Console (${impressions} impr, 0 clicks).`,
         configuredOnPage: false,
         inTitle: false,
         inDesc: false,
+        matchesTrend,
+        visitorHits: 0,
       });
     }
 
@@ -1071,10 +1146,11 @@ export default function SeoAeoGeoPage() {
       (a, b) =>
         order[a.verdict] - order[b.verdict] ||
         b.clicks - a.clicks ||
+        b.visitorHits - a.visitorHits ||
         b.impressions - a.impressions ||
         b.pageViews - a.pageViews
     );
-  }, [draft.pages, seoInsights?.keywordMetrics, trafficByPath]);
+  }, [draftPages, seoKeywordMetrics, seoCapturedQueries, trafficByPath, trendSuggestions]);
 
   const filteredMonitorRows = useMemo(() => {
     const q = monitorSearch.trim().toLowerCase();
@@ -1355,10 +1431,11 @@ export default function SeoAeoGeoPage() {
     if (!targetPage) return;
 
     const cleanLower = clean.toLowerCase();
+    const oldLower = oldKeyword.trim().toLowerCase();
     const nextKeywords = targetPage.keywords
-      .filter((k) => k.keyword === oldKeyword || k.keyword.trim().toLowerCase() !== cleanLower)
+      .filter((k) => k.keyword.trim().toLowerCase() === oldLower || k.keyword.trim().toLowerCase() !== cleanLower)
       .map((k) =>
-        k.keyword === oldKeyword
+        k.keyword.trim().toLowerCase() === oldLower
           ? {
               keyword: clean,
               status: "active" as const,
@@ -1394,14 +1471,102 @@ export default function SeoAeoGeoPage() {
     });
   };
 
+  const handleSetKeywordStatus = (
+    targetPath: string,
+    keywordText: string,
+    nextStatus: SeoKeywordStatus
+  ) => {
+    const base = draftRef.current;
+    const targetNorm = normalizePathKey(targetPath);
+    const kwLower = keywordText.trim().toLowerCase();
+    const targetPage = base.pages.find((p) => normalizePathKey(p.path) === targetNorm);
+    if (!targetPage) return;
+
+    const nextConfig: SeoConfig = {
+      ...base,
+      pages: base.pages.map((p) =>
+        normalizePathKey(p.path) === targetNorm
+          ? {
+              ...p,
+              keywords: p.keywords.map((item) =>
+                item.keyword.trim().toLowerCase() === kwLower
+                  ? { ...item, status: nextStatus, updatedAt: new Date().toISOString() }
+                  : item
+              ),
+            }
+          : p
+      ),
+    };
+    const label =
+      nextStatus === "performing"
+        ? "Working"
+        : nextStatus === "underperforming"
+          ? "Weak"
+          : nextStatus === "paused"
+            ? "Paused"
+            : "Active";
+    void persistQuickSeoConfig(
+      nextConfig,
+      keywordText,
+      `Marked "${keywordText}" as ${label} on ${targetPage.label}.`
+    );
+  };
+
+  const handleAutoEvaluateAllTags = () => {
+    const verdictByKey = new Map<string, TagVerdict>();
+    for (const r of tagMonitorRows) {
+      if (r.configuredOnPage) {
+        verdictByKey.set(`${normalizePathKey(r.pagePath)}::${r.keyword.trim().toLowerCase()}`, r.verdict);
+      }
+    }
+    const base = draftRef.current;
+    let workingSaved = 0;
+    let weakSaved = 0;
+    let trackingSaved = 0;
+
+    const nextPages = base.pages.map((page) => {
+      const norm = normalizePathKey(page.path);
+      return {
+        ...page,
+        keywords: page.keywords.map((kw) => {
+          if (kw.status === "paused") return kw;
+          const v = verdictByKey.get(`${norm}::${kw.keyword.trim().toLowerCase()}`) ?? "tracking";
+          const nextStatus: SeoKeywordStatus =
+            v === "working" ? "performing" : v === "weak" ? "underperforming" : "active";
+          if (nextStatus === "performing") workingSaved += 1;
+          else if (nextStatus === "underperforming") weakSaved += 1;
+          else trackingSaved += 1;
+          return { ...kw, status: nextStatus, updatedAt: new Date().toISOString() };
+        }),
+      };
+    });
+
+    const nextConfig: SeoConfig = { ...base, pages: nextPages };
+    setDraft(nextConfig);
+    const summary = `Tag Audit saved live: ${workingSaved} Working, ${weakSaved} Weak, ${trackingSaved} Tracking.`;
+    if (canWrite) {
+      void persistSeoSerialized(nextConfig, { successBanner: summary });
+    } else {
+      setStatusBanner({ tone: "info", text: summary });
+    }
+  };
+
   const handleSwapWeakestOnPage = (targetPath: string, newKeyword: string) => {
     const clean = newKeyword.trim();
     if (!clean) return;
     const targetNorm = normalizePathKey(targetPath);
-    const page = draft.pages.find((p) => normalizePathKey(p.path) === targetNorm);
+    const page = draftRef.current.pages.find((p) => normalizePathKey(p.path) === targetNorm);
     if (!page) return;
+    const weakMonitor = tagMonitorRows.find(
+      (r) => r.configuredOnPage && normalizePathKey(r.pagePath) === targetNorm && r.verdict === "weak"
+    );
     const weak =
       page.keywords.find((k) => k.status === "underperforming") ||
+      (weakMonitor
+        ? page.keywords.find(
+            (k) => k.keyword.trim().toLowerCase() === weakMonitor.keyword.trim().toLowerCase()
+          )
+        : undefined) ||
       page.keywords.find((k) => k.status === "paused");
     if (!weak) {
       const alreadyOnPage = page.keywords.some(
@@ -2627,15 +2792,39 @@ export default function SeoAeoGeoPage() {
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="rounded-full border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-1 font-semibold text-emerald-700 dark:text-emerald-300">
+                <button
+                  type="button"
+                  onClick={() => setMonitorVerdictFilter("working")}
+                  className="cursor-pointer rounded-full border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-1 font-semibold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+                >
                   {allStats.workingCount} Working
-                </span>
-                <span className="rounded-full border border-amber-500/35 bg-amber-500/12 px-2.5 py-1 font-semibold text-amber-800 dark:text-amber-300">
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMonitorVerdictFilter("weak")}
+                  className="cursor-pointer rounded-full border border-amber-500/35 bg-amber-500/12 px-2.5 py-1 font-semibold text-amber-800 hover:bg-amber-500/20 dark:text-amber-300"
+                >
                   {allStats.weakCount} Weak
-                </span>
-                <span className="rounded-full border border-sky-500/30 bg-sky-500/12 px-2.5 py-1 font-semibold text-sky-700 dark:text-sky-300">
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMonitorVerdictFilter("tracking")}
+                  className="cursor-pointer rounded-full border border-sky-500/30 bg-sky-500/12 px-2.5 py-1 font-semibold text-sky-700 hover:bg-sky-500/20 dark:text-sky-300"
+                >
                   {allStats.trackingCount} Tracking
-                </span>
+                </button>
+                {canWrite && (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={handleAutoEvaluateAllTags}
+                    className="adm-btn-primary inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold disabled:opacity-50"
+                    title="Evaluate all tags using live traffic, Title/Meta presence, GSC & Trends and save statuses to Google Sheets"
+                  >
+                    <Sparkles className="h-3 w-3 text-[var(--eq-gold)]" aria-hidden="true" />
+                    <span>Evaluate &amp; Save All</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -2716,9 +2905,13 @@ export default function SeoAeoGeoPage() {
                       </td>
                     </tr>
                   ) : (
-                    filteredMonitorRows.map((row) => {
+                    filteredMonitorRows.map((row, rowIdx) => {
                       const badge = verdictBadgeMeta(row.verdict);
-                      const nextTrendIdea = trendsResult?.suggestions.find((s) => !s.alreadyTargeted);
+                      const untargetedPool = (trendsResult?.suggestions ?? []).filter((s) => !s.alreadyTargeted);
+                      const nextTrendIdea =
+                        untargetedPool.length > 0
+                          ? untargetedPool.at(rowIdx % untargetedPool.length) ?? untargetedPool[0]
+                          : undefined;
                       return (
                         <tr key={row.id} className="hover:bg-slate-500/5">
                           <td className="px-3.5 py-3 align-top">
@@ -2776,6 +2969,16 @@ export default function SeoAeoGeoPage() {
                                   In Desc ✓
                                 </span>
                               )}
+                              {row.configuredOnPage && row.matchesTrend && (
+                                <span className="rounded-full bg-violet-500/12 px-2 py-0.5 text-[10px] font-semibold text-violet-700 dark:text-violet-300">
+                                  Trending ✓
+                                </span>
+                              )}
+                              {row.visitorHits > 0 && (
+                                <span className="rounded-full bg-sky-500/12 px-2 py-0.5 text-[10px] font-semibold text-sky-700 dark:text-sky-300">
+                                  {row.visitorHits} Visits
+                                </span>
+                              )}
                               {row.configuredOnPage && !row.inTitle && !row.inDesc && row.verdict !== "paused" && (
                                 <span className="rounded-full bg-amber-500/12 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
                                   Meta Only
@@ -2800,34 +3003,72 @@ export default function SeoAeoGeoPage() {
                                     <Plus className="h-3 w-3" aria-hidden="true" />
                                     <span>Track on Page</span>
                                   </button>
-                                ) : row.verdict === "weak" && nextTrendIdea ? (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleReplaceKeyword(
-                                        row.pagePath,
-                                        row.keyword,
-                                        nextTrendIdea.keyword
-                                      )
-                                    }
-                                    className="adm-surface-muted inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[11px] font-semibold hover:border-[var(--eq-accent)]"
-                                    title={`Swap with trending "${nextTrendIdea.keyword}"`}
-                                  >
-                                    <ArrowLeftRight className="h-3 w-3 text-amber-600" aria-hidden="true" />
-                                    <span>Swap Trend</span>
-                                  </button>
                                 ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setSelectedPath(row.pagePath);
-                                      setSwapTargetKw(row.keyword);
-                                      setActiveTab("seo");
-                                    }}
-                                    className="adm-surface-muted inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[11px] font-semibold hover:border-[var(--eq-accent)]"
-                                  >
-                                    <span>Manage</span>
-                                  </button>
+                                  <>
+                                    {row.verdict !== "working" ? (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleSetKeywordStatus(
+                                            row.pagePath,
+                                            row.keyword,
+                                            "performing"
+                                          )
+                                        }
+                                        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+                                        title="Mark this keyword as Working and save live"
+                                      >
+                                        <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                                        <span>Mark Working</span>
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleSetKeywordStatus(
+                                            row.pagePath,
+                                            row.keyword,
+                                            "underperforming"
+                                          )
+                                        }
+                                        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2 text-[11px] font-semibold text-amber-800 hover:bg-amber-500/20 dark:text-amber-300"
+                                        title="Flag as Weak / Needs replacement"
+                                      >
+                                        <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                                        <span>Flag Weak</span>
+                                      </button>
+                                    )}
+
+                                    {row.verdict === "weak" && nextTrendIdea ? (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleReplaceKeyword(
+                                            row.pagePath,
+                                            row.keyword,
+                                            nextTrendIdea.keyword
+                                          )
+                                        }
+                                        className="adm-surface-muted inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[11px] font-semibold hover:border-[var(--eq-accent)]"
+                                        title={`Swap with trending "${nextTrendIdea.keyword}"`}
+                                      >
+                                        <ArrowLeftRight className="h-3 w-3 text-amber-600" aria-hidden="true" />
+                                        <span>Swap Trend</span>
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setSelectedPath(row.pagePath);
+                                          setSwapTargetKw(row.keyword);
+                                          setActiveTab("seo");
+                                        }}
+                                        className="adm-surface-muted inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[11px] font-semibold hover:border-[var(--eq-accent)]"
+                                      >
+                                        <span>Manage</span>
+                                      </button>
+                                    )}
+                                  </>
                                 )}
                                 {row.configuredOnPage && (
                                   <>
