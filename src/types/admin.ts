@@ -412,6 +412,17 @@ export interface Ga4InsightsSummary {
     activeUsers: number;
     pageViews: number;
   }>;
+  devices?: Array<{
+    device: string;
+    sessions: number;
+    activeUsers: number;
+  }>;
+  cities?: Array<{
+    city: string;
+    country: string;
+    sessions: number;
+    activeUsers: number;
+  }>;
 }
 
 export interface SeoKeywordMetricRow {
@@ -470,6 +481,10 @@ export interface SeoInsightsSummary {
   keywordMetrics: SeoKeywordMetricRow[];
   referrerBreakdown: Array<{ channel: string; sessions: number; leads: number }>;
   countryBreakdown?: Array<{ country: string; sessions: number; leads: number; topCity: string }>;
+  cityBreakdown?: Array<{ city: string; country: string; sessions: number; leads: number }>;
+  deviceBreakdown?: Array<{ device: string; sessions: number; leads: number }>;
+  browserBreakdown?: Array<{ browser: string; sessions: number }>;
+  hourlyActivity?: Array<{ hour: number; label: string; sessions: number }>;
   dailySessions?: Array<{ dateKey: string; label: string; sessions: number; leads: number }>;
   pagePerformance: Array<{ pagePath: string; views: number; avgTimeSeconds: number; leads: number }>;
   capturedQueries: Array<{ query: string; pagePath: string; source: string; hits: number; leads: number }>;

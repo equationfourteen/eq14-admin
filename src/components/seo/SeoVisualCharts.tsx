@@ -1,7 +1,27 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import { BarChart3, Globe, Layers, PieChart, Sparkles, TrendingUp, Users } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  Activity,
+  BarChart3,
+  Bot,
+  Clock,
+  Eye,
+  Flame,
+  Globe,
+  HelpCircle,
+  Layers,
+  MapPin,
+  MonitorSmartphone,
+  Pause,
+  PieChart,
+  Play,
+  RefreshCw,
+  Search,
+  Sparkles,
+  TrendingUp,
+  Users,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Ga4InsightsSummary, SeoInsightsSummary } from "@/types/admin";
 
@@ -23,8 +43,24 @@ interface SeoVisualChartsProps {
     weak: number;
     paused: number;
   };
+  aeoGeoStats: {
+    homeFaqs: number;
+    trainingFaqs: number;
+    canvasFaqs: number;
+    allowedBots: number;
+    totalBots: number;
+    targetedTrends: number;
+    newTrends: number;
+  };
+  autoRefreshEnabled: boolean;
+  nextRefreshAtMs: number;
+  lastLiveSyncAt: string;
+  isLiveSyncing: boolean;
+  onToggleAutoRefresh: () => void;
+  onRefreshNow: () => void;
   onSyncGa4?: () => void;
   onSelectPage?: (path: string) => void;
+  onOpenTrends?: () => void;
 }
 
 const COUNTRY_META_MAP = new Map<string, { code: string; color: string }>([
@@ -81,10 +117,71 @@ function getChannelColor(channel: string, idx: number): string {
   return PALETTE.at(idx % PALETTE.length) ?? "#64748B";
 }
 
+function getDeviceColor(device: string, idx: number): string {
+  const lower = device.toLowerCase();
+  if (lower.includes("mobile")) return "#0369A1";
+  if (lower.includes("desktop")) return "#059669";
+  if (lower.includes("tablet")) return "#D97706";
+  return PALETTE.at(idx % PALETTE.length) ?? "#64748B";
+}
+
+function formatDurationShort(sec: number): string {
+  const s = Math.max(0, Math.round(sec));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}m ${rem}s`;
+}
+
+function formatClockTime(iso: string): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+}
+
+function LiveCountdownText({
+  targetMs,
+  enabled,
+}: {
+  targetMs: number;
+  enabled: boolean;
+}) {
+  const [nowMs, setNowMs] = useState<number>(() => targetMs - 20 * 60 * 1000);
+
+  useEffect(() => {
+    const syncNow = () => setNowMs(Date.now());
+    const initTimer = window.setTimeout(syncNow, 0);
+    if (!enabled) {
+      return () => window.clearTimeout(initTimer);
+    }
+    const id = window.setInterval(syncNow, 1000);
+    return () => {
+      window.clearTimeout(initTimer);
+      window.clearInterval(id);
+    };
+  }, [enabled, targetMs]);
+
+  if (!enabled) {
+    return <span>Auto-refresh paused</span>;
+  }
+  if (!targetMs || targetMs <= 0) {
+    return <span className="font-mono-num">Live sync active · 20:00</span>;
+  }
+
+  const remainingSec = Math.max(0, Math.ceil((targetMs - nowMs) / 1000));
+  const mins = Math.floor(remainingSec / 60);
+  const secs = remainingSec % 60;
+  return (
+    <span className="font-mono-num">
+      Next live sync: {String(mins).padStart(2, "0")}:{String(secs).padStart(2, "0")}
+    </span>
+  );
+}
+
 interface CountryRow {
   country: string;
   sessions: number;
-  leads: number;
   subtitle: string;
 }
 
@@ -99,7 +196,6 @@ interface DonutSlice {
   label: string;
   value: number;
   color: string;
-  leads?: number;
 }
 
 function SvgDonutRing({
@@ -168,7 +264,7 @@ function SvgDonutRing({
         </div>
       </div>
 
-      <div className="min-w-0 flex-1 space-y-2 w-full">
+      <div className="w-full min-w-0 flex-1 space-y-2">
         {segments.length === 0 ? (
           <p className="adm-text-subtle text-xs">No data recorded yet.</p>
         ) : (
@@ -200,15 +296,34 @@ export function SeoVisualCharts({
   ga4Insights,
   pageAudits,
   keywordCounts,
+  aeoGeoStats,
+  autoRefreshEnabled,
+  nextRefreshAtMs,
+  lastLiveSyncAt,
+  isLiveSyncing,
+  onToggleAutoRefresh,
+  onRefreshNow,
   onSyncGa4,
   onSelectPage,
+  onOpenTrends,
 }: SeoVisualChartsProps) {
   const ga4Countries = ga4Insights?.countries;
   const ga4DailyTrend = ga4Insights?.dailyTrend;
   const ga4Channels = ga4Insights?.channels;
+  const ga4Devices = ga4Insights?.devices;
+  const ga4Cities = ga4Insights?.cities;
+  const ga4TopPages = ga4Insights?.topPages;
+
   const sheetsCountries = seoInsights?.countryBreakdown;
   const sheetsDaily = seoInsights?.dailySessions;
   const sheetsChannels = seoInsights?.referrerBreakdown;
+  const sheetsDevices = seoInsights?.deviceBreakdown;
+  const sheetsBrowsers = seoInsights?.browserBreakdown;
+  const sheetsCities = seoInsights?.cityBreakdown;
+  const sheetsHourly = seoInsights?.hourlyActivity;
+  const sheetsPagePerf = seoInsights?.pagePerformance;
+  const keywordMetrics = seoInsights?.keywordMetrics;
+  const gscInsights = seoInsights?.gscInsights;
 
   const hasGa4Countries = (ga4Countries?.length ?? 0) > 0;
   const hasGa4Daily = (ga4DailyTrend?.length ?? 0) > 0;
@@ -229,14 +344,12 @@ export function SeoVisualCharts({
       return ga4Countries.map((c) => ({
         country: c.country,
         sessions: c.sessions,
-        leads: c.activeUsers,
         subtitle: `${c.activeUsers.toLocaleString()} users · ${c.pageViews.toLocaleString()} views`,
       }));
     }
     return (sheetsCountries ?? []).map((c) => ({
       country: c.country,
       sessions: c.sessions,
-      leads: c.leads,
       subtitle: c.topCity
         ? `Top city: ${c.topCity}${c.leads > 0 ? ` · ${c.leads} leads` : ""}`
         : c.leads > 0
@@ -301,7 +414,6 @@ export function SeoVisualCharts({
     return (sheetsChannels ?? []).slice(0, 6).map((ch, idx) => ({
       label: ch.channel,
       value: ch.sessions,
-      leads: ch.leads,
       color: getChannelColor(ch.channel, idx),
     }));
   }, [effectiveSource, ga4Channels, sheetsChannels]);
@@ -328,23 +440,166 @@ export function SeoVisualCharts({
     [pageAudits]
   );
 
+  const deviceSlices = useMemo<DonutSlice[]>(() => {
+    if (effectiveSource === "ga4" && ga4Devices && ga4Devices.length > 0) {
+      return ga4Devices.map((d, idx) => ({
+        label: d.device.charAt(0).toUpperCase() + d.device.slice(1),
+        value: d.sessions,
+        color: getDeviceColor(d.device, idx),
+      }));
+    }
+    return (sheetsDevices ?? []).map((d, idx) => ({
+      label: d.device,
+      value: d.sessions,
+      color: getDeviceColor(d.device, idx),
+    }));
+  }, [effectiveSource, ga4Devices, sheetsDevices]);
+
+  const totalDeviceSessions = useMemo(
+    () => deviceSlices.reduce((sum, d) => sum + d.value, 0),
+    [deviceSlices]
+  );
+
+  const cityRows = useMemo(() => {
+    if (effectiveSource === "ga4" && ga4Cities && ga4Cities.length > 0) {
+      return ga4Cities
+        .filter((c) => c.city && c.city !== "(not set)")
+        .slice(0, 6)
+        .map((c) => ({
+          city: c.city,
+          country: c.country,
+          sessions: c.sessions,
+        }));
+    }
+    return (sheetsCities ?? []).slice(0, 6).map((c) => ({
+      city: c.city,
+      country: c.country,
+      sessions: c.sessions,
+    }));
+  }, [effectiveSource, ga4Cities, sheetsCities]);
+
+  const maxCitySessions = useMemo(
+    () => Math.max(1, ...cityRows.map((c) => c.sessions)),
+    [cityRows]
+  );
+
+  const topVisitedPages = useMemo(() => {
+    if (effectiveSource === "ga4" && ga4TopPages && ga4TopPages.length > 0) {
+      return ga4TopPages.slice(0, 6).map((p) => ({
+        path: p.pagePath,
+        views: p.pageViews,
+        avgSec: p.avgDurationSec,
+        secondary: `${p.activeUsers} users`,
+      }));
+    }
+    return (sheetsPagePerf ?? []).slice(0, 6).map((p) => ({
+      path: p.pagePath,
+      views: p.views,
+      avgSec: p.avgTimeSeconds,
+      secondary: p.leads > 0 ? `${p.leads} leads` : "Organic / Direct",
+    }));
+  }, [effectiveSource, ga4TopPages, sheetsPagePerf]);
+
+  const maxPageViews = useMemo(
+    () => Math.max(1, ...topVisitedPages.map((p) => p.views)),
+    [topVisitedPages]
+  );
+
+  const hourlyBars = useMemo(() => sheetsHourly ?? [], [sheetsHourly]);
+  const maxHourlySessions = useMemo(
+    () => Math.max(1, ...hourlyBars.map((h) => h.sessions)),
+    [hourlyBars]
+  );
+
+  const topSearchQueries = useMemo(
+    () => (keywordMetrics ?? []).slice(0, 6),
+    [keywordMetrics]
+  );
+  const maxQueryImpressions = useMemo(
+    () => Math.max(1, ...topSearchQueries.map((q) => q.impressions)),
+    [topSearchQueries]
+  );
+
+  const sitemapSummary = useMemo(() => {
+    const sitemaps = gscInsights?.sitemaps ?? [];
+    const submitted = sitemaps.reduce((s, x) => s + (x.submitted || 0), 0);
+    const indexed = sitemaps.reduce((s, x) => s + (x.indexed || 0), 0);
+    const pct = submitted > 0 ? Math.min(100, Math.round((indexed / submitted) * 100)) : 0;
+    return { submitted, indexed, pct };
+  }, [gscInsights]);
+
+  const totalFaqs = aeoGeoStats.homeFaqs + aeoGeoStats.trainingFaqs + aeoGeoStats.canvasFaqs;
+  const totalTrends = aeoGeoStats.targetedTrends + aeoGeoStats.newTrends;
+  const trendCoveragePct =
+    totalTrends > 0 ? Math.round((aeoGeoStats.targetedTrends / totalTrends) * 100) : 0;
+  const botAccessPct =
+    aeoGeoStats.totalBots > 0
+      ? Math.round((aeoGeoStats.allowedBots / aeoGeoStats.totalBots) * 100)
+      : 0;
+
   return (
     <div className="space-y-4">
-      {/* Top Banner with Source Toggle */}
+      {/* Top LIVE Status & Auto-Refresh Every 20 Minutes Control Bar */}
       <div className="adm-card flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-5 py-3.5">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--eq-accent-soft)] text-[var(--eq-accent)]">
+        <div className="flex items-center gap-3">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--eq-accent-soft)] text-[var(--eq-accent)]">
             <BarChart3 className="h-4 w-4" aria-hidden="true" />
           </span>
           <div>
-            <h3 className="text-sm font-bold">Visual SEO, Traffic &amp; Country Analytics</h3>
-            <p className="adm-text-subtle text-[11.5px]">
-              Charts showing where visitors come from (country &amp; source), daily traffic trend, and page SEO strength.
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-bold">Live Visual SEO, Traffic &amp; Country Analytics</h3>
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px] font-bold",
+                  autoRefreshEnabled
+                    ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                    : "border-[var(--eq-border)] bg-[var(--eq-surface-muted)] adm-text-subtle"
+                )}
+              >
+                <span
+                  className={cn(
+                    "h-1.5 w-1.5 rounded-full",
+                    autoRefreshEnabled ? "animate-pulse bg-emerald-500" : "bg-slate-400"
+                  )}
+                />
+                <span>{autoRefreshEnabled ? "LIVE · Every 20m" : "Auto-Refresh Off"}</span>
+              </span>
+            </div>
+            <div className="adm-text-subtle mt-0.5 flex flex-wrap items-center gap-3 text-[11px]">
+              <span className="inline-flex items-center gap-1">
+                <Clock className="h-3 w-3" aria-hidden="true" />
+                <LiveCountdownText targetMs={nextRefreshAtMs} enabled={autoRefreshEnabled} />
+              </span>
+              <span>· Last synced: {formatClockTime(lastLiveSyncAt)}</span>
+            </div>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onToggleAutoRefresh}
+            className="adm-surface-muted inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold hover:border-[var(--eq-accent)]"
+            title="Toggle automatic 20-minute live refresh"
+          >
+            {autoRefreshEnabled ? (
+              <Pause className="h-3 w-3 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+            ) : (
+              <Play className="h-3 w-3 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+            )}
+            <span>{autoRefreshEnabled ? "Pause 20m" : "Enable 20m"}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={isLiveSyncing}
+            onClick={onRefreshNow}
+            className="adm-surface-muted inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold hover:border-[var(--eq-accent)] disabled:opacity-50"
+          >
+            <RefreshCw className={cn("h-3 w-3", isLiveSyncing && "animate-spin")} aria-hidden="true" />
+            <span>{isLiveSyncing ? "Syncing..." : "Refresh Now"}</span>
+          </button>
+
           <div className="adm-surface-muted inline-flex rounded-xl border p-0.5 text-[11px] font-semibold">
             <button
               type="button"
@@ -384,7 +639,7 @@ export function SeoVisualCharts({
               className="adm-surface-muted inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold hover:border-[var(--eq-accent)]"
             >
               <Sparkles className="h-3 w-3 text-[var(--eq-accent)]" aria-hidden="true" />
-              <span>Sync GA4 Countries</span>
+              <span>Sync GA4</span>
             </button>
           ) : null}
         </div>
@@ -407,9 +662,7 @@ export function SeoVisualCharts({
               </p>
             </div>
             <div className="text-right">
-              <span className="font-mono-num text-lg font-bold">
-                {countryRows.length}
-              </span>
+              <span className="font-mono-num text-lg font-bold">{countryRows.length}</span>
               <span className="adm-text-subtle block text-[10px] font-semibold uppercase tracking-wider">
                 {countryRows.length === 1 ? "Country" : "Countries"}
               </span>
@@ -417,12 +670,11 @@ export function SeoVisualCharts({
           </div>
 
           {countryRows.length === 0 ? (
-            <div className="adm-surface-muted mt-4 rounded-xl border border-dashed p-6 text-center text-xs adm-text-subtle">
+            <div className="adm-surface-muted adm-text-subtle mt-4 rounded-xl border border-dashed p-6 text-center text-xs">
               No country visitor logs recorded yet. Country data fills automatically as visitors browse equation14.com or when GA4 API is synced.
             </div>
           ) : (
             <>
-              {/* Stacked country share strip */}
               <div className="mt-4">
                 <div className="flex h-3 w-full overflow-hidden rounded-full bg-[var(--eq-surface-muted)]">
                   {countryRows.slice(0, 8).map((row, idx) => {
@@ -443,7 +695,6 @@ export function SeoVisualCharts({
                 </div>
               </div>
 
-              {/* Horizontal Bar Chart */}
               <div className="mt-4 space-y-2.5">
                 {countryRows.slice(0, 8).map((row, idx) => {
                   const badge = getCountryBadge(row.country, idx);
@@ -498,7 +749,10 @@ export function SeoVisualCharts({
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h4 className="flex items-center gap-1.5 text-sm font-bold">
-                <TrendingUp className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                <TrendingUp
+                  className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                  aria-hidden="true"
+                />
                 <span>Daily Traffic Graph (Last 14 Days)</span>
               </h4>
               <p className="adm-text-subtle mt-0.5 text-xs">
@@ -518,7 +772,7 @@ export function SeoVisualCharts({
           </div>
 
           {dailyBars.length === 0 ? (
-            <div className="adm-surface-muted mt-4 rounded-xl border border-dashed p-6 text-center text-xs adm-text-subtle">
+            <div className="adm-surface-muted adm-text-subtle mt-4 rounded-xl border border-dashed p-6 text-center text-xs">
               No daily traffic data yet.
             </div>
           ) : (
@@ -576,7 +830,9 @@ export function SeoVisualCharts({
                   <div className="flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full bg-[var(--eq-accent)]" />
                     <span className="font-bold">{activeDay.label}</span>
-                    <span className="adm-text-subtle font-mono text-[11px]">({activeDay.dateKey})</span>
+                    <span className="adm-text-subtle font-mono text-[11px]">
+                      ({activeDay.dateKey})
+                    </span>
                   </div>
                   <div className="flex items-center gap-4">
                     <span>
@@ -599,16 +855,13 @@ export function SeoVisualCharts({
 
       {/* Row 2: Traffic Sources Donut + Page SEO Score Graph + Keyword Health Donut */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* Traffic Sources Donut */}
         <section className="adm-card rounded-2xl border p-5 lg:col-span-4">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <div>
-              <h4 className="flex items-center gap-1.5 text-sm font-bold">
-                <Users className="h-4 w-4 text-sky-600 dark:text-sky-400" aria-hidden="true" />
-                <span>Traffic Sources</span>
-              </h4>
-              <p className="adm-text-subtle text-[11px]">Search vs Direct vs AI / GEO</p>
-            </div>
+          <div className="mb-3">
+            <h4 className="flex items-center gap-1.5 text-sm font-bold">
+              <Users className="h-4 w-4 text-sky-600 dark:text-sky-400" aria-hidden="true" />
+              <span>Traffic Sources</span>
+            </h4>
+            <p className="adm-text-subtle text-[11px]">Search vs Direct vs AI / GEO</p>
           </div>
           <SvgDonutRing
             slices={channelSlices}
@@ -617,16 +870,16 @@ export function SeoVisualCharts({
           />
         </section>
 
-        {/* Page SEO Score Bar Chart */}
         <section className="adm-card rounded-2xl border p-5 lg:col-span-4">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <div>
-              <h4 className="flex items-center gap-1.5 text-sm font-bold">
-                <Layers className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                <span>Page SEO Health Graph</span>
-              </h4>
-              <p className="adm-text-subtle text-[11px]">Score per page (click bar to edit)</p>
-            </div>
+          <div className="mb-3">
+            <h4 className="flex items-center gap-1.5 text-sm font-bold">
+              <Layers
+                className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                aria-hidden="true"
+              />
+              <span>Page SEO Health Graph</span>
+            </h4>
+            <p className="adm-text-subtle text-[11px]">Score per page (click bar to edit)</p>
           </div>
           <div className="space-y-2.5">
             {sortedAudits.slice(0, 6).map((p) => {
@@ -641,7 +894,7 @@ export function SeoVisualCharts({
                   key={p.path}
                   type="button"
                   onClick={() => onSelectPage?.(p.path)}
-                  className="block w-full cursor-pointer text-left group"
+                  className="group block w-full cursor-pointer text-left"
                 >
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="truncate font-semibold group-hover:text-[var(--eq-accent)]">
@@ -666,22 +919,338 @@ export function SeoVisualCharts({
           </div>
         </section>
 
-        {/* Keyword Health Donut */}
         <section className="adm-card rounded-2xl border p-5 lg:col-span-4">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <div>
-              <h4 className="flex items-center gap-1.5 text-sm font-bold">
-                <PieChart className="h-4 w-4 text-violet-600 dark:text-violet-400" aria-hidden="true" />
-                <span>Keyword Performance</span>
-              </h4>
-              <p className="adm-text-subtle text-[11px]">Working vs Weak vs Tracking</p>
-            </div>
+          <div className="mb-3">
+            <h4 className="flex items-center gap-1.5 text-sm font-bold">
+              <PieChart
+                className="h-4 w-4 text-violet-600 dark:text-violet-400"
+                aria-hidden="true"
+              />
+              <span>Keyword Performance</span>
+            </h4>
+            <p className="adm-text-subtle text-[11px]">Working vs Weak vs Tracking</p>
           </div>
           <SvgDonutRing
             slices={keywordSlices}
             centerValue={totalKeywords.toLocaleString()}
             centerLabel="Keywords"
           />
+        </section>
+      </div>
+
+      {/* Row 3: Top Visited Pages & Avg Stay + Devices & Browsers + Top Cities & Peak Hours */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        {/* Top Visited Pages & Engagement Stay Time */}
+        <section className="adm-card rounded-2xl border p-5 lg:col-span-4">
+          <div className="mb-3">
+            <h4 className="flex items-center gap-1.5 text-sm font-bold">
+              <Eye className="h-4 w-4 text-sky-600 dark:text-sky-400" aria-hidden="true" />
+              <span>Most Visited Pages &amp; Stay Time</span>
+            </h4>
+            <p className="adm-text-subtle text-[11px]">Which pages visitors read longest</p>
+          </div>
+
+          {topVisitedPages.length === 0 ? (
+            <p className="adm-text-subtle py-4 text-xs">No page view data logged yet.</p>
+          ) : (
+            <div className="space-y-2.5">
+              {topVisitedPages.map((p) => {
+                const w = Math.max(8, Math.round((p.views / maxPageViews) * 100));
+                return (
+                  <div key={p.path} className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="truncate font-mono text-[11px] font-semibold">{p.path}</span>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="adm-surface-muted rounded-md border px-1.5 py-0.5 text-[10px] font-semibold">
+                          {formatDurationShort(p.avgSec)} avg
+                        </span>
+                        <span className="font-mono-num font-bold">{p.views.toLocaleString()}</span>
+                      </div>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--eq-surface-muted)]">
+                      <div
+                        className="h-full rounded-full bg-sky-500"
+                        style={{ width: `${w}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Devices & Browsers */}
+        <section className="adm-card rounded-2xl border p-5 lg:col-span-4">
+          <div className="mb-3">
+            <h4 className="flex items-center gap-1.5 text-sm font-bold">
+              <MonitorSmartphone
+                className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                aria-hidden="true"
+              />
+              <span>Devices &amp; Browsers</span>
+            </h4>
+            <p className="adm-text-subtle text-[11px]">Mobile vs Desktop audience split</p>
+          </div>
+
+          <SvgDonutRing
+            slices={deviceSlices}
+            centerValue={totalDeviceSessions.toLocaleString()}
+            centerLabel="Devices"
+          />
+
+          {(sheetsBrowsers?.length ?? 0) > 0 && (
+            <div className="mt-4 border-t border-[var(--eq-border)] pt-3">
+              <p className="adm-text-subtle mb-2 text-[10.5px] font-bold uppercase tracking-wider">
+                Top Browsers
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {(sheetsBrowsers ?? []).slice(0, 5).map((b) => (
+                  <span
+                    key={b.browser}
+                    className="adm-surface-muted inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-semibold"
+                  >
+                    <span>{b.browser}</span>
+                    <span className="font-mono-num font-bold text-[var(--eq-accent)]">
+                      {b.sessions}
+                    </span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* Top Cities & 24-Hour Peak Visiting Hours */}
+        <section className="adm-card flex flex-col justify-between rounded-2xl border p-5 lg:col-span-4">
+          <div>
+            <div className="mb-3">
+              <h4 className="flex items-center gap-1.5 text-sm font-bold">
+                <MapPin className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                <span>Top Cities &amp; Peak Hours (IST)</span>
+              </h4>
+              <p className="adm-text-subtle text-[11px]">City reach &amp; active hours of the day</p>
+            </div>
+
+            {cityRows.length === 0 ? (
+              <p className="adm-text-subtle text-xs">
+                City data builds automatically from live traffic &amp; GA4 sync.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {cityRows.slice(0, 4).map((c) => {
+                  const w = Math.max(8, Math.round((c.sessions / maxCitySessions) * 100));
+                  return (
+                    <div key={`${c.city}-${c.country}`} className="space-y-1">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="truncate font-semibold">
+                          {c.city}
+                          {c.country ? (
+                            <span className="adm-text-subtle font-normal"> · {c.country}</span>
+                          ) : null}
+                        </span>
+                        <span className="font-mono-num font-bold">{c.sessions}</span>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--eq-surface-muted)]">
+                        <div className="h-full rounded-full bg-amber-500" style={{ width: `${w}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* 24h Hourly Histogram */}
+          {hourlyBars.length > 0 && (
+            <div className="mt-4 border-t border-[var(--eq-border)] pt-3">
+              <div className="mb-1.5 flex items-center justify-between text-[10.5px]">
+                <span className="adm-text-subtle flex items-center gap-1 font-bold uppercase tracking-wider">
+                  <Activity className="h-3 w-3" aria-hidden="true" />
+                  <span>24h Activity (IST)</span>
+                </span>
+                <span className="adm-text-subtle font-mono">00h – 23h</span>
+              </div>
+              <div className="flex h-12 items-end gap-0.5 rounded-lg bg-[var(--eq-surface-muted)]/60 px-1.5 py-1.5">
+                {hourlyBars.map((h) => {
+                  const pct =
+                    h.sessions > 0
+                      ? Math.max(18, Math.round((h.sessions / maxHourlySessions) * 100))
+                      : 8;
+                  return (
+                    <div
+                      key={h.hour}
+                      title={`${h.label} IST: ${h.sessions} sessions`}
+                      className={cn(
+                        "flex-1 rounded-t-sm transition-all",
+                        h.sessions > 0 ? "bg-[var(--eq-accent)]" : "bg-[var(--eq-border)]"
+                      )}
+                      style={{ height: `${pct}%` }}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Row 4: Search Console Queries & Sitemap Index + AEO / GEO / Trends Readiness */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+        <section className="adm-card rounded-2xl border p-5 xl:col-span-6">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="flex items-center gap-1.5 text-sm font-bold">
+                <Search className="h-4 w-4 text-sky-600 dark:text-sky-400" aria-hidden="true" />
+                <span>Google Search Console: Top Queries &amp; Sitemap</span>
+              </h4>
+              <p className="adm-text-subtle text-[11px]">
+                Visual impressions vs clicks and Google rank position
+              </p>
+            </div>
+            {sitemapSummary.submitted > 0 && (
+              <span className="rounded-full border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-0.5 font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                Indexed {sitemapSummary.indexed}/{sitemapSummary.submitted} ({sitemapSummary.pct}%)
+              </span>
+            )}
+          </div>
+
+          {topSearchQueries.length === 0 ? (
+            <div className="adm-surface-muted adm-text-subtle rounded-xl border border-dashed p-5 text-center text-xs">
+              Sync Google Search Console (or upload Search Console CSV in <strong>GA4, GSC &amp; Trends</strong>) to graph live query impressions and clicks.
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {topSearchQueries.map((q) => {
+                const impW = Math.max(8, Math.round((q.impressions / maxQueryImpressions) * 100));
+                const clkW =
+                  q.impressions > 0 && q.clicks > 0
+                    ? Math.max(3, Math.round((q.clicks / maxQueryImpressions) * 100))
+                    : 0;
+                return (
+                  <div key={`${q.keyword}-${q.pagePath}`} className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="truncate font-semibold">{q.keyword}</span>
+                      <div className="flex shrink-0 items-center gap-2 font-mono text-[11px]">
+                        {q.position !== null && (
+                          <span className="adm-surface-muted rounded px-1.5 py-0.5 font-bold">
+                            #{q.position}
+                          </span>
+                        )}
+                        <span className="text-emerald-700 dark:text-emerald-300 font-bold">
+                          {q.clicks} clicks
+                        </span>
+                        <span className="adm-text-subtle">{q.impressions} impr</span>
+                      </div>
+                    </div>
+                    <div className="relative h-2 w-full overflow-hidden rounded-full bg-[var(--eq-surface-muted)]">
+                      <div
+                        className="h-full rounded-full bg-sky-500/45"
+                        style={{ width: `${impW}%` }}
+                      />
+                      {clkW > 0 && (
+                        <div
+                          className="absolute inset-y-0 left-0 rounded-full bg-emerald-500"
+                          style={{ width: `${clkW}%` }}
+                        />
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        <section className="adm-card rounded-2xl border p-5 xl:col-span-6">
+          <div className="mb-3">
+            <h4 className="flex items-center gap-1.5 text-sm font-bold">
+              <Bot className="h-4 w-4 text-violet-600 dark:text-violet-400" aria-hidden="true" />
+              <span>AEO, GEO AI Bots &amp; Trends Readiness</span>
+            </h4>
+            <p className="adm-text-subtle text-[11px]">
+              Answer Engine FAQs, AI crawler access, and trending keyword capture
+            </p>
+          </div>
+
+          <div className="space-y-3.5">
+            {/* AI Bots Gauge */}
+            <div className="adm-surface-muted rounded-xl border p-3">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="flex items-center gap-1.5 font-bold">
+                  <Bot className="h-3.5 w-3.5 text-violet-500" aria-hidden="true" />
+                  <span>GEO AI Crawlers Allowed (GPTBot, Claude, Perplexity)</span>
+                </span>
+                <span className="font-mono-num font-bold text-emerald-700 dark:text-emerald-300">
+                  {aeoGeoStats.allowedBots}/{aeoGeoStats.totalBots} ({botAccessPct}%)
+                </span>
+              </div>
+              <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-[var(--eq-border)]">
+                <div
+                  className="h-full rounded-full bg-violet-500 transition-all"
+                  style={{ width: `${Math.max(4, botAccessPct)}%` }}
+                />
+              </div>
+            </div>
+
+            {/* AEO FAQs Bar */}
+            <div className="adm-surface-muted rounded-xl border p-3">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="flex items-center gap-1.5 font-bold">
+                  <HelpCircle className="h-3.5 w-3.5 text-sky-500" aria-hidden="true" />
+                  <span>AEO Schema FAQs Live on Website</span>
+                </span>
+                <span className="font-mono-num font-bold">{totalFaqs} FAQs</span>
+              </div>
+              <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
+                <div className="rounded-lg border border-[var(--eq-border)] bg-[var(--eq-surface)] px-2.5 py-1.5 text-center">
+                  <span className="adm-text-subtle block text-[10px]">Home</span>
+                  <strong className="font-mono-num">{aeoGeoStats.homeFaqs}</strong>
+                </div>
+                <div className="rounded-lg border border-[var(--eq-border)] bg-[var(--eq-surface)] px-2.5 py-1.5 text-center">
+                  <span className="adm-text-subtle block text-[10px]">Training</span>
+                  <strong className="font-mono-num">{aeoGeoStats.trainingFaqs}</strong>
+                </div>
+                <div className="rounded-lg border border-[var(--eq-border)] bg-[var(--eq-surface)] px-2.5 py-1.5 text-center">
+                  <span className="adm-text-subtle block text-[10px]">Canvas</span>
+                  <strong className="font-mono-num">{aeoGeoStats.canvasFaqs}</strong>
+                </div>
+              </div>
+            </div>
+
+            {/* Google Trends Capture Gauge */}
+            <div className="adm-surface-muted rounded-xl border p-3">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="flex items-center gap-1.5 font-bold">
+                  <Flame className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+                  <span>Trending Market Capture</span>
+                </span>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono-num text-[11px] font-bold">
+                    {aeoGeoStats.targetedTrends}/{totalTrends} targeted ·{" "}
+                    <span className="text-amber-600 dark:text-amber-400">
+                      {aeoGeoStats.newTrends} new
+                    </span>
+                  </span>
+                  {onOpenTrends ? (
+                    <button
+                      type="button"
+                      onClick={onOpenTrends}
+                      className="cursor-pointer rounded-md bg-[var(--eq-accent-soft)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--eq-accent)] hover:opacity-85"
+                    >
+                      Explore
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+              <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-amber-500/25">
+                <div
+                  className="h-full rounded-full bg-emerald-500 transition-all"
+                  style={{ width: `${Math.max(4, trendCoveragePct)}%` }}
+                />
+              </div>
+            </div>
+          </div>
         </section>
       </div>
     </div>

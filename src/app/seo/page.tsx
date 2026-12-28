@@ -56,6 +56,7 @@ type TrendsViewFilter = "all" | "new" | "targeted";
 type FaqKey = "home" | "training" | "canvas";
 
 const PUBLIC_SITE_ORIGIN = "https://www.equation14.com";
+const AUTO_REFRESH_INTERVAL_MS = 20 * 60 * 1000;
 const SEO_PENDING_DRAFT_KEY = "eq14_seo_pending_draft_v1";
 const SEO_ACTIVE_TAB_KEY = "eq14_seo_active_tab_v1";
 const SEO_SELECTED_PATH_KEY = "eq14_seo_selected_path_v1";
@@ -486,10 +487,20 @@ export default function SeoAeoGeoPage() {
     fetchedAt: string;
     suggestions: MarketTrendSuggestion[];
   } | null>(null);
+  const [autoRefreshEnabled, setAutoRefreshEnabled] = useState(true);
+  const [nextRefreshAtMs, setNextRefreshAtMs] = useState<number>(0);
+  const [lastLiveSyncAt, setLastLiveSyncAt] = useState<string>("");
+  const [isLiveSyncing, setIsLiveSyncing] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const draftRef = useRef<SeoConfig>(draft);
   const seoConfigRef = useRef<SeoConfig>(seoConfig);
+  const seoInsightsRef = useRef(seoInsights);
+  const liveSyncInFlightRef = useRef(false);
+  const nextRefreshAtRef = useRef<number>(0);
+  const ga4StateRef = useRef({ propertyId: "", token: "", days: 28 });
+  const gscStateRef = useRef({ siteUrl: "", token: "", days: 28 });
+  const trendCountryRef = useRef<"in" | "us" | "gb" | "ae" | "sg">("in");
   const saveQueueRef = useRef<Promise<boolean>>(Promise.resolve(true));
   const autoSaveTimerRef = useRef<number | null>(null);
   const hasHydratedWorkspaceRef = useRef(false);
@@ -507,7 +518,124 @@ export default function SeoAeoGeoPage() {
 
   useEffect(() => {
     seoConfigRef.current = seoConfig;
-  }, [seoConfig]);
+    seoInsightsRef.current = seoInsights;
+  }, [seoConfig, seoInsights]);
+
+  useEffect(() => {
+    ga4StateRef.current = { propertyId: ga4PropertyId, token: ga4Token, days: ga4Days };
+    gscStateRef.current = { siteUrl: gscSiteUrl, token: gscToken, days: gscDays };
+    trendCountryRef.current = trendCountry;
+  }, [ga4PropertyId, ga4Token, ga4Days, gscSiteUrl, gscToken, gscDays, trendCountry]);
+
+  const runLiveAutoSync = useCallback(
+    async (manual = false) => {
+      if (liveSyncInFlightRef.current) return;
+      liveSyncInFlightRef.current = true;
+      setIsLiveSyncing(true);
+      try {
+        if (!isDirtyRef.current) {
+          await adminActions.refresh(true);
+        }
+
+        const activeGa4Id = (
+          ga4StateRef.current.propertyId ||
+          seoInsightsRef.current?.integrationHealth?.ga4PropertyId ||
+          draftRef.current.ga4Config?.propertyId ||
+          ""
+        ).trim();
+        const ga4IsActive = Boolean(
+          draftRef.current.ga4Config?.connected || seoInsightsRef.current?.ga4Insights
+        );
+        if (canWrite && ga4IsActive && /^\d{5,20}$/.test(activeGa4Id)) {
+          await adminActions.syncGa4Api(
+            activeGa4Id,
+            draftRef.current.ga4Config?.measurementId || "G-3V20G0TXMF",
+            ga4StateRef.current.token,
+            ga4StateRef.current.days
+          );
+        }
+
+        const activeGscUrl = (
+          gscStateRef.current.siteUrl ||
+          seoInsightsRef.current?.integrationHealth?.gscSiteUrl ||
+          draftRef.current.gscConfig?.siteUrl ||
+          ""
+        ).trim();
+        const gscIsActive = Boolean(
+          draftRef.current.gscConfig?.connected || seoInsightsRef.current?.gscInsights
+        );
+        if (
+          canWrite &&
+          gscIsActive &&
+          (/^https?:\/\//i.test(activeGscUrl) || /^sc-domain:/i.test(activeGscUrl))
+        ) {
+          await adminActions.syncGscApi(
+            activeGscUrl,
+            gscStateRef.current.token,
+            gscStateRef.current.days
+          );
+        }
+
+        const trendsRes = await adminActions.fetchMarketTrends(
+          DEFAULT_TREND_SEEDS,
+          trendCountryRef.current
+        );
+        if (trendsRes.ok) {
+          setTrendsResult({
+            fetchedAt: trendsRes.fetchedAt || new Date().toISOString(),
+            suggestions: trendsRes.suggestions || [],
+          });
+        }
+
+        await adminActions.fetchSeoInsights();
+        const now = Date.now();
+        nextRefreshAtRef.current = now + AUTO_REFRESH_INTERVAL_MS;
+        setNextRefreshAtMs(nextRefreshAtRef.current);
+        setLastLiveSyncAt(new Date(now).toISOString());
+        if (manual) {
+          setStatusBanner({
+            tone: "success",
+            text: "Live SEO graphs, visitor countries, and trending keywords refreshed.",
+          });
+        }
+      } finally {
+        setIsLiveSyncing(false);
+        liveSyncInFlightRef.current = false;
+      }
+    },
+    [canWrite]
+  );
+
+  useEffect(() => {
+    if (!autoRefreshEnabled) return;
+    const initDueTimer = window.setTimeout(() => {
+      if (nextRefreshAtRef.current <= 0) {
+        nextRefreshAtRef.current = Date.now() + AUTO_REFRESH_INTERVAL_MS;
+        setNextRefreshAtMs(nextRefreshAtRef.current);
+      }
+    }, 0);
+
+    const intervalId = window.setInterval(() => {
+      void runLiveAutoSync(false);
+    }, AUTO_REFRESH_INTERVAL_MS);
+
+    const handleVisibility = () => {
+      if (
+        document.visibilityState === "visible" &&
+        nextRefreshAtRef.current > 0 &&
+        Date.now() >= nextRefreshAtRef.current
+      ) {
+        void runLiveAutoSync(false);
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    return () => {
+      window.clearTimeout(initDueTimer);
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [autoRefreshEnabled, runLiveAutoSync]);
 
   const persistSeoSerialized = useCallback(
     (
@@ -640,6 +768,12 @@ export default function SeoAeoGeoPage() {
           fetchedAt: trendsRes.fetchedAt || new Date().toISOString(),
           suggestions: trendsRes.suggestions || [],
         });
+      }
+      if (active) {
+        const now = Date.now();
+        nextRefreshAtRef.current = now + AUTO_REFRESH_INTERVAL_MS;
+        setNextRefreshAtMs(nextRefreshAtRef.current);
+        setLastLiveSyncAt(new Date(now).toISOString());
       }
     }
     void loadWorkspace();
@@ -2257,7 +2391,33 @@ export default function SeoAeoGeoPage() {
               weak: allStats.weakCount,
               paused: allStats.pausedCount,
             }}
+            aeoGeoStats={{
+              homeFaqs: draft.aeo.faqs.home.items.length,
+              trainingFaqs: draft.aeo.faqs.training.items.length,
+              canvasFaqs: draft.aeo.faqs.canvas.items.length,
+              allowedBots: allStats.allowedBots,
+              totalBots: allStats.totalBots,
+              targetedTrends: Math.max(0, allStats.totalTrendCount - allStats.newTrendCount),
+              newTrends: allStats.newTrendCount,
+            }}
+            autoRefreshEnabled={autoRefreshEnabled}
+            nextRefreshAtMs={nextRefreshAtMs}
+            lastLiveSyncAt={lastLiveSyncAt}
+            isLiveSyncing={isLiveSyncing}
+            onToggleAutoRefresh={() =>
+              setAutoRefreshEnabled((prev) => {
+                const next = !prev;
+                if (next) {
+                  const due = Date.now() + AUTO_REFRESH_INTERVAL_MS;
+                  nextRefreshAtRef.current = due;
+                  setNextRefreshAtMs(due);
+                }
+                return next;
+              })
+            }
+            onRefreshNow={() => void runLiveAutoSync(true)}
             onSyncGa4={() => setActiveTab("rankings")}
+            onOpenTrends={() => setActiveTab("rankings")}
             onSelectPage={(path) => {
               setSelectedPath(path);
               setActiveTab("seo");
