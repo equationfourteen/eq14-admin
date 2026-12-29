@@ -209,6 +209,14 @@ export function useAdminAuth() {
       });
     },
     signOut: () => {
+      const activeToken = readToken();
+      if (activeToken) {
+        void fetch(`${getApiBaseUrl()}/api/v1/auth/logout`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${activeToken}` },
+          keepalive: true,
+        }).catch(() => {});
+      }
       clearSession();
     },
   };

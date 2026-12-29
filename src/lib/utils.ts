@@ -17,8 +17,22 @@ export function formatShortDate(iso: string): string {
 }
 
 export function downloadCsv(filename: string, headers: string[], rows: string[][]) {
+  const neutralizeFormula = (raw: string) => {
+    const str = String(raw ?? "");
+    if (!str) return "";
+    // Prefix dangerous spreadsheet formula starters (=, @, tab, CR) and +/- expressions
+    // while keeping plain signed numbers (-42.5) and E.164 phone numbers (+919876543210) intact.
+    if (/^[=@\t\r]/.test(str)) {
+      return `'${str}`;
+    }
+    const isPlainNumeric = /^[+-]?\d+$/.test(str) || /^[+-]?\d+\.\d+$/.test(str);
+    if (/^[+-]/.test(str) && !isPlainNumeric) {
+      return `'${str}`;
+    }
+    return str;
+  };
   const escapeCell = (value: string) => {
-    const safe = value.replace(/"/g, '""');
+    const safe = neutralizeFormula(value).replace(/"/g, '""');
     return `"${safe}"`;
   };
   const csv = [headers.map(escapeCell).join(","), ...rows.map((r) => r.map(escapeCell).join(","))].join("\n");
