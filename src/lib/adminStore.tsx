@@ -1322,6 +1322,77 @@ export const adminActions = {
     }
   },
 
+  async fetchDriveMediaLibrary(forceRefresh = false): Promise<{
+    ok: boolean;
+    connected?: boolean;
+    files?: Array<{
+      id: string;
+      name: string;
+      folderPath: string;
+      mimeType: string;
+      size: number;
+      modifiedTime: string;
+      webViewLink: string;
+      proxyUrl: string;
+    }>;
+    error?: string;
+  }> {
+    try {
+      const qs = forceRefresh ? "?fresh=1" : "";
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/media/library${qs}`, {
+        cache: "no-store",
+        headers: authHeaders(),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      return (await res.json()) as {
+        ok: boolean;
+        connected?: boolean;
+        files?: Array<{
+          id: string;
+          name: string;
+          folderPath: string;
+          mimeType: string;
+          size: number;
+          modifiedTime: string;
+          webViewLink: string;
+          proxyUrl: string;
+        }>;
+        error?: string;
+      };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async setProfileAvatarFromDrive(avatarUrl: string): Promise<{
+    ok: boolean;
+    avatarUrl?: string;
+    error?: string;
+  }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/profile/avatar`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ avatarUrl }),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json()) as { ok?: boolean; avatarUrl?: string; error?: string };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status}).` };
+      }
+      await adminActions.refresh();
+      return { ok: true, avatarUrl: json.avatarUrl || avatarUrl };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
   async fetchDriveStorage(): Promise<{
     ok: boolean;
     spreadsheetId?: string;

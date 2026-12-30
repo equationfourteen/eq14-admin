@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { DriveMediaPickerModal } from "@/components/media/DriveMediaPickerModal";
 import {
   ChevronDown,
   ChevronUp,
@@ -1003,6 +1004,13 @@ function ImageValueEditor({
   const [busy, setBusy] = useState(false);
   const [syncingCount, setSyncingCount] = useState(0);
   const [error, setError] = useState("");
+  const [drivePickerState, setDrivePickerState] = useState<
+    { mode: "single"; index: number } | { mode: "multiple" } | null
+  >(null);
+  const videoInputRef = useRef<HTMLInputElement>(null);
+  const replaceInputRef = useRef<HTMLInputElement>(null);
+  const replaceTargetIdxRef = useRef<number>(0);
+  const multiInputRef = useRef<HTMLInputElement>(null);
   const slides = normalizeImageSlides(value);
   const firstValue = slides[0]?.url ?? "";
   const isVideo = /\.(mp4|webm|mov|ogv)(?:$|\?)/i.test(firstValue) || /video/i.test(label);
@@ -1113,21 +1121,28 @@ function ImageValueEditor({
               className="h-16 w-24 rounded-lg border border-[var(--eq-border)] object-cover"
             />
           )}
-          <label
+          <button
+            type="button"
+            disabled={!canWrite || busy}
+            onClick={() => setDrivePickerState({ mode: "single", index: 0 })}
             className={`eq-btn-secondary inline-flex cursor-pointer items-center gap-2 px-3 py-2 text-xs ${
               !canWrite ? "pointer-events-none opacity-50" : ""
             }`}
           >
             {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
             Upload video
-            <input
-              type="file"
-              hidden
-              accept="video/mp4,video/webm,video/quicktime,video/ogg"
-              disabled={!canWrite || busy}
-              onChange={(event) => void handleUploadSingle(event.target.files?.[0], 0)}
-            />
-          </label>
+          </button>
+          <input
+            ref={videoInputRef}
+            type="file"
+            hidden
+            accept="video/mp4,video/webm,video/quicktime,video/ogg"
+            disabled={!canWrite || busy}
+            onChange={(event) => {
+              void handleUploadSingle(event.target.files?.[0], 0);
+              event.target.value = "";
+            }}
+          />
         </div>
         <input
           id={fieldId}
@@ -1138,6 +1153,17 @@ function ImageValueEditor({
           onChange={(event) => onChange(path, event.target.value)}
         />
         {error && <p className="text-xs text-red-500">{error}</p>}
+        <DriveMediaPickerModal
+          open={drivePickerState !== null}
+          title="Choose Video from Google Drive"
+          multiple={false}
+          mediaKind="video"
+          onClose={() => setDrivePickerState(null)}
+          onSelectExisting={(items) => {
+            if (items[0]) onChange(path, items[0].proxyUrl);
+          }}
+          onUploadFromComputer={() => videoInputRef.current?.click()}
+        />
       </div>
     );
   }
@@ -1177,7 +1203,13 @@ function ImageValueEditor({
                   </span>
                   {canWrite && (
                     <div className="flex items-center gap-1">
-                      <label
+                      <button
+                        type="button"
+                        disabled={!canWrite || busy}
+                        onClick={() => {
+                          replaceTargetIdxRef.current = index;
+                          setDrivePickerState({ mode: "single", index });
+                        }}
                         className={`eq-btn-secondary inline-flex cursor-pointer items-center gap-1 px-2 py-1 text-[10px] ${
                           busy ? "pointer-events-none opacity-50" : ""
                         }`}
@@ -1185,17 +1217,7 @@ function ImageValueEditor({
                       >
                         <Upload className="h-3 w-3" />
                         Replace
-                        <input
-                          type="file"
-                          hidden
-                          accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
-                          disabled={!canWrite || busy}
-                          onChange={(event) => {
-                            void handleUploadSingle(event.target.files?.[0], index);
-                            event.target.value = "";
-                          }}
-                        />
-                      </label>
+                      </button>
                       {slides.length > 1 && (
                         <>
                           <button
@@ -1304,21 +1326,38 @@ function ImageValueEditor({
 
       {canWrite && (
         <div className="flex flex-wrap items-center gap-2">
-          <label className="eq-btn-secondary inline-flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs">
+          <button
+            type="button"
+            disabled={!canWrite}
+            onClick={() => setDrivePickerState({ mode: "multiple" })}
+            className="eq-btn-secondary inline-flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs"
+          >
             <Upload className="h-3.5 w-3.5" />
             Upload photo(s)
-            <input
-              type="file"
-              hidden
-              multiple
-              accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
-              disabled={!canWrite}
-              onChange={(event) => {
-                handleUploadMultiple(event.target.files);
-                event.target.value = "";
-              }}
-            />
-          </label>
+          </button>
+          <input
+            ref={replaceInputRef}
+            type="file"
+            hidden
+            accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+            disabled={!canWrite || busy}
+            onChange={(event) => {
+              void handleUploadSingle(event.target.files?.[0], replaceTargetIdxRef.current);
+              event.target.value = "";
+            }}
+          />
+          <input
+            ref={multiInputRef}
+            type="file"
+            hidden
+            multiple
+            accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+            disabled={!canWrite}
+            onChange={(event) => {
+              handleUploadMultiple(event.target.files);
+              event.target.value = "";
+            }}
+          />
           <button
             type="button"
             className="eq-btn-secondary inline-flex items-center gap-1 px-3 py-1.5 text-xs"
@@ -1335,6 +1374,42 @@ function ImageValueEditor({
         Add 2+ photos to auto-slide every 2.6s; each image updates its name below automatically.
       </div>
       {error && <p className="text-xs text-red-500">{error}</p>}
+
+      <DriveMediaPickerModal
+        open={drivePickerState !== null}
+        title={
+          drivePickerState?.mode === "single"
+            ? "Choose Replacement Photo from Google Drive"
+            : "Choose Photo(s) from Google Drive"
+        }
+        multiple={drivePickerState?.mode === "multiple"}
+        mediaKind="image"
+        onClose={() => setDrivePickerState(null)}
+        onSelectExisting={(items) => {
+          if (!items.length || !drivePickerState) return;
+          if (drivePickerState.mode === "single") {
+            const next = [...slides];
+            next[drivePickerState.index] = {
+              ...next[drivePickerState.index],
+              url: items[0].proxyUrl,
+            };
+            commitSlides(next);
+            onNotice("Selected photo from Google Drive.");
+          } else {
+            const base = slides.filter((s) => s.url.trim());
+            const added = items.map((item) => ({ url: item.proxyUrl, title: "", tag: "" }));
+            commitSlides([...base, ...added]);
+            onNotice(`Added ${added.length} photo(s) from Google Drive.`);
+          }
+        }}
+        onUploadFromComputer={() => {
+          if (drivePickerState?.mode === "single") {
+            replaceInputRef.current?.click();
+          } else {
+            multiInputRef.current?.click();
+          }
+        }}
+      />
     </div>
   );
 }

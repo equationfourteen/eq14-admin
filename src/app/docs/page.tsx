@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { DriveMediaPickerModal, type DriveMediaItem } from "@/components/media/DriveMediaPickerModal";
 import {
   AlignCenter,
   AlignJustify,
@@ -542,6 +543,7 @@ export default function DocsManagementPage() {
   const [linkPopoverOpen, setLinkPopoverOpen] = useState(false);
   const [linkUrlInput, setLinkUrlInput] = useState("https://");
   const [linkTextInput, setLinkTextInput] = useState("");
+  const [drivePickerTarget, setDrivePickerTarget] = useState<"cover" | "body" | "gallery" | null>(null);
 
   const coverInputRef = useRef<HTMLInputElement>(null);
   const inlineImgInputRef = useRef<HTMLInputElement>(null);
@@ -1547,6 +1549,54 @@ export default function DocsManagementPage() {
     enqueueImageUploads(files, alsoAddToGallery ? "gallery" : "body", dropAnchor);
   };
 
+  const applyDriveItemsToTarget = (
+    items: DriveMediaItem[],
+    target: "cover" | "body" | "gallery"
+  ) => {
+    if (!items || items.length === 0) return;
+    setEditorBanner(null);
+    if (target === "cover") {
+      const pickedUrl = items[0].proxyUrl;
+      setDraft((prev) => ({
+        ...prev,
+        coverImageUrl: pickedUrl,
+        coverPosition: prev.coverPosition === "none" ? "top-banner" : prev.coverPosition,
+      }));
+      return;
+    }
+    if (target === "gallery") {
+      const added: DocsGalleryImage[] = items.map((item, idx) => ({
+        id: createGalleryEntryId(idx),
+        url: item.proxyUrl,
+        caption: "",
+        layout: "grid",
+      }));
+      setDraft((prev) => ({
+        ...prev,
+        coverImageUrl:
+          !prev.coverImageUrl && prev.coverPosition !== "none"
+            ? added[0].url
+            : prev.coverImageUrl,
+        galleryImages: [...prev.galleryImages, ...added],
+      }));
+      return;
+    }
+    const insertedHtml = items
+      .map((item, idx) =>
+        buildFigureHtml(
+          resolveMediaUrl(item.proxyUrl),
+          "",
+          "left",
+          42,
+          createGalleryEntryId(idx)
+        )
+      )
+      .join("");
+    if (insertedHtml) {
+      insertHtmlAtCursor(insertedHtml, null);
+    }
+  };
+
   const handleSubmit = async (overrideStatus?: DocsStatus) => {
     if (savingDoc) return;
     setEditorBanner(null);
@@ -1722,6 +1772,29 @@ export default function DocsManagementPage() {
             e.target.value = "";
           }}
           className="hidden"
+        />
+
+        <DriveMediaPickerModal
+          open={drivePickerTarget !== null}
+          title={
+            drivePickerTarget === "cover"
+              ? "Choose Preview Photo from Google Drive"
+              : drivePickerTarget === "gallery"
+                ? "Choose Gallery Photo(s) from Google Drive"
+                : "Insert Image(s) from Google Drive"
+          }
+          multiple={drivePickerTarget !== "cover"}
+          mediaKind="image"
+          onClose={() => setDrivePickerTarget(null)}
+          onSelectExisting={(items) => {
+            if (drivePickerTarget) applyDriveItemsToTarget(items, drivePickerTarget);
+          }}
+          onUploadFromComputer={() => {
+            const target = drivePickerTarget;
+            if (target === "cover") coverInputRef.current?.click();
+            else if (target === "gallery") galleryInputRef.current?.click();
+            else inlineImgInputRef.current?.click();
+          }}
         />
 
         {/* MS WORD TOP BAR + FORMATTING RIBBON */}
@@ -2271,7 +2344,7 @@ export default function DocsManagementPage() {
 
               <button
                 type="button"
-                onClick={() => inlineImgInputRef.current?.click()}
+                onClick={() => setDrivePickerTarget("body")}
                 className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md bg-sky-600/15 px-2.5 text-xs font-semibold text-sky-800 hover:bg-sky-600/25 dark:text-sky-300"
               >
                 <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -2571,7 +2644,7 @@ export default function DocsManagementPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => galleryInputRef.current?.click()}
+                  onClick={() => setDrivePickerTarget("gallery")}
                   className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-700 px-3 font-semibold text-white hover:bg-emerald-800"
                 >
                   <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -2632,7 +2705,7 @@ export default function DocsManagementPage() {
                             <div className="flex items-center justify-between gap-1 border-t border-slate-200 bg-white px-2.5 py-1.5 text-[11px] dark:border-slate-700 dark:bg-slate-800">
                               <button
                                 type="button"
-                                onClick={() => coverInputRef.current?.click()}
+                                onClick={() => setDrivePickerTarget("cover")}
                                 className="cursor-pointer font-semibold text-[#185abd] hover:underline"
                               >
                                 Change Photo
@@ -2656,7 +2729,7 @@ export default function DocsManagementPage() {
                         ) : (
                           <button
                             type="button"
-                            onClick={() => coverInputRef.current?.click()}
+                            onClick={() => setDrivePickerTarget("cover")}
                             className="flex h-32 w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-3 text-center transition-colors hover:border-[#185abd] hover:bg-sky-50/40 dark:border-slate-600 dark:bg-slate-900/50"
                           >
                             <Upload className="h-5 w-5 text-[#185abd]" aria-hidden="true" />
@@ -3326,7 +3399,7 @@ export default function DocsManagementPage() {
                     {!previewMode && canWrite && (
                       <button
                         type="button"
-                        onClick={() => galleryInputRef.current?.click()}
+                        onClick={() => setDrivePickerTarget("gallery")}
                         className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3 text-xs font-semibold text-slate-700 hover:border-[#185abd] hover:text-[#185abd]"
                       >
                         <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />

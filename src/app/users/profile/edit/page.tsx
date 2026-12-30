@@ -2,6 +2,7 @@
 
 import React, { useRef, useState } from "react";
 import Link from "next/link";
+import { DriveMediaPickerModal } from "@/components/media/DriveMediaPickerModal";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -57,6 +58,7 @@ function ProfileEditForm({
   const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl || "");
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [avatarMessage, setAvatarMessage] = useState("");
+  const [avatarDrivePickerOpen, setAvatarDrivePickerOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const togglePermission = (perm: PermissionKey) => {
@@ -197,7 +199,7 @@ function ProfileEditForm({
               <div className="mt-3 flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={() => fileInputRef.current?.click()}
+                  onClick={() => setAvatarDrivePickerOpen(true)}
                   disabled={avatarUploading}
                   className="adm-btn-primary inline-flex h-9 items-center gap-2 rounded-xl px-3 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-60"
                 >
@@ -227,6 +229,28 @@ function ProfileEditForm({
                 accept="image/jpeg,image/png,image/webp,image/avif"
                 onChange={(event) => void handleAvatarFile(event)}
                 className="hidden"
+              />
+              <DriveMediaPickerModal
+                open={avatarDrivePickerOpen}
+                title="Choose Profile Photo from Google Drive"
+                multiple={false}
+                mediaKind="image"
+                onClose={() => setAvatarDrivePickerOpen(false)}
+                onSelectExisting={async (items) => {
+                  const chosen = items[0];
+                  if (!chosen) return;
+                  setAvatarUploading(true);
+                  setAvatarMessage("");
+                  const res = await adminActions.setProfileAvatarFromDrive(chosen.proxyUrl);
+                  setAvatarUploading(false);
+                  if (!res.ok) {
+                    setAvatarMessage(res.error || "Could not set profile photo.");
+                    return;
+                  }
+                  setAvatarUrl(res.avatarUrl || chosen.proxyUrl);
+                  setAvatarMessage("Profile photo updated from Google Drive.");
+                }}
+                onUploadFromComputer={() => fileInputRef.current?.click()}
               />
             </div>
           </div>

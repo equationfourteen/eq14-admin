@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { DriveMediaPickerModal } from "@/components/media/DriveMediaPickerModal";
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -457,6 +458,8 @@ export default function SeoAeoGeoPage() {
 
   const [saving, setSaving] = useState(false);
   const [ogUploading, setOgUploading] = useState(false);
+  const [ogDrivePickerOpen, setOgDrivePickerOpen] = useState(false);
+  const ogInputRef = useRef<HTMLInputElement>(null);
   const [refreshingInsights, setRefreshingInsights] = useState(false);
   const [syncingAll, setSyncingAll] = useState(false);
   const [statusBanner, setStatusBanner] = useState<{
@@ -4144,17 +4147,40 @@ export default function SeoAeoGeoPage() {
                         }
                         className="adm-surface-muted h-10 min-w-0 flex-1 rounded-xl border px-3 font-mono text-xs"
                       />
-                      <label className="adm-surface-muted flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold whitespace-nowrap hover:border-[var(--eq-accent)]">
+                      <button
+                        type="button"
+                        disabled={!canWrite || ogUploading}
+                        onClick={() => setOgDrivePickerOpen(true)}
+                        className="adm-surface-muted flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold whitespace-nowrap hover:border-[var(--eq-accent)] disabled:opacity-50"
+                      >
                         {ogUploading ? "Uploading…" : "Upload"}
-                        <input
-                          type="file"
-                          hidden
-                          accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
-                          disabled={!canWrite || ogUploading}
-                          onChange={(e) => void handleOgUpload(e)}
-                        />
-                      </label>
+                      </button>
+                      <input
+                        ref={ogInputRef}
+                        type="file"
+                        hidden
+                        accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                        disabled={!canWrite || ogUploading}
+                        onChange={(e) => void handleOgUpload(e)}
+                      />
                     </div>
+                    <DriveMediaPickerModal
+                      open={ogDrivePickerOpen}
+                      title="Choose Social Share Image from Google Drive"
+                      multiple={false}
+                      mediaKind="image"
+                      onClose={() => setOgDrivePickerOpen(false)}
+                      onSelectExisting={(items) => {
+                        if (!items[0] || !selectedPage) return;
+                        const nextUrl = items[0].proxyUrl;
+                        updatePage(
+                          selectedPage.path,
+                          (page) => ({ ...page, ogImage: nextUrl }),
+                          `Selected social preview image from Google Drive for ${selectedPage.path}.`
+                        );
+                      }}
+                      onUploadFromComputer={() => ogInputRef.current?.click()}
+                    />
                     {selectedPage.ogImage && (
                       <img
                         src={resolveMediaUrl(selectedPage.ogImage)}
