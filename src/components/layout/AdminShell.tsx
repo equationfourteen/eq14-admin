@@ -33,6 +33,7 @@ import {
   Users,
   WandSparkles,
   X,
+  Mail,
 } from "lucide-react";
 import { adminActions, useAdminAuth, useAdminState } from "@/lib/adminStore";
 import { ROLE_POLICY_META, ROUTE_PERMISSIONS, userHasPermission } from "@/lib/permissions";
@@ -431,6 +432,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     { label: "Site Content CMS", href: "/content", icon: Globe, requiredPerm: "content:read", group: "Publishing" },
     { label: "SEO, AEO & GEO", href: "/seo", icon: SearchCheck, requiredPerm: "seo:read", group: "Publishing" },
     { label: "Access & IAM", href: "/users", icon: KeyRound, badge: state.adminUsers.length, requiredPerm: "iam:manage", group: "System" },
+    { label: "Email", href: "/email", icon: Mail, requiredPerm: "settings:write", group: "System" },
     { label: "Security & Settings", href: "/settings", icon: Shield, requiredPerm: "settings:read", group: "System" },
   ];
 

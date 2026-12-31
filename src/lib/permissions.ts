@@ -192,6 +192,7 @@ export const ROUTE_PERMISSIONS: Record<string, PermissionKey> = {
   "/content": "content:read",
   "/site-builder": "content:read",
   "/seo": "seo:read",
+  "/email": "settings:write",
   "/settings": "settings:read",
   "/users": "iam:manage",
 };

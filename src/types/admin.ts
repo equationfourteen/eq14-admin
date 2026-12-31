@@ -163,6 +163,107 @@ export interface AdminSettings {
   rateLimitSeconds: number;
   maintenanceBanner: boolean;
   maintenanceMessage: string;
+  emailConfig?: EmailConfig;
+}
+
+export interface EmailConfig {
+  mode: "smtp" | "oauth";
+  rateLimitSeconds?: number;
+  smtp?: SmtpConfig;
+  oauth?: OauthConfig;
+}
+
+export interface SmtpConfig {
+  host: string;
+  port: number;
+  secure: boolean; // use TLS/SSL
+  username: string;
+  password: string;
+  fromName?: string;
+  fromEmail?: string;
+  imapHost?: string;
+  imapPort?: number;
+}
+
+export interface OauthConfig {
+  clientId: string;
+  clientSecret: string;
+  redirectUri: string;
+  refreshToken: string;
+  provider: "zoho" | "google" | "other";
+  fromName?: string;
+  fromEmail?: string;
+}
+
+export type EmailQueueStatus = "queued" | "sending" | "sent" | "rejected" | "failed";
+
+export interface EmailQueueStats {
+  total: number;
+  sent: number;
+  queued: number;
+  rejected: number;
+  remaining: number;
+}
+
+export interface EmailQueueItem {
+  id: string;
+  recipientEmail: string;
+  recipientName: string;
+  company: string;
+  contextSummary: string;
+  subject: string;
+  body: string;
+  status: EmailQueueStatus;
+  approved: boolean;
+  sourceFile: string;
+  aiEngine: string;
+  error: string;
+  createdAt: string;
+  sentAt: string;
+  createdBy: string;
+}
+
+export interface AiDraftContactInput {
+  email: string;
+  name?: string;
+  company?: string;
+  role?: string;
+  industry?: string;
+  city?: string;
+  notes?: string;
+  extraFields?: Record<string, string>;
+}
+
+export interface EmailAttachmentInput {
+  filename: string;
+  contentBase64: string;
+  contentType: string;
+  size?: number;
+}
+
+export interface EmailTemplateRecord {
+  id: string;
+  name: string;
+  category: string;
+  subject: string;
+  htmlBody: string;
+  accentColor: string;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string;
+}
+
+export interface ImapInboxMessage {
+  id: string;
+  uid: string;
+  fromName: string;
+  fromEmail: string;
+  to: string;
+  subject: string;
+  body: string;
+  snippet: string;
+  receivedAt: string;
+  unread: boolean;
 }
 
 export interface SiteHeroContent {

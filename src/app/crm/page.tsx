@@ -25,6 +25,7 @@ import { adminActions, useAdminState, usePermission } from "@/lib/adminStore";
 import { ALL_PERMISSION_KEYS, ROLE_POLICY_META } from "@/lib/permissions";
 import { cn, downloadCsv, formatShortDate } from "@/lib/utils";
 import type { CrmCallStatus, CrmLeadRecord, CrmStatus, PermissionKey } from "@/types/admin";
+import { BulkEmailSender } from "@/components/bulk-email/BulkEmailSender";
 import { CrmCallQueue } from "@/components/crm/CrmCallQueue";
 import { CrmImportDrawer } from "@/components/crm/CrmImportDrawer";
 import { DetailDrawer } from "@/components/ui/DetailDrawer";
@@ -123,6 +124,7 @@ export default function CrmPage() {
   const canWrite = usePermission("crm:write");
   const canCallAction = usePermission("crm:read") || canWrite;
   const canManageIam = usePermission("iam:manage");
+  const canSendEmail = usePermission("settings:write");
   const isSuperAdmin = Boolean(
     currentUser?.isRoot || currentUser?.roleName === "super_admin" || canManageIam
   );
@@ -147,6 +149,7 @@ export default function CrmPage() {
   const [bulkAssigning, setBulkAssigning] = useState(false);
 
   const [importOpen, setImportOpen] = useState(false);
+  const [bulkEmailOpen, setBulkEmailOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newCompany, setNewCompany] = useState("");
@@ -951,6 +954,16 @@ export default function CrmPage() {
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Export CSV</span>
                 </button>
+                {canSendEmail && (
+                  <button
+                    type="button"
+                    onClick={() => setBulkEmailOpen(true)}
+                    className="adm-btn-primary inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold"
+                  >
+                    <Mail className="h-3.5 w-3.5 text-[var(--eq-gold)]" aria-hidden="true" />
+                    <span>Bulk Email</span>
+                  </button>
+                )}
               </>
             )}
           </div>
@@ -1039,6 +1052,16 @@ export default function CrmPage() {
             >
               <span>{bulkAssigning ? "Assigning..." : "Assign Selected"}</span>
             </button>
+            {canSendEmail && (
+              <button
+                type="button"
+                onClick={() => setBulkEmailOpen(true)}
+                className="adm-surface-muted inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold hover:border-[var(--eq-accent)]"
+              >
+                <Mail className="h-3.5 w-3.5 text-[var(--eq-accent)]" aria-hidden="true" />
+                <span>Email Selected</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setSelectedLeadIds([])}
@@ -2144,6 +2167,17 @@ export default function CrmPage() {
           });
         }}
       />
+
+      {canSendEmail && (
+        <BulkEmailSender
+          open={bulkEmailOpen}
+          onClose={() => setBulkEmailOpen(false)}
+          variant="modal"
+          leadIds={selectedLeadIds}
+          allLeads={crmLeads}
+          currentUserEmail={currentUser?.email || ""}
+        />
+      )}
     </div>
   );
 }

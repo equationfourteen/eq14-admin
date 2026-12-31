@@ -10,16 +10,23 @@ import {
 import type {
   AdminSettings,
   AdminUserRecord,
+  AiDraftContactInput,
   AuditEntry,
   CrmLeadRecord,
   CrmStatus,
   DailyActivityPoint,
   DocsItem,
+  EmailAttachmentInput,
+  EmailConfig,
+  EmailQueueItem,
+  EmailQueueStats,
+  EmailTemplateRecord,
   EventInquiryRecord,
   EventStatus,
   FacultyStatus,
   GeneralInquiryRecord,
   GeneralInquiryStatus,
+  ImapInboxMessage,
   InquiryStatus,
   MarketTrendSuggestion,
   PermissionKey,
@@ -1557,16 +1564,688 @@ export const adminActions = {
     }
   },
 
-  updateSettings(nextSettings: AdminSettings) {
+  async updateSettings(nextSettings: AdminSettings): Promise<{ ok: boolean; error?: string }> {
     const state = readState();
     writeState({
       ...state,
       settings: nextSettings,
     });
-    void syncMutation("/api/admin/settings", {
-      method: "PUT",
-      body: JSON.stringify(nextSettings),
-    });
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/settings`, {
+        method: "PUT",
+        headers: authHeaders(),
+        body: JSON.stringify(nextSettings),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      await adminActions.refresh(true);
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async testEmailConnection(config?: EmailConfig): Promise<{
+    ok: boolean;
+    mode?: string;
+    smtpHost?: string;
+    imapConnected?: boolean;
+    imapNotice?: string;
+    error?: string;
+  }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/emails/test`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify(config ? { config } : {}),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        mode?: string;
+        smtpHost?: string;
+        imapConnected?: boolean;
+        imapNotice?: string;
+        error?: string;
+      };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Verification failed (HTTP ${res.status})` };
+      }
+      return {
+        ok: true,
+        mode: json.mode,
+        smtpHost: json.smtpHost,
+        imapConnected: Boolean(json.imapConnected),
+        imapNotice: json.imapNotice,
+      };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async sendEmails(payload: {
+    mode: "single" | "bulk";
+    config?: EmailConfig;
+    recipientEmails: string[];
+    subject: string;
+    body: string;
+    leadIds?: string[];
+    sendRatePerMinute?: number;
+    attachments?: EmailAttachmentInput[];
+    recipientVariables?: Record<string, { name?: string; company?: string; role?: string }>;
+  }): Promise<{
+    ok: boolean;
+    queued?: boolean;
+    jobId?: string;
+    status?: "running" | "completed" | "failed";
+    totalCount?: number;
+    processedCount?: number;
+    sentCount?: number;
+    failedCount?: number;
+    error?: string;
+    details?: Array<{ email: string; success: boolean; error?: string }>;
+  }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/emails/send`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify(payload),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        queued?: boolean;
+        jobId?: string;
+        status?: "running" | "completed" | "failed";
+        totalCount?: number;
+        processedCount?: number;
+        sentCount?: number;
+        failedCount?: number;
+        error?: string;
+        details?: Array<{ email: string; success: boolean; error?: string }>;
+      };
+      if (!res.ok || !json.ok) {
+        return {
+          ok: false,
+          sentCount: json.sentCount,
+          failedCount: json.failedCount,
+          details: json.details,
+          error: json.error || `Failed (HTTP ${res.status})`,
+        };
+      }
+      return {
+        ok: true,
+        queued: Boolean(json.queued),
+        jobId: json.jobId,
+        status: json.status,
+        totalCount: json.totalCount,
+        processedCount: json.processedCount,
+        sentCount: json.sentCount,
+        failedCount: json.failedCount,
+        details: json.details,
+      };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async getEmailJobStatus(jobId: string): Promise<{
+    ok: boolean;
+    status?: "running" | "completed" | "failed";
+    totalCount?: number;
+    processedCount?: number;
+    sentCount?: number;
+    failedCount?: number;
+    details?: Array<{ email: string; success: boolean; error?: string }>;
+    error?: string;
+  }> {
+    try {
+      const res = await fetch(
+        `${getApiBaseUrl()}/api/admin/emails/jobs/${encodeURIComponent(jobId)}`,
+        {
+          cache: "no-store",
+          headers: authHeaders(),
+        }
+      );
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        status?: "running" | "completed" | "failed";
+        totalCount?: number;
+        processedCount?: number;
+        sentCount?: number;
+        failedCount?: number;
+        details?: Array<{ email: string; success: boolean; error?: string }>;
+        error?: string;
+      };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      return {
+        ok: true,
+        status: json.status,
+        totalCount: json.totalCount,
+        processedCount: json.processedCount,
+        sentCount: json.sentCount,
+        failedCount: json.failedCount,
+        details: json.details,
+      };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async fetchEmailInbox(limit = 25): Promise<{
+    ok: boolean;
+    connected?: boolean;
+    imapHost?: string;
+    messages?: ImapInboxMessage[];
+    notice?: string;
+    error?: string;
+  }> {
+    try {
+      const res = await fetch(
+        `${getApiBaseUrl()}/api/admin/emails/inbox?limit=${encodeURIComponent(String(limit))}`,
+        {
+          cache: "no-store",
+          headers: authHeaders(),
+        }
+      );
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        connected?: boolean;
+        imapHost?: string;
+        messages?: ImapInboxMessage[];
+        notice?: string;
+        error?: string;
+      };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      return {
+        ok: true,
+        connected: Boolean(json.connected),
+        imapHost: json.imapHost,
+        messages: json.messages || [],
+        notice: json.notice,
+      };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async fetchEmailQueue(): Promise<{
+    ok: boolean;
+    stats?: EmailQueueStats;
+    items?: EmailQueueItem[];
+    workerRunning?: boolean;
+    error?: string;
+  }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/emails/queue`, {
+        cache: "no-store",
+        headers: authHeaders(),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        stats?: EmailQueueStats;
+        items?: EmailQueueItem[];
+        workerRunning?: boolean;
+        error?: string;
+      };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      return {
+        ok: true,
+        stats: json.stats,
+        items: json.items || [],
+        workerRunning: Boolean(json.workerRunning),
+      };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async generateAiEmailDrafts(payload: {
+    contacts: AiDraftContactInput[];
+    campaignGoal?: string;
+    tone?: "professional" | "concise" | "warm";
+    sourceFile?: string;
+    autoSend?: boolean;
+    config?: EmailConfig;
+    sendRatePerMinute?: number;
+    attachments?: EmailAttachmentInput[];
+  }): Promise<{
+    ok: boolean;
+    createdCount?: number;
+    autoSendStarted?: boolean;
+    warning?: string;
+    stats?: EmailQueueStats;
+    items?: EmailQueueItem[];
+    workerRunning?: boolean;
+    error?: string;
+  }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/emails/ai-draft`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify(payload),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        createdCount?: number;
+        autoSendStarted?: boolean;
+        warning?: string;
+        stats?: EmailQueueStats;
+        items?: EmailQueueItem[];
+        workerRunning?: boolean;
+        error?: string;
+      };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      return {
+        ok: true,
+        createdCount: json.createdCount,
+        autoSendStarted: Boolean(json.autoSendStarted),
+        warning: json.warning,
+        stats: json.stats,
+        items: json.items || [],
+        workerRunning: Boolean(json.workerRunning),
+      };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async updateEmailQueueItem(
+    id: string,
+    patch: { subject?: string; body?: string; action?: "reject" | "requeue" }
+  ): Promise<{
+    ok: boolean;
+    stats?: EmailQueueStats;
+    items?: EmailQueueItem[];
+    workerRunning?: boolean;
+    error?: string;
+  }> {
+    try {
+      const res = await fetch(
+        `${getApiBaseUrl()}/api/admin/emails/queue/${encodeURIComponent(id)}`,
+        {
+          method: "PATCH",
+          headers: authHeaders(),
+          body: JSON.stringify(patch),
+        }
+      );
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        stats?: EmailQueueStats;
+        items?: EmailQueueItem[];
+        workerRunning?: boolean;
+        error?: string;
+      };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      return {
+        ok: true,
+        stats: json.stats,
+        items: json.items || [],
+        workerRunning: Boolean(json.workerRunning),
+      };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async approveEmailQueue(payload?: {
+    ids?: string[];
+    config?: EmailConfig;
+    sendRatePerMinute?: number;
+    attachments?: EmailAttachmentInput[];
+  }): Promise<{
+    ok: boolean;
+    approvedCount?: number;
+    stats?: EmailQueueStats;
+    items?: EmailQueueItem[];
+    workerRunning?: boolean;
+    error?: string;
+  }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/emails/queue/approve`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify(payload || {}),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        approvedCount?: number;
+        stats?: EmailQueueStats;
+        items?: EmailQueueItem[];
+        workerRunning?: boolean;
+        error?: string;
+      };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      return {
+        ok: true,
+        approvedCount: json.approvedCount,
+        stats: json.stats,
+        items: json.items || [],
+        workerRunning: Boolean(json.workerRunning),
+      };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async rejectEmailQueue(ids?: string[]): Promise<{
+    ok: boolean;
+    rejectedCount?: number;
+    stats?: EmailQueueStats;
+    items?: EmailQueueItem[];
+    workerRunning?: boolean;
+    error?: string;
+  }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/emails/queue/reject`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify(ids ? { ids } : {}),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        rejectedCount?: number;
+        stats?: EmailQueueStats;
+        items?: EmailQueueItem[];
+        workerRunning?: boolean;
+        error?: string;
+      };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      return {
+        ok: true,
+        rejectedCount: json.rejectedCount,
+        stats: json.stats,
+        items: json.items || [],
+        workerRunning: Boolean(json.workerRunning),
+      };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async deleteEmailQueueItem(id: string): Promise<{
+    ok: boolean;
+    stats?: EmailQueueStats;
+    items?: EmailQueueItem[];
+    workerRunning?: boolean;
+    error?: string;
+  }> {
+    try {
+      const res = await fetch(
+        `${getApiBaseUrl()}/api/admin/emails/queue/${encodeURIComponent(id)}`,
+        {
+          method: "DELETE",
+          headers: authHeaders(),
+        }
+      );
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        stats?: EmailQueueStats;
+        items?: EmailQueueItem[];
+        workerRunning?: boolean;
+        error?: string;
+      };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      return {
+        ok: true,
+        stats: json.stats,
+        items: json.items || [],
+        workerRunning: Boolean(json.workerRunning),
+      };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async clearEmailQueueHistory(): Promise<{
+    ok: boolean;
+    stats?: EmailQueueStats;
+    items?: EmailQueueItem[];
+    workerRunning?: boolean;
+    error?: string;
+  }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/emails/queue`, {
+        method: "DELETE",
+        headers: authHeaders(),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        stats?: EmailQueueStats;
+        items?: EmailQueueItem[];
+        workerRunning?: boolean;
+        error?: string;
+      };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      return {
+        ok: true,
+        stats: json.stats,
+        items: json.items || [],
+        workerRunning: Boolean(json.workerRunning),
+      };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async queueTemplateEmails(payload: {
+    contacts: AiDraftContactInput[];
+    subject: string;
+    body: string;
+    templateName?: string;
+    sourceFile?: string;
+    autoSend?: boolean;
+    config?: EmailConfig;
+    sendRatePerMinute?: number;
+    attachments?: EmailAttachmentInput[];
+  }): Promise<{
+    ok: boolean;
+    createdCount?: number;
+    autoSendStarted?: boolean;
+    warning?: string;
+    stats?: EmailQueueStats;
+    items?: EmailQueueItem[];
+    workerRunning?: boolean;
+    error?: string;
+  }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/emails/template-queue`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify(payload),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        createdCount?: number;
+        autoSendStarted?: boolean;
+        warning?: string;
+        stats?: EmailQueueStats;
+        items?: EmailQueueItem[];
+        workerRunning?: boolean;
+        error?: string;
+      };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      return {
+        ok: true,
+        createdCount: json.createdCount,
+        autoSendStarted: Boolean(json.autoSendStarted),
+        warning: json.warning,
+        stats: json.stats,
+        items: json.items || [],
+        workerRunning: Boolean(json.workerRunning),
+      };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async fetchEmailTemplates(): Promise<{
+    ok: boolean;
+    templates?: EmailTemplateRecord[];
+    error?: string;
+  }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/emails/templates`, {
+        cache: "no-store",
+        headers: authHeaders(),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        templates?: EmailTemplateRecord[];
+        error?: string;
+      };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      return { ok: true, templates: json.templates || [] };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async saveEmailTemplate(payload: {
+    id?: string;
+    name: string;
+    category?: string;
+    subject: string;
+    htmlBody: string;
+    accentColor?: string;
+  }): Promise<{
+    ok: boolean;
+    template?: EmailTemplateRecord;
+    templates?: EmailTemplateRecord[];
+    error?: string;
+  }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/admin/emails/templates`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify(payload),
+      });
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        template?: EmailTemplateRecord;
+        templates?: EmailTemplateRecord[];
+        error?: string;
+      };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      return { ok: true, template: json.template, templates: json.templates || [] };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
+  },
+
+  async deleteEmailTemplate(id: string): Promise<{
+    ok: boolean;
+    templates?: EmailTemplateRecord[];
+    error?: string;
+  }> {
+    try {
+      const res = await fetch(
+        `${getApiBaseUrl()}/api/admin/emails/templates/${encodeURIComponent(id)}`,
+        {
+          method: "DELETE",
+          headers: authHeaders(),
+        }
+      );
+      if (res.status === 401) {
+        clearSession();
+        return { ok: false, error: "Session expired." };
+      }
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        templates?: EmailTemplateRecord[];
+        error?: string;
+      };
+      if (!res.ok || !json.ok) {
+        return { ok: false, error: json.error || `Failed (HTTP ${res.status})` };
+      }
+      return { ok: true, templates: json.templates || [] };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Network error." };
+    }
   },
 
   deleteVisitorSession(sessionId: string) {

@@ -2,11 +2,13 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import {
+  CheckCircle2,
   Cloud,
   Copy,
   Database,
   Download,
   ExternalLink,
+  Loader2,
   RefreshCw,
   ShieldCheck,
   Trash2,
@@ -14,7 +16,103 @@ import {
 } from "lucide-react";
 import { adminActions, getApiBaseUrl, useAdminState, usePermission } from "@/lib/adminStore";
 import { formatShortDate } from "@/lib/utils";
-import type { AdminSettings } from "@/types/admin";
+import type { AdminSettings, EmailConfig, OauthConfig, SmtpConfig } from "@/types/admin";
+
+const DEFAULT_SMTP_CONFIG: SmtpConfig = {
+  host: "smtp.zoho.com",
+  port: 465,
+  secure: true,
+  username: "",
+  password: "",
+  fromName: "EQ14",
+  fromEmail: "",
+  imapHost: "",
+  imapPort: 993,
+};
+
+const SMTP_PROVIDER_PRESETS: Array<{
+  id: string;
+  label: string;
+  host: string;
+  port: number;
+  secure: boolean;
+  imapHost: string;
+  imapPort: number;
+}> = [
+  { id: "zoho-com", label: "Zoho (.com)", host: "smtp.zoho.com", port: 465, secure: true, imapHost: "imap.zoho.com", imapPort: 993 },
+  { id: "zoho-in", label: "Zoho India (.in)", host: "smtp.zoho.in", port: 465, secure: true, imapHost: "imap.zoho.in", imapPort: 993 },
+  { id: "gmail", label: "Gmail / Workspace", host: "smtp.gmail.com", port: 587, secure: false, imapHost: "imap.gmail.com", imapPort: 993 },
+  { id: "outlook", label: "Outlook / M365", host: "smtp.office365.com", port: 587, secure: false, imapHost: "outlook.office365.com", imapPort: 993 },
+  { id: "hostinger", label: "Hostinger", host: "smtp.hostinger.com", port: 465, secure: true, imapHost: "imap.hostinger.com", imapPort: 993 },
+  { id: "brevo", label: "Brevo", host: "smtp-relay.brevo.com", port: 587, secure: false, imapHost: "", imapPort: 993 },
+  { id: "ses", label: "Amazon SES", host: "email-smtp.ap-south-1.amazonaws.com", port: 587, secure: false, imapHost: "", imapPort: 993 },
+];
+
+const DEFAULT_OAUTH_CONFIG: OauthConfig = {
+  provider: "zoho",
+  clientId: "",
+  clientSecret: "",
+  redirectUri: "",
+  refreshToken: "",
+  fromName: "EQ14",
+  fromEmail: "",
+};
+
+function sanitizeSmtpHostClient(rawInput: string): string {
+  let raw = String(rawInput || "").trim().toLowerCase();
+  if (!raw) return "";
+  if (raw.includes("://")) {
+    try {
+      const u = new URL(raw);
+      if (u.hostname) raw = u.hostname.toLowerCase();
+    } catch {
+      raw = raw.replace(/^[a-z0-9+.-]+:\/\//i, "");
+    }
+  }
+  raw = raw.split("/")[0].split("?")[0].split("#")[0].trim();
+  const colonIdx = raw.indexOf(":");
+  if (colonIdx > 0) raw = raw.slice(0, colonIdx);
+  if (raw.startsWith("www.")) raw = raw.slice(4);
+  switch (raw) {
+    case "gmail.com":
+    case "googlemail.com":
+    case "mail.google.com":
+      return "smtp.gmail.com";
+    case "zoho.com":
+    case "mail.zoho.com":
+      return "smtp.zoho.com";
+    case "zoho.in":
+    case "mail.zoho.in":
+      return "smtp.zoho.in";
+    case "outlook.com":
+    case "hotmail.com":
+    case "live.com":
+    case "office365.com":
+      return "smtp.office365.com";
+    default:
+      return raw;
+  }
+}
+
+function mergeEmailConfigState(
+  current: EmailConfig | undefined,
+  patch: Partial<EmailConfig>
+): EmailConfig {
+  return {
+    mode: patch.mode ?? current?.mode ?? "smtp",
+    rateLimitSeconds: patch.rateLimitSeconds ?? current?.rateLimitSeconds ?? 20,
+    smtp: {
+      ...DEFAULT_SMTP_CONFIG,
+      ...(current?.smtp || {}),
+      ...(patch.smtp || {}),
+    },
+    oauth: {
+      ...DEFAULT_OAUTH_CONFIG,
+      ...(current?.oauth || {}),
+      ...(patch.oauth || {}),
+    },
+  };
+}
 
 const SECURITY_CONTROLS = [
   { name: "Content-Security-Policy (CSP)", status: "Configured in netlify.toml" },
@@ -29,8 +127,15 @@ export default function SecuritySettingsPage() {
   const canWrite = usePermission("settings:write");
   const [formState, setFormState] = useState<AdminSettings>(state.settings);
   const [syncedSettings, setSyncedSettings] = useState<AdminSettings>(state.settings);
+  const [isDirty, setIsDirty] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
   const [savedMsg, setSavedMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+  const [smtpTestState, setSmtpTestState] = useState<{
+    testing: boolean;
+    ok?: boolean;
+    message?: string;
+  }>({ testing: false });
   const [driveSubfolder, setDriveSubfolder] = useState("MEDIA");
   const driveUploadRef = useRef<HTMLInputElement>(null);
   const [driveState, setDriveState] = useState<{
@@ -91,10 +196,17 @@ export default function SecuritySettingsPage() {
     };
   }, []);
 
-  if (state.settings !== syncedSettings) {
+  if (!isDirty && state.settings !== syncedSettings) {
     setSyncedSettings(state.settings);
     setFormState(state.settings);
   }
+
+  const updateForm = (updater: (prev: AdminSettings) => AdminSettings) => {
+    setIsDirty(true);
+    setSavedMsg("");
+    setErrorMsg("");
+    setFormState(updater);
+  };
 
   const refreshDrivePanel = async () => {
     setDriveState((prev) => ({ ...prev, loading: true, notice: "" }));
@@ -201,7 +313,7 @@ export default function SecuritySettingsPage() {
     }));
   };
 
-  const handleSave = (event: React.FormEvent) => {
+  const handleSave = async (event: React.FormEvent) => {
     event.preventDefault();
     setErrorMsg("");
     setSavedMsg("");
@@ -220,12 +332,68 @@ export default function SecuritySettingsPage() {
       }
     }
 
-    adminActions.updateSettings({
+    const cleanHost = sanitizeSmtpHostClient(formState.emailConfig?.smtp?.host || "");
+    const nextEmailConfig = formState.emailConfig
+      ? mergeEmailConfigState(formState.emailConfig, {
+          smtp: {
+            ...DEFAULT_SMTP_CONFIG,
+            ...(formState.emailConfig.smtp || {}),
+            host: cleanHost || formState.emailConfig.smtp?.host || "",
+          },
+        })
+      : undefined;
+
+    const nextPayload: AdminSettings = {
       ...formState,
+      ...(nextEmailConfig ? { emailConfig: nextEmailConfig } : {}),
       webhookEndpoint: endpoint,
       contactEmail: formState.contactEmail.trim(),
-    });
+    };
+    setSavingSettings(true);
+    const res = await adminActions.updateSettings(nextPayload);
+    setSavingSettings(false);
+    if (!res.ok) {
+      setErrorMsg(res.error || "Failed saving configuration.");
+      return;
+    }
+    setFormState(nextPayload);
+    setIsDirty(false);
+    setSyncedSettings(nextPayload);
     setSavedMsg("Settings saved to Google Sheets.");
+  };
+
+  const handleTestMailConnection = async () => {
+    setSmtpTestState({ testing: true, message: "Verifying mail server connection..." });
+    const cfg = mergeEmailConfigState(formState.emailConfig, {
+      ...(formState.emailConfig?.smtp
+        ? {
+            smtp: {
+              ...DEFAULT_SMTP_CONFIG,
+              ...formState.emailConfig.smtp,
+              host: sanitizeSmtpHostClient(formState.emailConfig.smtp.host || ""),
+            },
+          }
+        : {}),
+    });
+    const res = await adminActions.testEmailConnection(cfg);
+    if (!res.ok) {
+      setSmtpTestState({
+        testing: false,
+        ok: false,
+        message: res.error || "Connection check failed.",
+      });
+      return;
+    }
+    const imapSummary = res.imapConnected
+      ? " + IMAP Inbox synced"
+      : res.imapNotice
+        ? ` (IMAP: ${res.imapNotice})`
+        : "";
+    setSmtpTestState({
+      testing: false,
+      ok: true,
+      message: `${(res.mode || "smtp").toUpperCase()} verified (${res.smtpHost || "connected"})${imapSummary}.`,
+    });
   };
 
   const handleExportBackup = () => {
@@ -291,7 +459,10 @@ export default function SecuritySettingsPage() {
                   id="set-email"
                   type="email"
                   value={formState.contactEmail}
-                  onChange={(e) => setFormState({ ...formState, contactEmail: e.target.value })}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    updateForm((prev) => ({ ...prev, contactEmail: val }));
+                  }}
                   className="adm-surface-muted mt-1.5 h-11 w-full rounded-xl border px-3 text-sm"
                 />
               </div>
@@ -306,9 +477,10 @@ export default function SecuritySettingsPage() {
                   min={3}
                   max={120}
                   value={formState.rateLimitSeconds}
-                  onChange={(e) =>
-                    setFormState({ ...formState, rateLimitSeconds: Number(e.target.value) || 10 })
-                  }
+                  onChange={(e) => {
+                    const val = Number(e.target.value) || 10;
+                    updateForm((prev) => ({ ...prev, rateLimitSeconds: val }));
+                  }}
                   className="adm-surface-muted mt-1.5 h-11 w-full rounded-xl border px-3 text-sm"
                 />
               </div>
@@ -322,7 +494,10 @@ export default function SecuritySettingsPage() {
                 id="set-webhook"
                 type="url"
                 value={formState.webhookEndpoint}
-                onChange={(e) => setFormState({ ...formState, webhookEndpoint: e.target.value })}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  updateForm((prev) => ({ ...prev, webhookEndpoint: val }));
+                }}
                 placeholder="https://api.equation14.com/hooks/inquiries"
                 className="adm-surface-muted mt-1.5 h-11 w-full rounded-xl border px-3 text-sm"
               />
@@ -332,7 +507,10 @@ export default function SecuritySettingsPage() {
               <input
                 type="checkbox"
                 checked={formState.enableHoneypot}
-                onChange={(e) => setFormState({ ...formState, enableHoneypot: e.target.checked })}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  updateForm((prev) => ({ ...prev, enableHoneypot: checked }));
+                }}
                 className="h-4 w-4 rounded"
               />
               <span>Enforce invisible honeypot bot filter across inquiry forms</span>
@@ -343,9 +521,10 @@ export default function SecuritySettingsPage() {
                 <input
                   type="checkbox"
                   checked={formState.maintenanceBanner}
-                  onChange={(e) =>
-                    setFormState({ ...formState, maintenanceBanner: e.target.checked })
-                  }
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    updateForm((prev) => ({ ...prev, maintenanceBanner: checked }));
+                  }}
                   className="h-4 w-4 rounded"
                 />
                 <span>Show live announcement / maintenance banner on public frontend</span>
@@ -353,12 +532,507 @@ export default function SecuritySettingsPage() {
               <input
                 type="text"
                 value={formState.maintenanceMessage}
-                onChange={(e) =>
-                  setFormState({ ...formState, maintenanceMessage: e.target.value })
-                }
+                onChange={(e) => {
+                  const val = e.target.value;
+                  updateForm((prev) => ({ ...prev, maintenanceMessage: val }));
+                }}
                 placeholder="Announcement message shown across the top of eq14 frontend..."
                 className="adm-card h-10 w-full rounded-lg border px-3 text-sm"
               />
+            </div>
+
+            <div className="adm-surface-muted space-y-4 rounded-xl border p-4">
+              <div>
+                <h3 className="text-sm font-bold">Email Sending &amp; Built-in IMAP Configuration</h3>
+                <p className="adm-text-subtle text-xs">
+                  Works with any SMTP server — built-in IMAP Inbox sync runs automatically over port 993 TLS.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="email-mode" className="adm-text-subtle block text-xs font-semibold uppercase">
+                    Email Transport Mode
+                  </label>
+                  <select
+                    id="email-mode"
+                    value={formState.emailConfig?.mode || "smtp"}
+                    onChange={(e) => {
+                      const nextMode = e.target.value === "oauth" ? "oauth" : "smtp";
+                      updateForm((prev) => ({
+                        ...prev,
+                        emailConfig: mergeEmailConfigState(prev.emailConfig, { mode: nextMode }),
+                      }));
+                    }}
+                    className="adm-card mt-1.5 h-11 w-full rounded-xl border px-3 text-sm"
+                  >
+                    <option value="smtp">SMTP + Built-in IMAP</option>
+                    <option value="oauth">OAuth 2.0 (Zoho / Google)</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="email-rate" className="adm-text-subtle block text-xs font-semibold uppercase">
+                    Send Rate (Emails / Minute)
+                  </label>
+                  <input
+                    id="email-rate"
+                    type="number"
+                    min={1}
+                    max={60}
+                    value={formState.emailConfig?.rateLimitSeconds ?? 20}
+                    onChange={(e) => {
+                      const num = Math.max(1, Math.min(60, Number(e.target.value) || 20));
+                      updateForm((prev) => ({
+                        ...prev,
+                        emailConfig: mergeEmailConfigState(prev.emailConfig, {
+                          rateLimitSeconds: num,
+                        }),
+                      }));
+                    }}
+                    className="adm-card mt-1.5 h-11 w-full rounded-xl border px-3 text-sm"
+                  />
+                </div>
+              </div>
+
+              {(formState.emailConfig?.mode || "smtp") === "smtp" ? (
+                <div className="space-y-3 rounded-xl border border-[var(--eq-border)] p-3">
+                  {/* Universal Provider Quick Presets */}
+                  <div className="space-y-1.5">
+                    <span className="adm-text-subtle block text-[11px] font-semibold uppercase">
+                      Quick Presets (Or enter any SMTP server below — IMAP auto-configured)
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {SMTP_PROVIDER_PRESETS.map((preset) => {
+                        const isActive =
+                          (formState.emailConfig?.smtp?.host || "").trim().toLowerCase() ===
+                          preset.host;
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            onClick={() =>
+                              updateForm((prev) => ({
+                                ...prev,
+                                emailConfig: mergeEmailConfigState(prev.emailConfig, {
+                                  mode: "smtp",
+                                  smtp: {
+                                    ...DEFAULT_SMTP_CONFIG,
+                                    ...(prev.emailConfig?.smtp || {}),
+                                    host: preset.host,
+                                    port: preset.port,
+                                    secure: preset.secure,
+                                    imapHost: preset.imapHost,
+                                    imapPort: preset.imapPort,
+                                  },
+                                }),
+                              }))
+                            }
+                            className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                              isActive
+                                ? "adm-pill-active"
+                                : "adm-card hover:border-[var(--eq-accent)]"
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="smtp-host" className="adm-text-subtle block text-xs font-semibold uppercase">
+                        SMTP Host (Any Provider)
+                      </label>
+                      <input
+                        id="smtp-host"
+                        type="text"
+                        value={formState.emailConfig?.smtp?.host || ""}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateForm((prev) => ({
+                            ...prev,
+                            emailConfig: mergeEmailConfigState(prev.emailConfig, {
+                              smtp: {
+                                ...DEFAULT_SMTP_CONFIG,
+                                ...(prev.emailConfig?.smtp || {}),
+                                host: val,
+                                imapHost: "",
+                              },
+                            }),
+                          }));
+                        }}
+                        onBlur={(e) => {
+                          const cleaned = sanitizeSmtpHostClient(e.target.value);
+                          if (!cleaned || cleaned === e.target.value) return;
+                          updateForm((prev) => ({
+                            ...prev,
+                            emailConfig: mergeEmailConfigState(prev.emailConfig, {
+                              smtp: {
+                                ...DEFAULT_SMTP_CONFIG,
+                                ...(prev.emailConfig?.smtp || {}),
+                                host: cleaned,
+                                imapHost: "",
+                              },
+                            }),
+                          }));
+                        }}
+                        placeholder="smtp.yourdomain.com / smtp.gmail.com"
+                        className="adm-card mt-1.5 h-10 w-full rounded-xl border px-3 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="smtp-port" className="adm-text-subtle block text-xs font-semibold uppercase">
+                        Port
+                      </label>
+                      <input
+                        id="smtp-port"
+                        type="number"
+                        min={1}
+                        max={65535}
+                        value={formState.emailConfig?.smtp?.port ?? 465}
+                        onChange={(e) => {
+                          const nextPort = Math.max(1, Math.min(65535, Number(e.target.value) || 465));
+                          updateForm((prev) => {
+                            const currSecure = prev.emailConfig?.smtp?.secure ?? true;
+                            const autoSecure =
+                              nextPort === 465
+                                ? true
+                                : nextPort === 587 || nextPort === 25 || nextPort === 2525
+                                  ? false
+                                  : currSecure;
+                            return {
+                              ...prev,
+                              emailConfig: mergeEmailConfigState(prev.emailConfig, {
+                                smtp: {
+                                  ...DEFAULT_SMTP_CONFIG,
+                                  ...(prev.emailConfig?.smtp || {}),
+                                  port: nextPort,
+                                  secure: autoSecure,
+                                },
+                              }),
+                            };
+                          });
+                        }}
+                        className="adm-card mt-1.5 h-10 w-full rounded-xl border px-3 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="smtp-secure" className="adm-text-subtle block text-xs font-semibold uppercase">
+                        Encryption
+                      </label>
+                      <select
+                        id="smtp-secure"
+                        value={String(formState.emailConfig?.smtp?.secure ?? true)}
+                        onChange={(e) => {
+                          const nextSecure = e.target.value === "true";
+                          updateForm((prev) => ({
+                            ...prev,
+                            emailConfig: mergeEmailConfigState(prev.emailConfig, {
+                              smtp: {
+                                ...DEFAULT_SMTP_CONFIG,
+                                ...(prev.emailConfig?.smtp || {}),
+                                secure: nextSecure,
+                                port: nextSecure ? 465 : 587,
+                              },
+                            }),
+                          }));
+                        }}
+                        className="adm-card mt-1.5 h-10 w-full rounded-xl border px-3 text-sm"
+                      >
+                        <option value="true">SSL / TLS (Port 465)</option>
+                        <option value="false">STARTTLS (Port 587)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="smtp-username" className="adm-text-subtle block text-xs font-semibold uppercase">
+                        SMTP Username
+                      </label>
+                      <input
+                        id="smtp-username"
+                        type="text"
+                        value={formState.emailConfig?.smtp?.username || ""}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateForm((prev) => ({
+                            ...prev,
+                            emailConfig: mergeEmailConfigState(prev.emailConfig, {
+                              smtp: {
+                                ...DEFAULT_SMTP_CONFIG,
+                                ...(prev.emailConfig?.smtp || {}),
+                                username: val,
+                              },
+                            }),
+                          }));
+                        }}
+                        placeholder="user@domain.com or SMTP key"
+                        className="adm-card mt-1.5 h-10 w-full rounded-xl border px-3 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="smtp-password" className="adm-text-subtle block text-xs font-semibold uppercase">
+                        SMTP Password / App Password
+                      </label>
+                      <input
+                        id="smtp-password"
+                        type="password"
+                        value={formState.emailConfig?.smtp?.password || ""}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateForm((prev) => ({
+                            ...prev,
+                            emailConfig: mergeEmailConfigState(prev.emailConfig, {
+                              smtp: {
+                                ...DEFAULT_SMTP_CONFIG,
+                                ...(prev.emailConfig?.smtp || {}),
+                                password: val,
+                              },
+                            }),
+                          }));
+                        }}
+                        placeholder="SMTP password or app password"
+                        className="adm-card mt-1.5 h-10 w-full rounded-xl border px-3 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="smtp-from-name" className="adm-text-subtle block text-xs font-semibold uppercase">
+                        From Name
+                      </label>
+                      <input
+                        id="smtp-from-name"
+                        type="text"
+                        value={formState.emailConfig?.smtp?.fromName || ""}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateForm((prev) => ({
+                            ...prev,
+                            emailConfig: mergeEmailConfigState(prev.emailConfig, {
+                              smtp: {
+                                ...DEFAULT_SMTP_CONFIG,
+                                ...(prev.emailConfig?.smtp || {}),
+                                fromName: val,
+                              },
+                            }),
+                          }));
+                        }}
+                        placeholder="EQ14"
+                        className="adm-card mt-1.5 h-10 w-full rounded-xl border px-3 text-sm"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label htmlFor="smtp-from-email" className="adm-text-subtle block text-xs font-semibold uppercase">
+                        From Email (Optional if same as username)
+                      </label>
+                      <input
+                        id="smtp-from-email"
+                        type="email"
+                        value={formState.emailConfig?.smtp?.fromEmail || ""}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateForm((prev) => ({
+                            ...prev,
+                            emailConfig: mergeEmailConfigState(prev.emailConfig, {
+                              smtp: {
+                                ...DEFAULT_SMTP_CONFIG,
+                                ...(prev.emailConfig?.smtp || {}),
+                                fromEmail: val,
+                              },
+                            }),
+                          }));
+                        }}
+                        placeholder="connect@equation14.com"
+                        className="adm-card mt-1.5 h-10 w-full rounded-xl border px-3 text-sm"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 rounded-xl border border-[var(--eq-border)] p-3 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="oauth-provider" className="adm-text-subtle block text-xs font-semibold uppercase">
+                      OAuth Provider
+                    </label>
+                    <select
+                      id="oauth-provider"
+                      value={formState.emailConfig?.oauth?.provider || "zoho"}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        const provider =
+                          val === "google" || val === "other" ? val : "zoho";
+                        updateForm((prev) => ({
+                          ...prev,
+                          emailConfig: mergeEmailConfigState(prev.emailConfig, {
+                            oauth: {
+                              ...DEFAULT_OAUTH_CONFIG,
+                              ...(prev.emailConfig?.oauth || {}),
+                              provider,
+                            },
+                          }),
+                        }));
+                      }}
+                      className="adm-card mt-1.5 h-10 w-full rounded-xl border px-3 text-sm"
+                    >
+                      <option value="zoho">Zoho Mail</option>
+                      <option value="google">Google Workspace / Gmail</option>
+                      <option value="other">Other</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="oauth-from-email" className="adm-text-subtle block text-xs font-semibold uppercase">
+                      Sender Account Email
+                    </label>
+                    <input
+                      id="oauth-from-email"
+                      type="email"
+                      value={formState.emailConfig?.oauth?.fromEmail || ""}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        updateForm((prev) => ({
+                          ...prev,
+                          emailConfig: mergeEmailConfigState(prev.emailConfig, {
+                            oauth: {
+                              ...DEFAULT_OAUTH_CONFIG,
+                              ...(prev.emailConfig?.oauth || {}),
+                              fromEmail: val,
+                            },
+                          }),
+                        }));
+                      }}
+                      placeholder="connect@equation14.com"
+                      className="adm-card mt-1.5 h-10 w-full rounded-xl border px-3 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="oauth-client-id" className="adm-text-subtle block text-xs font-semibold uppercase">
+                      Client ID
+                    </label>
+                    <input
+                      id="oauth-client-id"
+                      type="text"
+                      value={formState.emailConfig?.oauth?.clientId || ""}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        updateForm((prev) => ({
+                          ...prev,
+                          emailConfig: mergeEmailConfigState(prev.emailConfig, {
+                            oauth: {
+                              ...DEFAULT_OAUTH_CONFIG,
+                              ...(prev.emailConfig?.oauth || {}),
+                              clientId: val,
+                            },
+                          }),
+                        }));
+                      }}
+                      placeholder="OAuth client ID"
+                      className="adm-card mt-1.5 h-10 w-full rounded-xl border px-3 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="oauth-client-secret" className="adm-text-subtle block text-xs font-semibold uppercase">
+                      Client Secret
+                    </label>
+                    <input
+                      id="oauth-client-secret"
+                      type="password"
+                      value={formState.emailConfig?.oauth?.clientSecret || ""}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        updateForm((prev) => ({
+                          ...prev,
+                          emailConfig: mergeEmailConfigState(prev.emailConfig, {
+                            oauth: {
+                              ...DEFAULT_OAUTH_CONFIG,
+                              ...(prev.emailConfig?.oauth || {}),
+                              clientSecret: val,
+                            },
+                          }),
+                        }));
+                      }}
+                      placeholder="OAuth client secret"
+                      className="adm-card mt-1.5 h-10 w-full rounded-xl border px-3 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="oauth-redirect-uri" className="adm-text-subtle block text-xs font-semibold uppercase">
+                      Redirect URI
+                    </label>
+                    <input
+                      id="oauth-redirect-uri"
+                      type="url"
+                      value={formState.emailConfig?.oauth?.redirectUri || ""}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        updateForm((prev) => ({
+                          ...prev,
+                          emailConfig: mergeEmailConfigState(prev.emailConfig, {
+                            oauth: {
+                              ...DEFAULT_OAUTH_CONFIG,
+                              ...(prev.emailConfig?.oauth || {}),
+                              redirectUri: val,
+                            },
+                          }),
+                        }));
+                      }}
+                      placeholder="https://equation14.com/api/auth/callback"
+                      className="adm-card mt-1.5 h-10 w-full rounded-xl border px-3 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="oauth-refresh-token" className="adm-text-subtle block text-xs font-semibold uppercase">
+                      Refresh Token
+                    </label>
+                    <input
+                      id="oauth-refresh-token"
+                      type="password"
+                      value={formState.emailConfig?.oauth?.refreshToken || ""}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        updateForm((prev) => ({
+                          ...prev,
+                          emailConfig: mergeEmailConfigState(prev.emailConfig, {
+                            oauth: {
+                              ...DEFAULT_OAUTH_CONFIG,
+                              ...(prev.emailConfig?.oauth || {}),
+                              refreshToken: val,
+                            },
+                          }),
+                        }));
+                      }}
+                      placeholder="OAuth refresh token"
+                      className="adm-card mt-1.5 h-10 w-full rounded-xl border px-3 text-sm"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <button
+                  type="button"
+                  disabled={smtpTestState.testing}
+                  onClick={() => void handleTestMailConnection()}
+                  className="adm-card inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold hover:border-[var(--eq-accent)] disabled:opacity-50"
+                >
+                  {smtpTestState.testing ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <CheckCircle2 className="h-3.5 w-3.5 text-[var(--eq-accent)]" aria-hidden="true" />
+                  )}
+                  <span>{smtpTestState.testing ? "Testing..." : "Test Mail Connection"}</span>
+                </button>
+                {smtpTestState.message && (
+                  <span
+                    className={`text-xs font-medium ${
+                      smtpTestState.ok === true
+                        ? "text-emerald-600"
+                        : smtpTestState.ok === false
+                          ? "text-rose-600"
+                          : "adm-text-subtle"
+                    }`}
+                  >
+                    {smtpTestState.message}
+                  </span>
+                )}
+              </div>
             </div>
 
             {errorMsg && (
@@ -382,9 +1056,10 @@ export default function SecuritySettingsPage() {
           {canWrite && (
             <button
               type="submit"
-              className="adm-btn-primary inline-flex h-10 cursor-pointer items-center justify-center rounded-xl px-5 text-xs font-semibold"
+              disabled={savingSettings}
+              className="adm-btn-primary inline-flex h-10 cursor-pointer items-center justify-center rounded-xl px-5 text-xs font-semibold disabled:opacity-60"
             >
-              Save Configuration
+              {savingSettings ? "Saving..." : isDirty ? "Save Configuration *" : "Save Configuration"}
             </button>
           )}
 
