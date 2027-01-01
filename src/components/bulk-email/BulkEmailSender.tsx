@@ -2016,11 +2016,11 @@ export function BulkEmailSender({
                 <textarea
                   ref={bodyInputRef}
                   id="email-body"
-                  rows={12}
+                  rows={8}
                   value={body}
                   onChange={(e) => setBody(e.target.value)}
                   placeholder="Write plain text or rich HTML email... Or switch to HTML Designer above to build a styled card layout."
-                  className="w-full resize-y bg-transparent px-5 py-4 font-mono text-[13px] leading-relaxed outline-none"
+                  className="min-h-[168px] w-full resize-y bg-transparent px-4 py-3 font-mono text-[13px] leading-relaxed outline-none"
                 />
               </>
             )}
@@ -2189,7 +2189,7 @@ export function BulkEmailSender({
                     title="Email preview"
                     sandbox=""
                     srcDoc={previewDoc}
-                    className="h-80 w-full bg-white"
+                    className="h-64 w-full bg-white sm:h-72"
                   />
                 </div>
               </div>

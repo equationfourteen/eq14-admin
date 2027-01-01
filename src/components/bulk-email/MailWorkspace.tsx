@@ -866,7 +866,7 @@ export function MailWorkspace() {
       : activeInboxEntry?.notes || "";
 
   return (
-    <div className="adm-card flex min-h-[76vh] flex-col overflow-hidden rounded-2xl border border-[var(--eq-border-strong)] shadow-sm lg:h-[calc(100vh-8.5rem)]">
+    <div className="adm-card flex min-h-[540px] flex-col overflow-hidden rounded-2xl border border-[var(--eq-border-strong)] shadow-sm lg:h-[calc(100vh-7.5rem)]">
       {/* Top Mailbox Bar */}
       <div className="adm-surface-muted flex flex-wrap items-center justify-between gap-3 border-b border-[var(--eq-border)] px-4 py-2.5">
         <div className="flex items-center gap-2.5">
@@ -907,7 +907,7 @@ export function MailWorkspace() {
       </div>
 
       {/* 3-Pane Split Body */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[212px_348px_minmax(0,1fr)] xl:grid-cols-[224px_384px_minmax(0,1fr)]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[176px_280px_minmax(0,1fr)] xl:grid-cols-[192px_312px_minmax(0,1fr)]">
         {/* LEFT PANE: Folders + Compose CTA + Live Stats */}
         <aside className="flex flex-col justify-between border-b border-[var(--eq-border)] bg-[var(--eq-surface-muted)]/40 p-3.5 lg:border-r lg:border-b-0">
           <div className="space-y-3">
@@ -1397,7 +1397,7 @@ export function MailWorkspace() {
         {/* RIGHT PANE: Compose / Message Reader + Reply / Queue Detail */}
         <section
           className={cn(
-            "flex min-h-0 flex-col overflow-y-auto bg-[var(--eq-surface-muted)]/30 p-4 sm:p-6",
+            "flex min-h-0 flex-col overflow-y-auto bg-[var(--eq-surface-muted)]/30 p-3 sm:p-4",
             !mobileShowDetail && "hidden lg:flex"
           )}
         >
@@ -1434,20 +1434,22 @@ export function MailWorkspace() {
               currentUserEmail={state.currentUser?.email || ""}
             />
           ) : folder === "templates" ? (
-            /* VISUAL HTML TEMPLATE STUDIO */
-            <div className="adm-card overflow-hidden rounded-2xl border border-[var(--eq-border-strong)] shadow-sm">
-              <div className="adm-surface-muted flex flex-wrap items-center justify-between gap-2 border-b border-[var(--eq-border)] px-5 py-3">
-                <div>
-                  <h2 className="text-sm font-bold">HTML Email Template Designer</h2>
-                  <p className="adm-text-subtle text-[11px]">
-                    Design reusable HTML mail cards with merge tags ({"{{first_name}}"}, {"{{company}}"}) and launch to Single or Excel/CSV Bulk.
+            /* VISUAL HTML TEMPLATE STUDIO — pinned header/footer so all actions stay visible at 100% zoom */
+            <div className="adm-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[var(--eq-border-strong)] shadow-sm">
+              {/* Compact Pinned Studio Header */}
+              <div className="adm-surface-muted flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--eq-border)] px-4 py-2.5">
+                <div className="min-w-0">
+                  <h2 className="truncate text-sm font-bold">HTML Email Template Designer</h2>
+                  <p className="adm-text-subtle truncate text-[11px]">
+                    Supports <code className="font-mono">{"{{first_name}}"}</code>,{" "}
+                    <code className="font-mono">{"{{company}}"}</code> merge tags
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => openCompose("single", { subject: tplSubject, body: tplHtmlBody })}
-                    className="adm-card inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold hover:border-[var(--eq-accent)]"
+                    className="adm-card inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold hover:border-[var(--eq-accent)]"
                   >
                     <PenSquare className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Use in Compose</span>
@@ -1463,16 +1465,17 @@ export function MailWorkspace() {
                 </div>
               </div>
 
-              <div className="space-y-4 p-5 text-xs">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <div className="sm:col-span-2">
+              {/* Scrollable Editor / Preview Middle */}
+              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3.5 sm:p-4 text-xs">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1.1fr_0.7fr_1.4fr]">
+                  <div>
                     <label className="adm-text-subtle mb-1 block font-semibold">Template Name</label>
                     <input
                       type="text"
                       value={tplName}
                       onChange={(e) => setTplName(e.target.value)}
                       placeholder="Template title..."
-                      className="adm-surface-muted h-9 w-full rounded-xl border px-3 text-xs font-semibold outline-none"
+                      className="adm-surface-muted h-8 w-full rounded-lg border px-2.5 text-xs font-semibold outline-none"
                     />
                   </div>
                   <div>
@@ -1481,25 +1484,24 @@ export function MailWorkspace() {
                       type="text"
                       value={tplCategory}
                       onChange={(e) => setTplCategory(e.target.value)}
-                      placeholder="Training / Events / AI"
-                      className="adm-surface-muted h-9 w-full rounded-xl border px-3 text-xs outline-none"
+                      placeholder="Training / Events"
+                      className="adm-surface-muted h-8 w-full rounded-lg border px-2.5 text-xs outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="adm-text-subtle mb-1 block font-semibold">Email Subject Line</label>
+                    <input
+                      type="text"
+                      value={tplSubject}
+                      onChange={(e) => setTplSubject(e.target.value)}
+                      placeholder="Subject line..."
+                      className="adm-surface-muted h-8 w-full rounded-lg border px-2.5 text-xs font-medium outline-none"
                     />
                   </div>
                 </div>
 
-                <div>
-                  <label className="adm-text-subtle mb-1 block font-semibold">Email Subject Line</label>
-                  <input
-                    type="text"
-                    value={tplSubject}
-                    onChange={(e) => setTplSubject(e.target.value)}
-                    placeholder="Subject line..."
-                    className="adm-surface-muted h-9 w-full rounded-xl border px-3 text-xs font-medium outline-none"
-                  />
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 border-y border-[var(--eq-border)] py-2">
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-y border-[var(--eq-border)] py-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {(
                       [
                         { key: "preview", label: "Live Preview", icon: Eye },
@@ -1564,14 +1566,14 @@ export function MailWorkspace() {
                       title="Template preview"
                       sandbox=""
                       srcDoc={buildSandboxedEmailHtml(tplHtmlBody)}
-                      className="h-96 w-full bg-white"
+                      className="h-72 w-full bg-white xl:h-80"
                     />
                   </div>
                 )}
 
                 {tplTab === "design" && (
-                  <div className="space-y-3">
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div className="space-y-2.5">
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                       <div>
                         <label className="adm-text-subtle mb-1 block font-semibold">Accent Color</label>
                         <div className="flex items-center gap-2">
@@ -1581,7 +1583,7 @@ export function MailWorkspace() {
                             onChange={(e) =>
                               setTplDesign((prev) => ({ ...prev, accentColor: e.target.value }))
                             }
-                            className="h-9 w-12 cursor-pointer rounded-lg border border-[var(--eq-border)]"
+                            className="h-8 w-10 cursor-pointer rounded-lg border border-[var(--eq-border)]"
                           />
                           <input
                             type="text"
@@ -1589,7 +1591,7 @@ export function MailWorkspace() {
                             onChange={(e) =>
                               setTplDesign((prev) => ({ ...prev, accentColor: e.target.value }))
                             }
-                            className="adm-surface-muted h-9 flex-1 rounded-lg border px-2 font-mono text-xs"
+                            className="adm-surface-muted h-8 flex-1 rounded-lg border px-2 font-mono text-xs"
                           />
                         </div>
                       </div>
@@ -1601,11 +1603,11 @@ export function MailWorkspace() {
                           onChange={(e) =>
                             setTplDesign((prev) => ({ ...prev, eyebrow: e.target.value }))
                           }
-                          className="adm-surface-muted h-9 w-full rounded-lg border px-3 text-xs"
+                          className="adm-surface-muted h-8 w-full rounded-lg border px-2.5 text-xs"
                         />
                       </div>
                     </div>
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                       <div>
                         <label className="adm-text-subtle mb-1 block font-semibold">Headline</label>
                         <input
@@ -1614,7 +1616,7 @@ export function MailWorkspace() {
                           onChange={(e) =>
                             setTplDesign((prev) => ({ ...prev, headline: e.target.value }))
                           }
-                          className="adm-surface-muted h-9 w-full rounded-lg border px-3 text-xs font-semibold"
+                          className="adm-surface-muted h-8 w-full rounded-lg border px-2.5 text-xs font-semibold"
                         />
                       </div>
                       <div>
@@ -1625,33 +1627,35 @@ export function MailWorkspace() {
                           onChange={(e) =>
                             setTplDesign((prev) => ({ ...prev, greeting: e.target.value }))
                           }
-                          className="adm-surface-muted h-9 w-full rounded-lg border px-3 text-xs"
+                          className="adm-surface-muted h-8 w-full rounded-lg border px-2.5 text-xs"
                         />
                       </div>
                     </div>
-                    <div>
-                      <label className="adm-text-subtle mb-1 block font-semibold">Body Copy</label>
-                      <textarea
-                        rows={3}
-                        value={tplDesign.intro}
-                        onChange={(e) =>
-                          setTplDesign((prev) => ({ ...prev, intro: e.target.value }))
-                        }
-                        className="adm-surface-muted w-full rounded-lg border p-2.5 text-xs"
-                      />
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      <div>
+                        <label className="adm-text-subtle mb-1 block font-semibold">Body Copy</label>
+                        <textarea
+                          rows={3}
+                          value={tplDesign.intro}
+                          onChange={(e) =>
+                            setTplDesign((prev) => ({ ...prev, intro: e.target.value }))
+                          }
+                          className="adm-surface-muted w-full rounded-lg border p-2 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="adm-text-subtle mb-1 block font-semibold">Highlight Bullets (one per line)</label>
+                        <textarea
+                          rows={3}
+                          value={tplDesign.highlightsText}
+                          onChange={(e) =>
+                            setTplDesign((prev) => ({ ...prev, highlightsText: e.target.value }))
+                          }
+                          className="adm-surface-muted w-full rounded-lg border p-2 text-xs"
+                        />
+                      </div>
                     </div>
-                    <div>
-                      <label className="adm-text-subtle mb-1 block font-semibold">Highlight Bullets (one per line)</label>
-                      <textarea
-                        rows={3}
-                        value={tplDesign.highlightsText}
-                        onChange={(e) =>
-                          setTplDesign((prev) => ({ ...prev, highlightsText: e.target.value }))
-                        }
-                        className="adm-surface-muted w-full rounded-lg border p-2.5 text-xs"
-                      />
-                    </div>
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                       <input
                         type="text"
                         value={tplDesign.ctaLabel}
@@ -1659,7 +1663,7 @@ export function MailWorkspace() {
                           setTplDesign((prev) => ({ ...prev, ctaLabel: e.target.value }))
                         }
                         placeholder="CTA Button Text"
-                        className="adm-surface-muted h-9 rounded-lg border px-3 text-xs"
+                        className="adm-surface-muted h-8 rounded-lg border px-2.5 text-xs"
                       />
                       <input
                         type="url"
@@ -1668,7 +1672,7 @@ export function MailWorkspace() {
                           setTplDesign((prev) => ({ ...prev, ctaUrl: e.target.value }))
                         }
                         placeholder="https://www.equation14.com/contact"
-                        className="adm-surface-muted h-9 rounded-lg border px-3 font-mono text-xs"
+                        className="adm-surface-muted h-8 rounded-lg border px-2.5 font-mono text-xs"
                       />
                     </div>
                     <div className="flex justify-end">
@@ -1678,7 +1682,7 @@ export function MailWorkspace() {
                           setTplHtmlBody(buildDesignedHtmlEmail(tplDesign));
                           setTplTab("preview");
                         }}
-                        className="adm-btn-primary inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-4 text-xs font-bold"
+                        className="adm-btn-primary inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-3.5 text-xs font-bold"
                       >
                         <LayoutTemplate className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Generate HTML &amp; Preview</span>
@@ -1689,84 +1693,83 @@ export function MailWorkspace() {
 
                 {tplTab === "html" && (
                   <textarea
-                    rows={14}
+                    rows={10}
                     value={tplHtmlBody}
                     onChange={(e) => setTplHtmlBody(e.target.value)}
-                    className="adm-surface-muted w-full rounded-xl border p-3.5 font-mono text-xs leading-relaxed outline-none"
+                    className="adm-surface-muted h-64 w-full resize-y rounded-xl border p-3 font-mono text-xs leading-relaxed outline-none xl:h-72"
                   />
                 )}
+              </div>
 
-                {tplFeedback && (
-                  <div
-                    className={cn(
-                      "rounded-xl border px-3 py-2 text-xs font-medium",
-                      tplFeedback.tone === "error"
-                        ? "border-rose-500/30 bg-rose-500/10 text-rose-600"
-                        : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700"
-                    )}
-                  >
-                    {tplFeedback.text}
-                  </div>
-                )}
-
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--eq-border)] pt-3">
-                  <div className="flex items-center gap-2">
-                    {tplId && (
-                      <button
-                        type="button"
-                        disabled={tplBusy}
-                        onClick={async () => {
-                          setTplBusy(true);
-                          const res = await adminActions.deleteEmailTemplate(tplId);
-                          setTplBusy(false);
-                          if (res.ok) {
-                            setSavedTemplates(res.templates || []);
-                            setTplId(undefined);
-                            setTplFeedback({ tone: "success", text: "Saved template removed." });
-                          }
-                        }}
-                        className="adm-surface-muted inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold text-rose-600"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Delete Saved</span>
-                      </button>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    disabled={tplBusy}
-                    onClick={async () => {
-                      if (!tplName.trim() || !tplSubject.trim() || !tplHtmlBody.trim()) {
-                        setTplFeedback({
-                          tone: "error",
-                          text: "Name, Subject, and HTML body are required to save.",
-                        });
-                        return;
-                      }
-                      setTplBusy(true);
-                      const res = await adminActions.saveEmailTemplate({
-                        id: tplId,
-                        name: tplName.trim(),
-                        category: tplCategory.trim() || "Custom",
-                        subject: tplSubject.trim(),
-                        htmlBody: tplHtmlBody.trim(),
-                        accentColor: tplDesign.accentColor,
-                      });
-                      setTplBusy(false);
-                      if (!res.ok) {
-                        setTplFeedback({ tone: "error", text: res.error || "Failed to save template." });
-                        return;
-                      }
-                      if (res.templates) setSavedTemplates(res.templates);
-                      if (res.template) setTplId(res.template.id);
-                      setTplFeedback({ tone: "success", text: "Template saved to your library." });
-                    }}
-                    className="adm-btn-primary inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-4 text-xs font-bold disabled:opacity-50"
-                  >
-                    <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{tplId ? "Update Saved Template" : "Save as New Template"}</span>
-                  </button>
+              {/* Pinned Bottom Action Bar — always visible without zooming out */}
+              <div className="adm-surface-muted flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--eq-border)] px-4 py-2.5">
+                <div className="flex min-w-0 items-center gap-2">
+                  {tplId && (
+                    <button
+                      type="button"
+                      disabled={tplBusy}
+                      onClick={async () => {
+                        setTplBusy(true);
+                        const res = await adminActions.deleteEmailTemplate(tplId);
+                        setTplBusy(false);
+                        if (res.ok) {
+                          setSavedTemplates(res.templates || []);
+                          setTplId(undefined);
+                          setTplFeedback({ tone: "success", text: "Saved template removed." });
+                        }
+                      }}
+                      className="adm-card inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold text-rose-600"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Delete</span>
+                    </button>
+                  )}
+                  {tplFeedback && (
+                    <span
+                      className={cn(
+                        "truncate text-xs font-semibold",
+                        tplFeedback.tone === "error" ? "text-rose-600" : "text-emerald-600"
+                      )}
+                    >
+                      {tplFeedback.text}
+                    </span>
+                  )}
                 </div>
+
+                <button
+                  type="button"
+                  disabled={tplBusy}
+                  onClick={async () => {
+                    if (!tplName.trim() || !tplSubject.trim() || !tplHtmlBody.trim()) {
+                      setTplFeedback({
+                        tone: "error",
+                        text: "Name, Subject, and HTML body are required to save.",
+                      });
+                      return;
+                    }
+                    setTplBusy(true);
+                    const res = await adminActions.saveEmailTemplate({
+                      id: tplId,
+                      name: tplName.trim(),
+                      category: tplCategory.trim() || "Custom",
+                      subject: tplSubject.trim(),
+                      htmlBody: tplHtmlBody.trim(),
+                      accentColor: tplDesign.accentColor,
+                    });
+                    setTplBusy(false);
+                    if (!res.ok) {
+                      setTplFeedback({ tone: "error", text: res.error || "Failed to save template." });
+                      return;
+                    }
+                    if (res.templates) setSavedTemplates(res.templates);
+                    if (res.template) setTplId(res.template.id);
+                    setTplFeedback({ tone: "success", text: "Template saved." });
+                  }}
+                  className="adm-btn-primary inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-3.5 text-xs font-bold disabled:opacity-50"
+                >
+                  <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{tplId ? "Update Template" : "Save Template"}</span>
+                </button>
               </div>
             </div>
           ) : activeInboxEntry ? (
